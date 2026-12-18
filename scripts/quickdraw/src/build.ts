@@ -1,6 +1,6 @@
 // The full build (T1.3): every category through the pipeline, written to apps/api/public/data/.
 import { mkdir, readdir, rm, stat } from "node:fs/promises";
-import { categoryData, dataIndex, slugify, writeJsonAtomic } from "./output";
+import { categoryData, slugify, writeIndex, writeJsonAtomic, type IndexWrite } from "./output";
 import { mapPool } from "./pool";
 import { backoff, withRetry } from "./retry";
 import { rejectionSummary, runCategory, summarize, type CategoryResult } from "./pipeline";
@@ -40,6 +40,8 @@ export type BuildReport = {
   outcomes: CategoryOutcome[];
   /** Categories listed in index.json. */
   indexed: string[];
+  /** The index as it now stands, and whether this run rewrote it. */
+  index: IndexWrite;
 };
 
 export const DEFAULT_RETRIES = 3;
@@ -119,8 +121,8 @@ export async function buildData(options: BuildOptions): Promise<BuildReport> {
   for (const category of allCategories) {
     if (await exists(categoryFile(outDir, category))) indexed.push(category);
   }
-  await writeJsonAtomic(new URL("index.json", outDir), dataIndex(indexed, now()));
-  return { outcomes, indexed };
+  const index = await writeIndex(outDir, indexed, now());
+  return { outcomes, indexed, index };
 }
 
 export type FileSize = { name: string; bytes: number };
@@ -139,7 +141,7 @@ export async function dataFileSizes(
 
 /** The end-of-run summary: counts, download size, output size, short files, failures, rejections. */
 export function reportLines(
-  { outcomes, indexed }: BuildReport,
+  { outcomes, indexed, index }: BuildReport,
   sizes: readonly FileSize[],
   wallMs: number,
 ): string[] {
@@ -159,7 +161,11 @@ export function reportLines(
       (retried.length > 0
         ? `; succeeded after retrying: ${retried.map((o) => `${o.category} (${o.attempts} attempts)`).join(", ")}.`
         : "; none needed a retry."),
-    `index.json lists ${indexed.length} categories. Output: ${sizes.length} files, ${mb(total)}.`,
+    `index.json lists ${indexed.length} categories, dataHash ${index.index.dataHash} ` +
+      (index.rewritten
+        ? "(rewritten)."
+        : `(unchanged since ${index.index.generatedAt}, so not rewritten).`),
+    `Output: ${sizes.length} files, ${mb(total)}.`,
     `Largest: ${sizes
       .slice(0, 5)
       .map((f) => `${f.name} ${(f.bytes / 1000).toFixed(1)} KB`)

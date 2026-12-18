@@ -13,7 +13,12 @@ export type CategoryData = {
 export type DataIndex = {
   /** Format version of these files; bumped when their shape changes. */
   version: number;
-  /** ISO 8601 time of the build that wrote this index. */
+  /**
+   * First 16 hex characters of the SHA-256 of the category files' bytes, concatenated in
+   * `categories` order. Changes whenever any category's data changes.
+   */
+  dataHash: string;
+  /** ISO 8601 time this index was last rewritten, i.e. when `version` or `dataHash` last changed. */
   generatedAt: string;
   /** In categories.txt order. */
   categories: { name: string; slug: string }[];

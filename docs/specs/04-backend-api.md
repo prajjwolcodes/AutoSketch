@@ -61,11 +61,19 @@ For each category:
    all 345 slugs are unique and match `[a-z0-9-]`). `attribution` is
    `"Quick, Draw! by Google Creative Lab, CC BY 4.0"`; `drawings` are the chosen 30 in ascending
    stroke count. Compact JSON. A category with no drawings is a failure and gets no file.
-7. Write `apps/api/public/data/index.json`: `{ version, generatedAt, categories: [{ name, slug }] }`.
-   `version` is the integer format version of these files (currently **1**; bump it when their
-   shape changes). `generatedAt` is the build time (ISO 8601). `categories` lists every category
-   that has a data file, in `categories.txt` order. Rewritten at the end of every run, including
-   runs that skip or fail some categories. (Types: `CategoryData`, `DataIndex` in `packages/shared`.)
+7. Write `apps/api/public/data/index.json`:
+   `{ version, dataHash, generatedAt, categories: [{ name, slug }] }`.
+   - `version`: the integer format version of these files (currently **1**). Bump it when their
+     shape changes, including the slug rule, which `dataHash` does not see.
+   - `dataHash`: SHA-256 of the category files' bytes, concatenated in `categories` order, as its
+     first **16 hex characters**. It changes when any category's data, or the set of categories,
+     changes.
+   - `categories`: every category that has a data file, in `categories.txt` order.
+   - `generatedAt`: ISO 8601 time the index was last rewritten.
+   At the end of every run (including runs that skip or fail some categories), index.json is
+   rewritten **only if its `version` or `dataHash` differs** from the existing file's (or there is
+   no readable file). A run that changes no data leaves it untouched, so `generatedAt` says when
+   the data last changed. (Types: `CategoryData`, `DataIndex` in `packages/shared`.)
 
 Run locally with `pnpm --filter quickdraw build-data` (all categories); output is committed.
 Options: `--only=cat,dog` to build some categories, `--concurrency=N` parallel downloads (default 4),
@@ -111,6 +119,14 @@ Unit tests cover each rule with fixtures. Seed `aliases.json` with ~50 entries f
 - No match: 200 `{ "matched": false, "word": "…", "reason": "no-category" }`.
 - Headers: `Cache-Control: public, s-maxage=60` (random pick, so keep CDN caching short).
 
+### `GET /api/health`
+- 200 `{ "ok": true, "categories": 345, "dataVersion": 1, "dataHash": "78865bc4bfeea77b" }`:
+  `categories` is the number of categories in `index.json`; `dataVersion` and `dataHash` are
+  its `version` and `dataHash`. (Type: `HealthResponse` in `packages/shared`.)
+- `index.json` is imported, so it is bundled at build time and the response describes the data
+  deployed with that build. Compare `dataHash` with the committed `index.json` to check a deploy.
+- Headers: `Cache-Control: no-store`. Not versioned (`/api/health`, not `/api/v1/health`).
+
 ### `GET /api/v1/categories`
 Returns `index.json` plus the alias keys. `Cache-Control: public, s-maxage=86400`.
 
@@ -130,5 +146,8 @@ If traffic grows, move to Upstash Redis rate limiting (v2).
 
 ## 6. Tests
 - Unit: `normalizeWord`, `resolveCategory` (fixtures per rule).
+- Route test: `/api/health` returns `ok`, 345 categories, and the committed `index.json`'s version
+  and hash.
+- Data test: the committed `index.json` lists every category and has the `dataHash` of the files.
 - Route tests: missing word → 400; known word → matched with valid strokes; unknown → `matched:false`;
   CORS header present for an allowed origin and absent otherwise.

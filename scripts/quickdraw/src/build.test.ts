@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import type { Stroke } from "@autosketch/shared";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildData, dataFileSizes, reportLines, type BuildOptions } from "./build";
-import { categoryData } from "./output";
+import { categoryData, computeDataHash } from "./output";
 import type { CategoryResult } from "./pipeline";
 
 const ALL = ["cat", "The Eiffel Tower", "bicycle"];
@@ -103,6 +103,7 @@ describe("buildData", () => {
     expect(indexed).toEqual(ALL);
     expect(await readJson("index.json")).toEqual({
       version: 1,
+      dataHash: await computeDataHash(outDir, ALL),
       generatedAt: "2026-12-18T10:00:00.000Z",
       categories: [
         { name: "cat", slug: "cat" },
@@ -181,6 +182,18 @@ describe("buildData", () => {
     expect(indexed).toEqual([]);
   });
 
+  it("leaves index.json alone on a rerun that changes no data", async () => {
+    await build();
+    const rerun = await build({ now: () => new Date("2026-12-25T10:00:00Z") });
+    expect(rerun.outcomes.map((o) => o.status)).toEqual(["skipped", "skipped", "skipped"]);
+    expect(rerun.index.rewritten).toBe(false);
+    expect(await readJson("index.json")).toMatchObject({ generatedAt: "2026-12-18T10:00:00.000Z" });
+    expect(reportLines(rerun, [], 0)[2]).toBe(
+      `index.json lists 3 categories, dataHash ${rerun.index.index.dataHash} ` +
+        "(unchanged since 2026-12-18T10:00:00.000Z, so not rewritten).",
+    );
+  });
+
   it("removes temp files left by an interrupted run", async () => {
     await writeFile(join(dir, "cat.json.4242.tmp"), "half a fi");
     await build({ categories: [] });
@@ -205,7 +218,8 @@ describe("dataFileSizes and reportLines", () => {
     expect(reportLines(report, sizes, 125_400)).toEqual([
       "3 categories in 2m 5s: 1 written, 1 skipped (already built), 1 failed.",
       "Downloaded 1.50 MB for the 1 built this run; succeeded after retrying: cat (2 attempts).",
-      `index.json lists 2 categories. Output: 3 files, ${((5000 + sizes[1]!.bytes + sizes[2]!.bytes) / 1e6).toFixed(2)} MB.`,
+      `index.json lists 2 categories, dataHash ${report.index.index.dataHash} (rewritten).`,
+      `Output: 3 files, ${((5000 + sizes[1]!.bytes + sizes[2]!.bytes) / 1e6).toFixed(2)} MB.`,
       `Largest: bicycle.json 5.0 KB, cat.json ${(sizes[1]!.bytes / 1000).toFixed(1)} KB, ` +
         `index.json ${(sizes[2]!.bytes / 1000).toFixed(1)} KB.`,
       "Fewer than 30 drawings: cat (12).",

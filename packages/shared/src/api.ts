@@ -16,3 +16,12 @@ export type DrawingResponse =
     }
   | { matched: false; word: string; reason: "no-category" }
   | { matched: false; reason: "unsupported-language" };
+
+/** 200 body of `GET /api/health` (spec 04 §4), from the deployed `index.json`. */
+export type HealthResponse = {
+  ok: true;
+  /** Categories with a data file. */
+  categories: number;
+  dataVersion: number;
+  dataHash: string;
+};
