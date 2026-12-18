@@ -4,12 +4,11 @@
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { categoryUrl, scanNdjson, type ScanResult } from "./src/scan";
-import { pickTop, scoreCandidates, type Spread } from "./src/score";
+import { scoreCandidates, type Spread } from "./src/score";
+import { MIN_ELIGIBLE_SCORE, selectDrawings } from "./src/select";
 
 /** Spec 04 §2 step 3. */
 const MAX_CANDIDATES = 3000;
-/** Spec 04 §2 step 4. */
-const KEEP = 30;
 
 async function main(): Promise<void> {
   const { values } = parseArgs({ options: { only: { type: "string" } } });
@@ -32,22 +31,27 @@ async function main(): Promise<void> {
     const started = Date.now();
     const scan = await scanNdjson(categoryUrl(category), { maxCandidates: MAX_CANDIDATES });
     const { stats, scored } = scoreCandidates(scan.candidates);
-    const kept = pickTop(scored, KEEP);
+    const { chosen, eligible, method } = selectDrawings(scored, category);
     console.log(describe(category, scan, Date.now() - started));
     if (stats === null) continue;
     console.log(`  candidates: strokes ${spread(stats.strokes)}; points ${spread(stats.points)}`);
     const range = (values: number[]) => `${Math.min(...values)}–${Math.max(...values)}`;
     console.log(
-      `  kept top ${kept.length}: strokes ${range(kept.map((c) => c.size.strokes))}, ` +
-        `points ${range(kept.map((c) => c.size.points))}; ` +
-        `${scored.filter((c) => c.score === 1).length} candidates score 1`,
+      `  eligible (score ≥ ${MIN_ELIGIBLE_SCORE}): ${eligible}; chose ${chosen.length} by ${method}: ` +
+        `strokes ${range(chosen.map((c) => c.size.strokes))}, ` +
+        `points ${range(chosen.map((c) => c.size.points))}, ` +
+        `scores ${range(chosen.map((c) => Number(c.score.toFixed(3))))}`,
     );
-    console.log("  best scores:");
-    for (const c of kept.slice(0, 3)) {
-      console.log(
-        `    ${c.score.toFixed(4)}  ${c.size.strokes} strokes, ${c.size.points} points  (key_id ${c.id})`,
-      );
-    }
+    const perStrokes = new Map<number, number>();
+    for (const c of chosen)
+      perStrokes.set(c.size.strokes, (perStrokes.get(c.size.strokes) ?? 0) + 1);
+    console.log(
+      "  chosen per stroke count: " +
+        [...perStrokes]
+          .sort(([a], [b]) => a - b)
+          .map(([strokes, n]) => `${strokes}:${n}`)
+          .join(" "),
+    );
   }
 }
 

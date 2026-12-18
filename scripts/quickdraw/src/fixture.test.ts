@@ -1,24 +1,35 @@
-// Filter and relative scoring on the fixture ndjson (test/fixtures/sample.ndjson). Each record's
+// Filter, relative scoring and selection on the fixture ndjson files (test/fixtures/). Each record's
 // key_id names the case it covers.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { measure, passesFilter } from "./filter";
 import { parseRecord } from "./record";
 import { pickTop, scoreCandidates } from "./score";
+import { selectDrawings } from "./select";
 
-const lines = readFileSync(new URL("../test/fixtures/sample.ndjson", import.meta.url), "utf8")
-  .split("\n")
-  .filter((line) => line !== "");
+/** Reads a fixture from disk and runs parse → filter → score on it, as the pipeline does. */
+function load(name: string) {
+  const lines = readFileSync(new URL(`../test/fixtures/${name}`, import.meta.url), "utf8")
+    .split("\n")
+    .filter((line) => line !== "");
+  const records = lines.map(parseRecord);
+  const valid = records.flatMap((r) => (r === null ? [] : [{ ...r, size: measure(r.drawing) }]));
+  const candidates = valid
+    .filter((r) => passesFilter(r.recognized, r.size))
+    .map((r) => ({ id: r.key_id, size: r.size }));
+  return { records, valid, candidates, ...scoreCandidates(candidates) };
+}
 
-const records = lines.map(parseRecord);
-const valid = records.flatMap((r) => (r === null ? [] : [{ ...r, size: measure(r.drawing) }]));
-const candidates = valid
-  .filter((r) => passesFilter(r.recognized, r.size))
-  .map((r) => ({ id: r.key_id, size: r.size }));
-const { stats, scored } = scoreCandidates(candidates);
-const scoreOf = Object.fromEntries(scored.map((c) => [c.id, c.score]));
+const perStrokes = (items: ReadonlyArray<{ size: { strokes: number } }>) => {
+  const counts: Record<number, number> = {};
+  for (const item of items) counts[item.size.strokes] = (counts[item.size.strokes] ?? 0) + 1;
+  return counts;
+};
 
-describe("fixture ndjson", () => {
+describe("sample.ndjson: filter and scoring", () => {
+  const { records, valid, candidates, stats, scored } = load("sample.ndjson");
+  const scoreOf = Object.fromEntries(scored.map((c) => [c.id, c.score]));
+
   it("rejects malformed and out-of-spec lines", () => {
     expect(records.filter((r) => r === null)).toHaveLength(3); // bad JSON, bad shape, 256
   });
@@ -56,5 +67,52 @@ describe("fixture ndjson", () => {
       "mixed-a",
       "mixed-b",
     ]);
+  });
+});
+
+describe("sample.ndjson: selection fallback", () => {
+  it("falls back to the top 30 by score when fewer than 30 are eligible", () => {
+    const { scored } = load("sample.ndjson");
+    const { chosen, eligible, method } = selectDrawings(scored, "cat");
+    expect(eligible).toBe(3); // at-median, near-low, near-high
+    expect(method).toBe("top-score");
+    expect(chosen.map((c) => c.id)).toEqual([
+      "at-median",
+      "near-low",
+      "near-high",
+      "mixed-a",
+      "mixed-b",
+      "min-limits",
+      "max-limits",
+    ]);
+  });
+});
+
+describe("varied.ndjson: round-robin selection", () => {
+  it("has enough eligible candidates for the round-robin pick", () => {
+    const { stats, scored } = load("varied.ndjson");
+    expect(stats).toEqual({ strokes: { median: 7, iqr: 2 }, points: { median: 35, iqr: 14.25 } });
+    expect(perStrokes(scored.filter((c) => c.score >= 0.5))).toEqual({ 6: 9, 7: 18, 8: 10 });
+  });
+
+  it("chooses 30 eligible drawings, balanced across stroke counts", () => {
+    const { chosen, eligible, method } = selectDrawings(load("varied.ndjson").scored, "cat");
+    expect(eligible).toBe(37);
+    expect(method).toBe("round-robin");
+    expect(chosen).toHaveLength(30);
+    expect(new Set(chosen.map((c) => c.id)).size).toBe(30);
+    expect(chosen.every((c) => c.score >= 0.5)).toBe(true);
+    // The 6- and 8-stroke groups are used up (9 and 10); the 7-stroke group fills the rest,
+    // instead of taking 18 of the 30 slots.
+    expect(perStrokes(chosen)).toEqual({ 6: 9, 7: 11, 8: 10 });
+  });
+
+  it("is deterministic: the same input gives the same 30", () => {
+    const first = selectDrawings(load("varied.ndjson").scored, "cat").chosen.map((c) => c.id);
+    const second = selectDrawings(load("varied.ndjson").scored, "cat").chosen.map((c) => c.id);
+    expect(second).toEqual(first);
+    // The seed comes from the category name: another name gives another (equally valid) pick.
+    const other = selectDrawings(load("varied.ndjson").scored, "dog").chosen.map((c) => c.id);
+    expect(other).not.toEqual(first);
   });
 });

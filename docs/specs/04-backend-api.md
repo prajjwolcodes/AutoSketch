@@ -34,10 +34,18 @@ For each category:
    - `score = 1 − mean(|strokes − medS| / IQR_S, |points − medP| / IQR_P)`, clamped to [0, 1]:
      1 for a drawing at both medians, 0 once it is on average one IQR or more away.
    - The step 2 limits are filters only; they play no part in the score.
-   Keep the top **30** by score (equal scores keep file order).
-5. Write `apps/api/public/data/<slug>.json`:
+5. Choose the **30** drawings the category keeps (`scripts/quickdraw/src/select.ts`):
+   - **Eligible** = candidates with score ≥ **0.5**.
+   - If at least 30 are eligible: group the eligible candidates by stroke count. Seed an RNG with the
+     category name (mulberry32, seed = 32-bit FNV-1a hash of the name's UTF-8 bytes). Shuffle each group
+     (Fisher–Yates, groups taken in ascending stroke count), then shuffle the order in which the groups
+     take turns. Round-robin: take one drawing from each group in turn, skipping groups that have run out,
+     until 30 are chosen.
+   - If fewer than 30 are eligible: fall back to the top 30 by score (equal scores keep file order).
+   - Deterministic: the same category and candidates always give the same 30. No `Math.random`.
+6. Write `apps/api/public/data/<slug>.json`:
    `{ category, attribution, drawings: [{ id: key_id, strokes }] }` (slug = lowercase, spaces → `-`).
-6. Write `apps/api/public/data/index.json`: `{ version, generatedAt, categories: [{ name, slug }] }`.
+7. Write `apps/api/public/data/index.json`: `{ version, generatedAt, categories: [{ name, slug }] }`.
 Run locally with `pnpm --filter quickdraw build-data`; output is committed (expected size a few MB).
 Options: `--only=cat,dog` to rebuild some categories, `--concurrency=4`.
 
@@ -64,7 +72,7 @@ Unit tests cover each rule with fixtures. Seed `aliases.json` with ~50 entries f
 - 400 if `word` is missing or > 64 chars.
 - `lang` other than `en` → `{ matched: false, reason: "unsupported-language" }`.
 - Resolve the category; load `public/data/<slug>.json` (module-level cache);
-  pick a random drawing from the top 30.
+  pick a random drawing from its 30 (chosen in §2 step 5).
 - 200 response:
 ```json
 { "matched": true, "word": "cat", "category": "cat", "via": "exact",
