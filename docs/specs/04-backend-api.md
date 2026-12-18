@@ -21,10 +21,15 @@ Category list: `https://raw.githubusercontent.com/googlecreativelab/quickdraw-da
 ## 2. Offline pipeline — `scripts/quickdraw/build-data.ts`
 For each category:
 1. Stream the ndjson (files are about 50–135 MB; never load a whole file into memory).
-2. Keep a line only if: `recognized === true`; 2–25 strokes; 15–400 total points.
+2. Keep a line only if: `recognized === true`; 2–25 strokes; 15–400 total points (bounds inclusive).
    (No bounding-box size rule: the simplified format already scales every drawing to ~255 px, §1.)
-3. Score: prefer 4–12 strokes and 40–200 points (closer to the middle = better).
-4. Stop after 3,000 candidates; keep the top **30** by score.
+   Lines that aren't valid JSON or don't match §1 are skipped and counted as invalid.
+3. Score: prefer 4–12 strokes and 40–200 points (closer to the middle = better). Exactly:
+   `score = 1 − (|strokes − 8| / 4 + |points − 120| / 80) / 2`, i.e. 1 at the middle of both ranges,
+   0 at their edges, negative beyond; strokes and points weigh the same.
+4. Stop after 3,000 candidates by **aborting the HTTP request itself** (`AbortController` on `fetch`),
+   so the rest of the file is never downloaded; log the bytes read per category. Keep the top **30** by
+   score (equal scores keep file order).
 5. Write `apps/api/public/data/<slug>.json`:
    `{ category, attribution, drawings: [{ id: key_id, strokes }] }` (slug = lowercase, spaces → `-`).
 6. Write `apps/api/public/data/index.json`: `{ version, generatedAt, categories: [{ name, slug }] }`.

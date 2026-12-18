@@ -14,5 +14,8 @@
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"
+  },
+  "dependencies": {
+    "@autosketch/shared": "workspace:*"
   }
 }
