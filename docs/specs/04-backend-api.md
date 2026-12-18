@@ -86,21 +86,37 @@ Options: `--only=cat,dog` to build some categories, `--concurrency=N` parallel d
 - At the end it prints: categories written / skipped / failed, MB downloaded, wall time, output
   size, the 5 largest files, categories with fewer than 30 drawings, and the step 3 rejection summary.
 
-## 3. Word resolution — `packages/shared/src/words/resolve.ts`
-`normalizeWord(s)`: lowercase, trim, collapse whitespace, strip punctuation except spaces and
-hyphens, remove diacritics.
+## 3. Word resolution — `packages/shared/src/words/`
+`normalizeWord(s)` (`normalize.ts`): remove diacritics (NFKD, then drop combining marks; NFKD also
+folds compatibility forms such as full-width letters), lowercase, strip punctuation except spaces and
+hyphens (everything but letters, digits, whitespace and `-` of any script), collapse whitespace, trim.
 
-`resolveCategory(word, categories, aliases)` tries in order:
+`resolveCategory(word, categories, aliases)` (`resolve.ts`) compares **normalized** forms throughout
+and returns the category name as given in `categories` (e.g. `"The Eiffel Tower"`).
+First, a word on the alias file's **deny list** returns `null` at once, whatever a rule below would
+give. Otherwise it tries, in order:
 1. Exact category match.
-2. Alias table `apps/api/data/aliases.json` (skribbl word → category), e.g. `"fire truck" → "firetruck"`,
+2. Alias table (skribbl word → category), e.g. `"fire truck" → "firetruck"`,
    `"eiffel tower" → "The Eiffel Tower"`, `"mona lisa" → "The Mona Lisa"`, `"bunny" → "rabbit"`.
-3. Singular/plural: strip trailing `s`/`es`, or add `s`.
-4. Without spaces/hyphens ("ice cream" ↔ "icecream").
-5. Multi-word: if any single word in the phrase is a category, use the **last** one
-   (e.g. "green apple" → "apple"). Exact multi-word categories like "police car" are caught by
-   rule 1 first. Only accept if the phrase has ≤ 3 words.
+3. Singular/plural: the word minus a final `s`, minus a final `es`, or plus `s` (tried in that
+   order) is a category. Checked against categories only, not aliases.
+4. Without spaces/hyphens ("ice cream" ↔ "icecream", "teddy bear" ↔ "teddy-bear"). Categories only.
+5. Partial: for a phrase of **2–3 words** (split on spaces only, so "spider-man" is one word), if the
+   phrase's **last word** is a category by itself, use it (e.g. "green apple" → "apple",
+   "polar bear" → "bear"). Earlier words are never used: in English compounds the last word is
+   usually the head, and matching an earlier one was mostly wrong ("cow boy" → "cow", "cat food" →
+   "cat"). Exact multi-word categories like "police car" and "hot dog" are caught by rule 1 first;
+   "small police car" → "car".
 6. No match → `null`.
 Returns `{ category, via: "exact" | "alias" | "plural" | "compact" | "partial" }`.
+
+**Alias file** `apps/api/data/aliases.json` (type `AliasTable` in `packages/shared`):
+`{ "aliases": { "<word>": "<category>" }, "deny": ["<word>"] }`. Keys and deny entries are written in
+normalized form. Each alias target must be a category, and no alias key may itself be a category
+(rule 1 would win). The deny list is for words a rule would match wrongly, mostly rule 5 (e.g.
+`"dog house"` → `"house"`, `"sea horse"` → `"horse"`). It blocks only the whole word: "big dog house" still → "house". A deny entry
+must not be a category or an alias, and must be a word some rule would otherwise match.
+`apps/api/test/aliases.test.ts` checks all of this against `public/data/index.json`.
 Unit tests cover each rule with fixtures. Seed `aliases.json` with ~50 entries from playing; it grows over time.
 
 ## 4. API (Next.js App Router, `apps/api/app/api/v1/...`)
@@ -142,7 +158,7 @@ If traffic grows, move to Upstash Redis rate limiting (v2).
 | Var | Example |
 |---|---|
 | `ALLOWED_ORIGINS` | `chrome-extension://abcd…,chrome-extension://efgh…` |
-| Extension `WXT_API_BASE` | `https://autosketch-api.vercel.app` |
+| Extension `WXT_API_BASE` (`apps/extension/.env`, see `.env.example`) | `https://auto-sketch.vercel.app` |
 
 ## 6. Tests
 - Unit: `normalizeWord`, `resolveCategory` (fixtures per rule).

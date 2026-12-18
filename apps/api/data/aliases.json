@@ -1,0 +1,9 @@
+{
+  "aliases": {
+    "fire truck": "firetruck",
+    "eiffel tower": "The Eiffel Tower",
+    "mona lisa": "The Mona Lisa",
+    "bunny": "rabbit"
+  },
+  "deny": ["dog house", "horse shoe", "jelly fish", "sea horse"]
+}
