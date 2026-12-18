@@ -127,8 +127,9 @@ Unit tests cover each rule with fixtures. Seed `aliases.json` with ~50 entries f
 ### `GET /api/v1/drawing?word=<string>&lang=en` (`app/api/v1/drawing/route.ts`, `lib/drawings.ts`)
 - 400 if `word` is missing, empty or only whitespace → `{ "error": "missing-word" }`; or longer than
   64 Unicode characters → `{ "error": "word-too-long" }`. Checked before `lang`. (Type `ApiError`.)
-- `lang` defaults to `en` and is compared case-insensitively; anything else (including `en-US`) →
-  200 `{ matched: false, reason: "unsupported-language" }`.
+- `lang` defaults to `en` and is compared case-insensitively; `en` and any `en-*` tag (`en-US`,
+  `en-GB`, …) count as English. Anything else (including `en_US` and `eng`) → 200
+  `{ matched: false, reason: "unsupported-language" }`.
 - Resolve the category (§3, with `apps/api/data/aliases.json`); load `public/data/<slug>.json`
   (module-level cache: read with `fs` on first use per server instance); pick a random drawing
   (`Math.random`) from its 30 (chosen in §2 step 5). Public files are served by the CDN and not

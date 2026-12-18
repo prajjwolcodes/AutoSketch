@@ -41,8 +41,8 @@ describe("GET /api/v1/drawing: 400s", () => {
 });
 
 describe("GET /api/v1/drawing: language", () => {
-  it("answers unsupported-language for anything but en", async () => {
-    for (const lang of ["de", "fr", "en-US"]) {
+  it("answers unsupported-language for anything but en and en-*", async () => {
+    for (const lang of ["de", "fr", "eng", "english", "en_US", "es-en"]) {
       const response = await get(`${word("cat")}&lang=${lang}`);
       expect(response.status).toBe(200);
       expect(await body(response)).toEqual({ matched: false, reason: "unsupported-language" });
@@ -52,6 +52,15 @@ describe("GET /api/v1/drawing: language", () => {
   it("defaults to en and ignores case", async () => {
     expect(await body(await get(word("cat")))).toMatchObject({ matched: true });
     expect(await body(await get(`${word("cat")}&lang=EN`))).toMatchObject({ matched: true });
+  });
+
+  it("accepts any en-* language as en", async () => {
+    for (const lang of ["en-US", "en-GB", "EN-au", "en-Latn-IN"]) {
+      expect(await body(await get(`${word("cat")}&lang=${lang}`)), lang).toMatchObject({
+        matched: true,
+        category: "cat",
+      });
+    }
   });
 });
 

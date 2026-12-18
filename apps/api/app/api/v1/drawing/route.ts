@@ -17,8 +17,11 @@ export async function GET(request: Request): Promise<Response> {
   if (word === null || word.trim() === "") return badRequest("missing-word");
   if ([...word].length > MAX_WORD_LENGTH) return badRequest("word-too-long");
 
+  // English in any region: "en", "en-US", "en-GB", … (case-insensitive).
   const lang = (params.get("lang") ?? "en").toLowerCase();
-  if (lang !== "en") return ok({ matched: false, reason: "unsupported-language" });
+  if (lang !== "en" && !lang.startsWith("en-")) {
+    return ok({ matched: false, reason: "unsupported-language" });
+  }
 
   const match = resolveCategory(word, categories, aliases);
   if (match === null) return ok({ matched: false, word, reason: "no-category" });
