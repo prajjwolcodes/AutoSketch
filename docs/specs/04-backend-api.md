@@ -3,16 +3,26 @@
 ## 1. Data source
 Google Quick, Draw! dataset, simplified ndjson (one file per category, 345 categories):
 `https://storage.googleapis.com/quickdraw_dataset/full/simplified/<category>.ndjson`
-Each line: `{ word, countrycode, timestamp, recognized, key_id, drawing: [[xs],[ys]]... }`,
-coordinates already in 0..255. License CC BY 4.0, Google Creative Lab — attribution required.
-Category list: `https://raw.githubusercontent.com/googlecreativelab/quickdraw-dataset/master/categories.txt`.
-(Verify both URLs at the start of M1.)
+`<category>` is the name exactly as in `categories.txt`, URL-encoded with `encodeURIComponent`
+(spaces → `%20`; `+` returns 404), e.g. `The%20Eiffel%20Tower.ndjson`. Files are about 50–135 MB each
+(`cat` ≈ 77 MB). The server supports HTTP range requests.
+Each line: `{ word, countrycode, timestamp, recognized, key_id, drawing }`:
+- `word`: string, the category name exactly as in `categories.txt` (case and spaces kept).
+- `countrycode`: string (e.g. `"VE"`). `timestamp`: string (`"2017-03-02 23:25:10.07453 UTC"`).
+- `recognized`: boolean. `key_id`: string of digits (keep it a string).
+- `drawing`: array of strokes, each `[xs, ys]` with equal lengths; integer coordinates 0..255.
+  The simplified format scales each drawing so its larger side is ~255 (249–255 in samples).
+License CC BY 4.0, Google Creative Lab — attribution required.
+Category list: `https://raw.githubusercontent.com/googlecreativelab/quickdraw-dataset/master/categories.txt`
+(345 names, one per line, LF, no duplicates; a few contain capitals or hyphens, e.g. `The Eiffel Tower`,
+`teddy-bear`, `t-shirt`). A copy is committed at `scripts/quickdraw/categories.txt`.
+(Both URLs verified 2026-12-18, T1.1.)
 
 ## 2. Offline pipeline — `scripts/quickdraw/build-data.ts`
 For each category:
-1. Stream the ndjson (files are tens of MB; never load a whole file into memory).
-2. Keep a line only if: `recognized === true`; 2–25 strokes; 15–400 total points;
-   bounding box ≥ 120 px in its larger side.
+1. Stream the ndjson (files are about 50–135 MB; never load a whole file into memory).
+2. Keep a line only if: `recognized === true`; 2–25 strokes; 15–400 total points.
+   (No bounding-box size rule: the simplified format already scales every drawing to ~255 px, §1.)
 3. Score: prefer 4–12 strokes and 40–200 points (closer to the middle = better).
 4. Stop after 3,000 candidates; keep the top **30** by score.
 5. Write `apps/api/public/data/<slug>.json`:

@@ -42,8 +42,13 @@ Use two Chrome profiles in a **private** skribbl.io room you create.
    - **Root Directory:** `apps/api`.
    - **Include files outside the root directory in the Build Step:** enabled. The API imports
      `packages/shared`, and the workspace files (`pnpm-workspace.yaml`, `pnpm-lock.yaml`) are at the repo root.
-   - Framework preset Next.js and the pnpm package manager are detected automatically (pnpm from the
-     root `pnpm-lock.yaml`).
+   - **Environment variable `ENABLE_EXPERIMENTAL_COREPACK=1`** (Settings → Environment Variables, for
+     Production and Preview). With it, Vercel installs the exact pnpm named in the `packageManager` field of
+     the repo-root `package.json` (`pnpm@12.21.0`). Without it, Vercel picks pnpm 9 or 10 from the lockfile's
+     `lockfileVersion: '9.0'`, which is not the pnpm that wrote our lockfile (pnpm 12 adds a first YAML
+     document that pins pnpm itself). Vercel labels Corepack support experimental. Keep `packageManager` in
+     step with the pnpm the team uses.
+   - Framework preset Next.js is detected automatically.
 4. Chrome Web Store: developer account (one-time US$5), upload zip, privacy practices = "word sent
    to our API, nothing else", single purpose description, screenshots. Choose **Unlisted** if you
    only want to share with friends by link.
