@@ -24,12 +24,17 @@ For each category:
 2. Keep a line only if: `recognized === true`; 2–25 strokes; 15–400 total points (bounds inclusive).
    (No bounding-box size rule: the simplified format already scales every drawing to ~255 px, §1.)
    Lines that aren't valid JSON or don't match §1 are skipped and counted as invalid.
-3. Score: prefer 4–12 strokes and 40–200 points (closer to the middle = better). Exactly:
-   `score = 1 − (|strokes − 8| / 4 + |points − 120| / 80) / 2`, i.e. 1 at the middle of both ranges,
-   0 at their edges, negative beyond; strokes and points weigh the same.
-4. Stop after 3,000 candidates by **aborting the HTTP request itself** (`AbortController` on `fetch`),
-   so the rest of the file is never downloaded; log the bytes read per category. Keep the top **30** by
-   score (equal scores keep file order).
+3. Stop after 3,000 candidates (lines that passed step 2) by **aborting the HTTP request itself**
+   (`AbortController` on `fetch`), so the rest of the file is never downloaded; log the bytes read per
+   category.
+4. Score each candidate **relative to its own category**, using that category's candidates:
+   - `medS`, `IQR_S`: median and interquartile range (Q3 − Q1) of the candidates' stroke counts;
+     `medP`, `IQR_P`: the same for their point counts. Quartiles by linear interpolation between the
+     closest ranks (numpy's default). Each IQR is floored at **1** so it can never divide by zero.
+   - `score = 1 − mean(|strokes − medS| / IQR_S, |points − medP| / IQR_P)`, clamped to [0, 1]:
+     1 for a drawing at both medians, 0 once it is on average one IQR or more away.
+   - The step 2 limits are filters only; they play no part in the score.
+   Keep the top **30** by score (equal scores keep file order).
 5. Write `apps/api/public/data/<slug>.json`:
    `{ category, attribution, drawings: [{ id: key_id, strokes }] }` (slug = lowercase, spaces → `-`).
 6. Write `apps/api/public/data/index.json`: `{ version, generatedAt, categories: [{ name, slug }] }`.

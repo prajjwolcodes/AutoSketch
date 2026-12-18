@@ -1,7 +1,6 @@
 import type { Stroke } from "@autosketch/shared";
 import { measure, passesFilter, type DrawingSize } from "./filter";
 import { parseRecord } from "./record";
-import { scoreDrawing } from "./score";
 
 export const DATA_BASE_URL = "https://storage.googleapis.com/quickdraw_dataset/full/simplified";
 
@@ -10,10 +9,10 @@ export function categoryUrl(category: string): string {
   return `${DATA_BASE_URL}/${encodeURIComponent(category)}.ndjson`;
 }
 
-export type Candidate = { id: string; drawing: Stroke[]; size: DrawingSize; score: number };
+export type Candidate = { id: string; drawing: Stroke[]; size: DrawingSize };
 
 export type ScanResult = {
-  /** Lines that passed the filter, in file order, with their scores. */
+  /** Lines that passed the filter, in file order. Scored afterwards, against all of them (§2 step 4). */
   candidates: Candidate[];
   /** Response body bytes actually read before stopping. */
   bytesRead: number;
@@ -28,15 +27,15 @@ export type ScanResult = {
 };
 
 export type ScanOptions = {
-  /** Spec 04 §2 step 4: stop once this many lines have passed the filter. */
+  /** Spec 04 §2 step 3: stop once this many lines have passed the filter. */
   maxCandidates: number;
   /** Injectable for tests. */
   fetch?: typeof fetch;
 };
 
 /**
- * Streams one ndjson file, filters and scores each line (spec 04 §2), and stops at `maxCandidates`
- * by aborting the HTTP request, so the rest of the file is never downloaded.
+ * Streams one ndjson file, keeps the lines that pass the filter (spec 04 §2), and stops at
+ * `maxCandidates` by aborting the HTTP request, so the rest of the file is never downloaded.
  */
 export async function scanNdjson(url: string, options: ScanOptions): Promise<ScanResult> {
   const { maxCandidates, fetch: fetchFn = fetch } = options;
@@ -72,12 +71,7 @@ export async function scanNdjson(url: string, options: ScanOptions): Promise<Sca
     }
     const size = measure(record.drawing);
     if (!passesFilter(record.recognized, size)) return false;
-    result.candidates.push({
-      id: record.key_id,
-      drawing: record.drawing,
-      size,
-      score: scoreDrawing(size),
-    });
+    result.candidates.push({ id: record.key_id, drawing: record.drawing, size });
     return result.candidates.length >= maxCandidates;
   };
 

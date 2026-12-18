@@ -4,10 +4,11 @@
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { categoryUrl, scanNdjson, type ScanResult } from "./src/scan";
-import { pickTop } from "./src/score";
+import { pickTop, scoreCandidates, type Spread } from "./src/score";
 
-/** Spec 04 §2 step 4. */
+/** Spec 04 §2 step 3. */
 const MAX_CANDIDATES = 3000;
+/** Spec 04 §2 step 4. */
 const KEEP = 30;
 
 async function main(): Promise<void> {
@@ -30,15 +31,28 @@ async function main(): Promise<void> {
   for (const category of only) {
     const started = Date.now();
     const scan = await scanNdjson(categoryUrl(category), { maxCandidates: MAX_CANDIDATES });
-    const kept = pickTop(scan.candidates, KEEP);
+    const { stats, scored } = scoreCandidates(scan.candidates);
+    const kept = pickTop(scored, KEEP);
     console.log(describe(category, scan, Date.now() - started));
-    console.log(`  kept top ${kept.length}; best scores:`);
+    if (stats === null) continue;
+    console.log(`  candidates: strokes ${spread(stats.strokes)}; points ${spread(stats.points)}`);
+    const range = (values: number[]) => `${Math.min(...values)}–${Math.max(...values)}`;
+    console.log(
+      `  kept top ${kept.length}: strokes ${range(kept.map((c) => c.size.strokes))}, ` +
+        `points ${range(kept.map((c) => c.size.points))}; ` +
+        `${scored.filter((c) => c.score === 1).length} candidates score 1`,
+    );
+    console.log("  best scores:");
     for (const c of kept.slice(0, 3)) {
       console.log(
         `    ${c.score.toFixed(4)}  ${c.size.strokes} strokes, ${c.size.points} points  (key_id ${c.id})`,
       );
     }
   }
+}
+
+function spread({ median, iqr }: Spread): string {
+  return `median ${median}, IQR ${iqr}`;
 }
 
 async function readCategories(): Promise<string[]> {

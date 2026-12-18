@@ -3,7 +3,7 @@ import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 import { categoryUrl, scanNdjson } from "./scan";
-import { pickTop } from "./score";
+import { pickTop, scoreCandidates } from "./score";
 
 const fixture = readFileSync(new URL("../test/fixtures/sample.ndjson", import.meta.url));
 
@@ -49,20 +49,22 @@ describe("scanNdjson", () => {
     });
 
     expect(scan.candidates.map((c) => c.id)).toEqual([
-      "ideal",
-      "good-a",
-      "preferred-edge",
-      "min-pass",
-      "max-pass",
-      "good-b",
+      "at-median",
+      "near-low",
+      "mixed-a",
+      "min-limits",
+      "near-high",
+      "max-limits",
+      "mixed-b",
     ]);
-    expect(scan.linesScanned).toBe(14); // the blank line isn't counted
+    expect(scan.linesScanned).toBe(15); // the blank line isn't counted
     expect(scan.invalidLines).toBe(3);
     expect(scan.bytesRead).toBe(fixture.length);
     expect(scan.totalBytes).toBe(fixture.length);
     expect(scan.stoppedEarly).toBe(false);
     expect(state.signal?.aborted).toBe(false);
-    expect(pickTop(scan.candidates, 3).map((c) => c.id)).toEqual(["ideal", "good-a", "good-b"]);
+    const { scored } = scoreCandidates(scan.candidates);
+    expect(pickTop(scored, 3).map((c) => c.id)).toEqual(["at-median", "near-low", "near-high"]);
   });
 
   it("stops at maxCandidates and aborts the request instead of reading on", async () => {
@@ -72,7 +74,7 @@ describe("scanNdjson", () => {
       fetch: fetchFn,
     });
 
-    expect(scan.candidates.map((c) => c.id)).toEqual(["ideal", "good-a", "preferred-edge"]);
+    expect(scan.candidates.map((c) => c.id)).toEqual(["at-median", "near-low", "mixed-a"]);
     expect(scan.stoppedEarly).toBe(true);
     expect(state.signal?.aborted).toBe(true);
     expect(state.cancelled).toBe(true);
@@ -81,13 +83,13 @@ describe("scanNdjson", () => {
   });
 
   it("reads a last line that has no trailing newline", async () => {
-    const lastLineOnly = fixture.subarray(0, fixture.indexOf("\n")); // "ideal", no "\n"
+    const lastLineOnly = fixture.subarray(0, fixture.indexOf("\n")); // "at-median", no "\n"
     const { fetchFn } = chunkedFetch(lastLineOnly, 100);
     const scan = await scanNdjson("https://example.test/cat.ndjson", {
       maxCandidates: 10,
       fetch: fetchFn,
     });
-    expect(scan.candidates.map((c) => c.id)).toEqual(["ideal"]);
+    expect(scan.candidates.map((c) => c.id)).toEqual(["at-median"]);
   });
 
   it("throws on an HTTP error", async () => {
