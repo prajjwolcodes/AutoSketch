@@ -1,0 +1,54 @@
+// Extension settings, status and runtime messages (docs/specs/01-architecture.md).
+import type { DrawingResponse } from "./api";
+
+export type Speed = "fast" | "natural";
+
+/** skribbl.io's brush presets, smallest to largest (docs/specs/02-skribbl-integration.md §1). */
+export type BrushSize = 4 | 10 | 20 | 32 | 40;
+
+/** Stored in `chrome.storage.sync` under the key `settings`. */
+export type Settings = {
+  /** Master switch. Default `false`. */
+  enabled: boolean;
+  /** Default `"fast"`. */
+  speed: Speed;
+  /** Default `"auto"` (size picked from the canvas width, spec 03 §4). */
+  brush: "auto" | BrushSize;
+  /** Random delay before drawing starts, in ms. Default `[1000, 2500]`. */
+  startDelayMs: [min: number, max: number];
+  /** Default `true`. */
+  stopWhenUserDraws: boolean;
+};
+
+export type AbortReason = "switched-off" | "user-drew" | "turn-ended";
+
+export type Status =
+  | { kind: "off" }
+  /** Switched on, not my turn. */
+  | { kind: "idle" }
+  | { kind: "fetching"; word: string }
+  /** `progress` runs from 0 to 1. */
+  | { kind: "drawing"; word: string; progress: number }
+  | { kind: "done"; word: string }
+  | { kind: "no-match"; word: string }
+  | { kind: "aborted"; reason: AbortReason }
+  /** Includes the "skribbl.io changed" self-check failure. */
+  | { kind: "error"; message: string };
+
+/** Content script → background: get a drawing for the word. */
+export type GetDrawingMessage = { type: "GET_DRAWING"; word: string };
+/** Content script → background: report the current status. */
+export type StatusMessage = { type: "STATUS"; status: Status };
+/** Popup → background: read the current status. */
+export type GetStatusMessage = { type: "GET_STATUS" };
+
+export type ExtensionMessage = GetDrawingMessage | StatusMessage | GetStatusMessage;
+
+/** The reply to each message type. Adding a message type without an entry here is a type error. */
+export type MessageResponses = {
+  GET_DRAWING: DrawingResponse;
+  STATUS: void;
+  GET_STATUS: Status;
+};
+
+export type MessageResponse<M extends ExtensionMessage> = MessageResponses[M["type"]];
