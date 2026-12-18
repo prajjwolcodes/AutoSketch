@@ -5,6 +5,11 @@ const nextConfig: NextConfig = {
   // resolves it outside node_modules), but it keeps shared compiled if an install ever puts it
   // inside node_modules (e.g. injected or hoisted workspace deps).
   transpilePackages: ["@autosketch/shared"],
+  // The drawing route reads public/data/<slug>.json with fs at run time. Public files are served by
+  // the CDN, not shipped with functions, so include them in this route's function explicitly.
+  outputFileTracingIncludes: {
+    "/api/v1/drawing": ["./public/data/*.json"],
+  },
 };
 
 export default nextConfig;

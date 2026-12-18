@@ -124,11 +124,17 @@ Unit tests cover each rule with fixtures. Seed `aliases.json` with ~50 entries f
 
 ## 4. API (Next.js App Router, `apps/api/app/api/v1/...`)
 
-### `GET /api/v1/drawing?word=<string>&lang=en`
-- 400 if `word` is missing or > 64 chars.
-- `lang` other than `en` → `{ matched: false, reason: "unsupported-language" }`.
-- Resolve the category; load `public/data/<slug>.json` (module-level cache);
-  pick a random drawing from its 30 (chosen in §2 step 5).
+### `GET /api/v1/drawing?word=<string>&lang=en` (`app/api/v1/drawing/route.ts`, `lib/drawings.ts`)
+- 400 if `word` is missing, empty or only whitespace → `{ "error": "missing-word" }`; or longer than
+  64 Unicode characters → `{ "error": "word-too-long" }`. Checked before `lang`. (Type `ApiError`.)
+- `lang` defaults to `en` and is compared case-insensitively; anything else (including `en-US`) →
+  200 `{ matched: false, reason: "unsupported-language" }`.
+- Resolve the category (§3, with `apps/api/data/aliases.json`); load `public/data/<slug>.json`
+  (module-level cache: read with `fs` on first use per server instance); pick a random drawing
+  (`Math.random`) from its 30 (chosen in §2 step 5). Public files are served by the CDN and not
+  shipped with functions, so `next.config.ts` lists `public/data/*.json` in
+  `outputFileTracingIncludes` for this route.
+- `word` in every response is echoed exactly as sent; `via` says which §3 rule matched.
 - 200 response:
 ```json
 { "matched": true, "word": "cat", "category": "cat", "via": "exact",
@@ -136,7 +142,8 @@ Unit tests cover each rule with fixtures. Seed `aliases.json` with ~50 entries f
   "attribution": "Quick, Draw! by Google Creative Lab, CC BY 4.0" }
 ```
 - No match: 200 `{ "matched": false, "word": "…", "reason": "no-category" }`.
-- Headers: `Cache-Control: public, s-maxage=60` (random pick, so keep CDN caching short).
+- Headers: `Cache-Control: public, s-maxage=60` on every 200 (random pick, so keep CDN caching
+  short); `no-store` on 400s.
 
 ### `GET /api/health`
 - 200 `{ "ok": true, "categories": 345, "dataVersion": 1, "dataHash": "78865bc4bfeea77b" }`:
@@ -168,5 +175,5 @@ If traffic grows, move to Upstash Redis rate limiting (v2).
 - Route test: `/api/health` returns `ok`, 345 categories, and the committed `index.json`'s version
   and hash.
 - Data test: the committed `index.json` lists every category and has the `dataHash` of the files.
-- Route tests: missing word → 400; known word → matched with valid strokes; unknown → `matched:false`;
+- Route tests (`apps/api/test/drawing.test.ts`): missing word → 400; known word → matched with valid strokes; unknown → `matched:false`;
   CORS header present for an allowed origin and absent otherwise.
