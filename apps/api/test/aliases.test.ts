@@ -25,6 +25,23 @@ describe("aliases.json", () => {
     }
   });
 
+  it("resolves each alias key's plural to the same category by rule 3", () => {
+    for (const [key, target] of Object.entries(table.aliases)) {
+      expect(resolveCategory(`${key}s`, categories, table), `${key}s`).toEqual({
+        category: target,
+        via: "plural",
+      });
+    }
+  });
+
+  it("never lets the plural of a denied word through", () => {
+    for (const word of table.deny) {
+      for (const plural of [`${word}s`, `${word}es`]) {
+        expect(resolveCategory(plural, categories, table), plural).toBeNull();
+      }
+    }
+  });
+
   it("only denies words that are neither categories nor aliases, and that a rule would match", () => {
     const withoutDeny: AliasTable = { aliases: table.aliases, deny: [] };
     for (const word of table.deny) {

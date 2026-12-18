@@ -17,11 +17,12 @@ export const MAX_PARTIAL_WORDS = 3;
 
 /**
  * Finds the category for a skribbl.io word. All comparisons are between normalized forms; the
- * result is the category name as given in `categories`. A denied word returns null at once;
- * otherwise the rules are tried in order:
+ * result is the category name as given in `categories`. A denied word, or the plural of one
+ * ("sea lions" for "sea lion"), returns null at once; otherwise the rules are tried in order:
  * 1. exact: the word is a category;
  * 2. alias: the alias table maps the word to a category;
- * 3. plural: the word minus a final "s", minus a final "es", or plus "s" is a category;
+ * 3. plural: the word minus a final "s", minus a final "es", or plus "s" is a category or an
+ *    alias key (for each form in that order, a category before an alias);
  * 4. compact: the word without spaces and hyphens equals a category without them;
  * 5. partial: a phrase of 2–3 space-separated words whose last word is a category on its own.
  * No match: null.
@@ -32,7 +33,9 @@ export function resolveCategory(
   aliases: AliasTable,
 ): Resolution | null {
   const normal = normalizeWord(word);
-  if (normal === "" || aliases.deny.some((entry) => normalizeWord(entry) === normal)) return null;
+  if (normal === "") return null;
+  const denied = new Set(aliases.deny.map(normalizeWord));
+  if (denied.has(normal) || singularForms(normal).some((form) => denied.has(form))) return null;
 
   const byNormal = new Map<string, string>();
   for (const category of categories) {
@@ -43,22 +46,28 @@ export function resolveCategory(
     const category = byNormal.get(key);
     return category === undefined ? null : { category, via };
   };
+  // Alias key → target. A target that is not a category is ignored (the alias file test catches it).
+  const aliasTarget = new Map<string, string>();
+  for (const [key, target] of Object.entries(aliases.aliases)) {
+    const normalKey = normalizeWord(key);
+    if (!aliasTarget.has(normalKey)) aliasTarget.set(normalKey, normalizeWord(target));
+  }
+  const viaAlias = (via: MatchVia, key: string): Resolution | null => {
+    const target = aliasTarget.get(key);
+    return target === undefined ? null : found(via, target);
+  };
 
   // 1. Exact.
   const exact = found("exact", normal);
   if (exact) return exact;
 
-  // 2. Alias. A target that is not a category is ignored (the alias file test catches it).
-  for (const [key, target] of Object.entries(aliases.aliases)) {
-    if (normalizeWord(key) === normal) {
-      const alias = found("alias", normalizeWord(target));
-      if (alias) return alias;
-    }
-  }
+  // 2. Alias.
+  const alias = viaAlias("alias", normal);
+  if (alias) return alias;
 
-  // 3. Singular/plural.
+  // 3. Singular/plural, of a category or of an alias key ("kittens" → kitten → cat).
   for (const form of pluralForms(normal)) {
-    const plural = found("plural", form);
+    const plural = found("plural", form) ?? viaAlias("plural", form);
     if (plural) return plural;
   }
 
@@ -80,10 +89,14 @@ export function resolveCategory(
 
 /** Rule 3's candidates, in the order tried: minus "s", minus "es", plus "s". */
 function pluralForms(word: string): string[] {
+  return [...singularForms(word), `${word}s`];
+}
+
+/** The word minus a final "s", then minus a final "es" (where it has them). */
+function singularForms(word: string): string[] {
   const forms: string[] = [];
   if (word.endsWith("s")) forms.push(word.slice(0, -1));
   if (word.endsWith("es")) forms.push(word.slice(0, -2));
-  forms.push(`${word}s`);
   return forms.filter((form) => form !== "");
 }
 

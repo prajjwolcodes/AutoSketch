@@ -5,6 +5,7 @@ import { resolveCategory, type AliasTable } from "./resolve";
 const CATEGORIES = [
   "apple",
   "axe",
+  "bicycle",
   "bus",
   "car",
   "cat",
@@ -14,6 +15,7 @@ const CATEGORIES = [
   "hot dog",
   "house",
   "ice cream",
+  "lion",
   "pants",
   "police car",
   "rabbit",
@@ -30,8 +32,10 @@ const TABLE: AliasTable = {
     "eiffel tower": "The Eiffel Tower",
     "mona lisa": "The Mona Lisa",
     bunny: "rabbit",
+    bike: "bicycle",
+    kitten: "cat",
   },
-  deny: ["dog house"],
+  deny: ["dog house", "sea lion"],
 };
 const NO_ALIASES: AliasTable = { aliases: {}, deny: [] };
 
@@ -95,6 +99,17 @@ describe("resolveCategory (spec 04 §3)", () => {
       expect(resolve("pant")).toEqual({ category: "pants", via: "plural" });
     });
 
+    it("also applies to alias keys", () => {
+      expect(resolve("bikes")).toEqual({ category: "bicycle", via: "plural" });
+      expect(resolve("Kittens")).toEqual({ category: "cat", via: "plural" });
+      expect(resolve("bunnys")).toEqual({ category: "rabbit", via: "plural" });
+    });
+
+    it("prefers a category to an alias key for the same form", () => {
+      const table = { aliases: { cat: "dog" }, deny: [] };
+      expect(resolve("cats", table)).toEqual({ category: "cat", via: "plural" });
+    });
+
     it("tries minus s before minus es (no real category pair makes this matter)", () => {
       expect(resolveCategory("axes", ["ax", "axe"], NO_ALIASES)).toEqual({
         category: "axe",
@@ -147,6 +162,18 @@ describe("resolveCategory (spec 04 §3)", () => {
       expect(resolve("dog house", NO_ALIASES)).toEqual({ category: "house", via: "partial" });
       expect(resolve("dog house")).toBeNull();
       expect(resolve("  Dog  House! ")).toBeNull();
+    });
+
+    it("also blocks the plural of a denied word", () => {
+      expect(resolve("sea lions")).toBeNull();
+      expect(resolve("dog houses")).toBeNull();
+      // Without that check, a plural could reach a category another way: here rule 5 ("lions").
+      const plurals = ["lions"];
+      expect(resolveCategory("sea lions", plurals, NO_ALIASES)).toEqual({
+        category: "lions",
+        via: "partial",
+      });
+      expect(resolveCategory("sea lions", plurals, { aliases: {}, deny: ["sea lion"] })).toBeNull();
     });
 
     it("beats every rule, including exact", () => {

@@ -93,13 +93,15 @@ hyphens (everything but letters, digits, whitespace and `-` of any script), coll
 
 `resolveCategory(word, categories, aliases)` (`resolve.ts`) compares **normalized** forms throughout
 and returns the category name as given in `categories` (e.g. `"The Eiffel Tower"`).
-First, a word on the alias file's **deny list** returns `null` at once, whatever a rule below would
-give. Otherwise it tries, in order:
+First, a word on the alias file's **deny list**, or the plural of one (the word minus a final `s` or
+`es` is denied, e.g. "sea lions"), returns `null` at once, whatever a rule below would give.
+Otherwise it tries, in order:
 1. Exact category match.
 2. Alias table (skribbl word → category), e.g. `"fire truck" → "firetruck"`,
    `"eiffel tower" → "The Eiffel Tower"`, `"mona lisa" → "The Mona Lisa"`, `"bunny" → "rabbit"`.
 3. Singular/plural: the word minus a final `s`, minus a final `es`, or plus `s` (tried in that
-   order) is a category. Checked against categories only, not aliases.
+   order) is a category or an **alias key** (for each form, a category first). So "bikes" → bike →
+   "bicycle" and "kittens" → kitten → "cat". `via` is `"plural"` either way.
 4. Without spaces/hyphens ("ice cream" ↔ "icecream", "teddy bear" ↔ "teddy-bear"). Categories only.
 5. Partial: for a phrase of **2–3 words** (split on spaces only, so "spider-man" is one word), if the
    phrase's **last word** is a category by itself, use it (e.g. "green apple" → "apple",
@@ -114,8 +116,9 @@ Returns `{ category, via: "exact" | "alias" | "plural" | "compact" | "partial" }
 `{ "aliases": { "<word>": "<category>" }, "deny": ["<word>"] }`. Keys and deny entries are written in
 normalized form. Each alias target must be a category, and no alias key may itself be a category
 (rule 1 would win). The deny list is for words a rule would match wrongly, mostly rule 5 (e.g.
-`"dog house"` → `"house"`, `"sea horse"` → `"horse"`). It blocks only the whole word: "big dog house" still → "house". A deny entry
-must not be a category or an alias, and must be a word some rule would otherwise match.
+`"dog house"` → `"house"`, `"sea lion"` → `"lion"`). It blocks the whole word and its plural,
+not longer phrases: "big dog house" still → "house". A deny entry must not be a category or an
+alias, and must be a word some rule would otherwise match.
 `apps/api/test/aliases.test.ts` checks all of this against `public/data/index.json`.
 Unit tests cover each rule with fixtures. Seed `aliases.json` with ~50 entries from playing; it grows over time.
 
