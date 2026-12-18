@@ -2,6 +2,7 @@
 import type { Stroke } from "@autosketch/shared";
 import type { DrawingSize } from "./filter";
 import type { CategoryStats } from "./score";
+import type { GroupSlots } from "./select";
 
 export type PreviewDrawing = { id: string; drawing: Stroke[]; size: DrawingSize; score: number };
 
@@ -10,6 +11,8 @@ export type PreviewSection = {
   stats: CategoryStats | null;
   eligible: number;
   method: string;
+  /** Slots per stroke count (empty for the top-score fallback). */
+  groups: readonly GroupSlots[];
   drawings: readonly PreviewDrawing[];
 };
 
@@ -43,16 +46,29 @@ ${sections.map(renderSection).join("\n")}
 `;
 }
 
-function renderSection({ category, stats, eligible, method, drawings }: PreviewSection): string {
+function renderSection({
+  category,
+  stats,
+  eligible,
+  method,
+  groups,
+  drawings,
+}: PreviewSection): string {
   const sorted = [...drawings].sort((a, b) => a.size.strokes - b.size.strokes || b.score - a.score);
   const statsText =
     stats === null
       ? "no candidates"
       : `strokes median ${stats.strokes.median} (IQR ${stats.strokes.iqr}) · ` +
         `points median ${stats.points.median} (IQR ${stats.points.iqr})`;
+  const slotsText =
+    groups.length === 0
+      ? ""
+      : `\n<p class="meta">Slots per stroke count (of eligible): ` +
+        groups.map((g) => `${g.strokes}: ${g.slots} (${g.eligible})`).join(" · ") +
+        `</p>`;
   return `<section>
 <h2>${escapeHtml(category)}</h2>
-<p class="meta">${drawings.length} chosen by ${escapeHtml(method)} · ${eligible} eligible · ${statsText}</p>
+<p class="meta">${drawings.length} chosen by ${escapeHtml(method)} · ${eligible} eligible · ${statsText}</p>${slotsText}
 <div class="grid">
 ${sorted.map(renderDrawing).join("\n")}
 </div>

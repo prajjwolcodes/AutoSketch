@@ -24,7 +24,7 @@ const result = (category: string, s: ScanResult): CategoryResult => ({
   category,
   scan: s,
   stats: null,
-  selection: { chosen: [], eligible: 0, method: "top-score" },
+  selection: { chosen: [], eligible: 0, method: "top-score", groups: [] },
   ms: 1,
 });
 
@@ -65,5 +65,28 @@ describe("summarize", () => {
     expect(summarize(result("cat", scan(30, 10, 500)))[1]).toBe(
       "  recognized 40, unrecognized 500; filters rejected 10 of the recognized (25.0%)",
     );
+  });
+
+  it("reports the slots each stroke-count group got", () => {
+    const chosen = [1, 1, 2].map((strokes, i) => ({
+      id: String(i),
+      drawing: [],
+      size: { strokes, points: 10 },
+      score: 0.8,
+    }));
+    const lines = summarize({
+      ...result("circle", scan(3, 0)),
+      stats: { strokes: { median: 1, iqr: 1 }, points: { median: 10, iqr: 1 } },
+      selection: {
+        chosen,
+        eligible: 300,
+        method: "proportional",
+        groups: [
+          { strokes: 1, eligible: 280, slots: 2 },
+          { strokes: 2, eligible: 20, slots: 1 },
+        ],
+      },
+    });
+    expect(lines.at(-1)).toBe("  slots per stroke count (strokes:slots/eligible): 1:2/280 2:1/20");
   });
 });

@@ -39,11 +39,21 @@ For each category:
    - The step 2 limits are filters only; they play no part in the score.
 5. Choose the **30** drawings the category keeps (`scripts/quickdraw/src/select.ts`):
    - **Eligible** = candidates with score ≥ **0.5**.
-   - If at least 30 are eligible: group the eligible candidates by stroke count. Seed an RNG with the
-     category name (mulberry32, seed = 32-bit FNV-1a hash of the name's UTF-8 bytes). Shuffle each group
-     (Fisher–Yates, groups taken in ascending stroke count), then shuffle the order in which the groups
-     take turns. Round-robin: take one drawing from each group in turn, skipping groups that have run out,
-     until 30 are chosen.
+   - If at least 30 are eligible: group the eligible candidates by stroke count and split the 30
+     slots between the groups **in proportion to each group's eligible count**, at least 1 per group:
+     - *Minimum:* a group whose share (30 × its count ÷ eligible total) is below 1 gets exactly 1
+       slot. The other groups share the remaining slots in proportion to their counts; repeat until
+       every remaining share is ≥ 1. The size filter (step 2) allows at most 25 stroke counts, so
+       there are never more groups than slots.
+     - *Rounding:* the **largest-remainder method**. Each remaining group gets the whole part of its
+       share; the slots left over go one each to the largest fractional parts (ties: the larger
+       group, then the fewer strokes). The slots total exactly 30, and no group gets more slots than
+       it has eligible drawings.
+     - *Example:* eligible counts 30 / 450 / 20 give shares 1.8 / 27 / 1.2 and slots 2 / 27 / 1, so
+       a group holding 90% of the eligible drawings gets 27 of the 30 slots.
+     - *Pick:* seed an RNG with the category name (mulberry32, seed = 32-bit FNV-1a hash of the
+       name's UTF-8 bytes). Shuffle each group (Fisher–Yates, groups taken in ascending stroke count)
+       and take its first N, where N is its slot count.
    - If fewer than 30 are eligible: fall back to the top 30 by score (equal scores keep file order).
    - Deterministic: the same category and candidates always give the same 30. No `Math.random`.
 6. Write `apps/api/public/data/<slug>.json`:

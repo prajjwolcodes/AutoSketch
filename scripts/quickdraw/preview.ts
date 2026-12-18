@@ -22,6 +22,7 @@ async function main(): Promise<void> {
       stats: result.stats,
       eligible: result.selection.eligible,
       method: result.selection.method,
+      groups: result.selection.groups,
       drawings: result.selection.chosen,
     });
   }

@@ -92,23 +92,23 @@ describe("sample.ndjson: selection fallback", () => {
   });
 });
 
-describe("varied.ndjson: round-robin selection", () => {
-  it("has enough eligible candidates for the round-robin pick", () => {
+describe("varied.ndjson: proportional selection", () => {
+  it("has enough eligible candidates for the proportional pick", () => {
     const { stats, scored } = load("varied.ndjson");
     expect(stats).toEqual({ strokes: { median: 7, iqr: 2 }, points: { median: 35, iqr: 14.25 } });
     expect(perStrokes(scored.filter((c) => c.score >= 0.5))).toEqual({ 6: 9, 7: 18, 8: 10 });
   });
 
-  it("chooses 30 eligible drawings, balanced across stroke counts", () => {
+  it("chooses 30 eligible drawings, in proportion to each stroke count's eligibles", () => {
     const { chosen, eligible, method } = selectDrawings(load("varied.ndjson").scored, "cat");
     expect(eligible).toBe(37);
-    expect(method).toBe("round-robin");
+    expect(method).toBe("proportional");
     expect(chosen).toHaveLength(30);
     expect(new Set(chosen.map((c) => c.id)).size).toBe(30);
     expect(chosen.every((c) => c.score >= 0.5)).toBe(true);
-    // The 6- and 8-stroke groups are used up (9 and 10); the 7-stroke group fills the rest,
-    // instead of taking 18 of the 30 slots.
-    expect(perStrokes(chosen)).toEqual({ 6: 9, 7: 11, 8: 10 });
+    // Shares of 30 for 9, 18 and 10 eligibles out of 37: 7.30, 14.59, 8.11. Whole parts give 29;
+    // the largest remainder (0.59, the 7-stroke group) gets the 30th.
+    expect(perStrokes(chosen)).toEqual({ 6: 7, 7: 15, 8: 8 });
   });
 
   it("is deterministic: the same input gives the same 30", () => {

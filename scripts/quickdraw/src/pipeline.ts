@@ -45,25 +45,30 @@ export function summarize({ category, scan, stats, selection, ms }: CategoryResu
   ];
   if (stats === null) return lines;
 
-  const { chosen, eligible, method } = selection;
+  const { chosen, eligible, method, groups } = selection;
   const range = (values: number[]) => `${Math.min(...values)}–${Math.max(...values)}`;
-  const perStrokes = new Map<number, number>();
-  for (const c of chosen) {
-    perStrokes.set(c.size.strokes, (perStrokes.get(c.size.strokes) ?? 0) + 1);
-  }
   lines.push(
     `  candidates: strokes ${spread(stats.strokes)}; points ${spread(stats.points)}`,
     `  eligible (score ≥ ${MIN_ELIGIBLE_SCORE}): ${eligible}; chose ${chosen.length} by ${method}: ` +
       `strokes ${range(chosen.map((c) => c.size.strokes))}, ` +
       `points ${range(chosen.map((c) => c.size.points))}, ` +
       `scores ${range(chosen.map((c) => Number(c.score.toFixed(3))))}`,
-    "  chosen per stroke count: " +
-      [...perStrokes]
-        .sort(([a], [b]) => a - b)
-        .map(([strokes, n]) => `${strokes}:${n}`)
-        .join(" "),
+    groups.length > 0
+      ? "  slots per stroke count (strokes:slots/eligible): " +
+          groups.map((g) => `${g.strokes}:${g.slots}/${g.eligible}`).join(" ")
+      : `  chosen per stroke count: ${perStrokeCount(chosen)}`,
   );
   return lines;
+}
+
+/** "strokes:count" pairs in ascending stroke order, e.g. "4:2 5:3". */
+function perStrokeCount(drawings: readonly { size: { strokes: number } }[]): string {
+  const counts = new Map<number, number>();
+  for (const d of drawings) counts.set(d.size.strokes, (counts.get(d.size.strokes) ?? 0) + 1);
+  return [...counts]
+    .sort(([a], [b]) => a - b)
+    .map(([strokes, n]) => `${strokes}:${n}`)
+    .join(" ");
 }
 
 /** Valid recognized lines scanned: the ones the step 2 size limits were applied to. */

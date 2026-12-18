@@ -13,7 +13,16 @@ const drawing = (id: string, strokes: number, score: number): PreviewDrawing => 
 
 const render = (drawings: PreviewDrawing[], category = "cat") =>
   renderPreview(
-    [{ category, stats: null, eligible: drawings.length, method: "round-robin", drawings }],
+    [
+      {
+        category,
+        stats: null,
+        eligible: drawings.length,
+        method: "top-score",
+        groups: [],
+        drawings,
+      },
+    ],
     new Date("2026-12-18T00:00:00Z"),
   );
 
@@ -46,6 +55,27 @@ describe("renderPreview", () => {
       score: 1,
     };
     expect(render([dot])).toContain('points="7,9 7,9"');
+  });
+
+  it("lists the slots per stroke count when there are groups", () => {
+    const html = renderPreview(
+      [
+        {
+          category: "circle",
+          stats: null,
+          eligible: 300,
+          method: "proportional",
+          groups: [
+            { strokes: 1, eligible: 280, slots: 28 },
+            { strokes: 2, eligible: 20, slots: 2 },
+          ],
+          drawings: [],
+        },
+      ],
+      new Date("2026-12-18T00:00:00Z"),
+    );
+    expect(html).toContain("Slots per stroke count (of eligible): 1: 28 (280) · 2: 2 (20)");
+    expect(render([])).not.toContain("Slots per stroke count");
   });
 
   it("escapes category names", () => {
