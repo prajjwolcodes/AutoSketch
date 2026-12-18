@@ -7,7 +7,7 @@ import type { AliasTable, CategoryData, DataIndex, QDDrawing } from "@autosketch
 import aliasesJson from "../data/aliases.json";
 import indexJson from "../public/data/index.json";
 
-const index: DataIndex = indexJson;
+export const index: DataIndex = indexJson;
 export const aliases: AliasTable = aliasesJson;
 export const categories: readonly string[] = index.categories.map((c) => c.name);
 const slugs = new Map(index.categories.map((c) => [c.name, c.slug]));

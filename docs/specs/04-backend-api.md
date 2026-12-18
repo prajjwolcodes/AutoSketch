@@ -155,20 +155,46 @@ Unit tests cover each rule with fixtures. Seed `aliases.json` with ~50 entries f
 - Headers: `Cache-Control: no-store`. Not versioned (`/api/health`, not `/api/v1/health`).
 
 ### `GET /api/v1/categories`
-Returns `index.json` plus the alias keys. `Cache-Control: public, s-maxage=86400`.
+Returns `index.json` plus the alias keys: `{ version, dataHash, generatedAt, categories, aliases }`,
+`aliases` being the alias table's keys, sorted (not the deny list). Type `CategoriesResponse`.
+`Cache-Control: public, s-maxage=86400` (it changes only with a deploy).
+
+CORS and the rate limit below apply to every `/api/*` route. They live in `apps/api/proxy.ts`
+(Next.js 16's name for middleware; logic in `lib/guard.ts`, `lib/cors.ts`, `lib/rate-limit.ts`),
+which runs on Node before the route. On Vercel it also runs before the CDN cache, so it sees every
+request, cached or not.
 
 ### CORS
-Allow origin `chrome-extension://<EXTENSION_ID>` (env `ALLOWED_ORIGINS`, comma-separated, so dev
-and store IDs both work). Methods: GET only.
+Allow origin `chrome-extension://<EXTENSION_ID>` (env `ALLOWED_ORIGINS`, comma-separated exact
+origins, so dev and store IDs both work; unset → no origin allowed). Methods: GET only.
+- Every `/api/*` response has `Vary: Origin`. For an allowed `Origin` it also has
+  `Access-Control-Allow-Origin: <origin>` and `Access-Control-Expose-Headers: Retry-After`.
+- Preflight (`OPTIONS`) → 204; for an allowed origin with `Access-Control-Allow-Origin`,
+  `Access-Control-Allow-Methods: GET`, `Access-Control-Max-Age: 86400`. Preflights are not rate-limited.
+- Other origins are still served, just without CORS headers. Browsers enforce CORS, so pages from
+  other origins can't read the response; this is not access control.
+- **The extension doesn't depend on this.** Its background service worker fetches the API with the
+  host permission for `WXT_API_BASE` (spec 05 §1), and host permissions exempt extension fetches
+  from CORS. The allowlist only matters for fetches from web pages or content scripts, which CORS does
+  apply to. So `ALLOWED_ORIGINS` can be left unset until a store ID exists.
 
 ### Abuse limits
-v1: rely on Vercel's CDN plus simple in-memory per-IP limiting (60 req/min) in middleware.
+v1: rely on Vercel's CDN plus simple in-memory per-IP limiting (60 req/min) in middleware:
+- At most **60 requests per IP in any rolling 60 s** (sliding window), per `/api/*` request,
+  keyed by `x-real-ip`, else the first `x-forwarded-for` entry (Vercel sets both and overwrites
+  what the client sends). Over the limit → **429** `{ "error": "rate-limited" }` with
+  `Retry-After: <seconds until the oldest counted request leaves the window>` and
+  `Cache-Control: no-store`, plus CORS headers for allowed origins. Rejected requests are not counted.
+- **Approximate:** the counters live in memory, **per serverless instance**. Vercel may run several
+  instances (and regions) at once and starts new ones cold with empty counters, so a client spread
+  across instances can exceed 60/min in total, and a cold start resets its count. Good enough to stop
+  a runaway client; not a hard quota.
 If traffic grows, move to Upstash Redis rate limiting (v2).
 
 ## 5. Environment
 | Var | Example |
 |---|---|
-| `ALLOWED_ORIGINS` | `chrome-extension://abcd…,chrome-extension://efgh…` |
+| `ALLOWED_ORIGINS` (Vercel env; locally `apps/api/.env.local`, see `.env.example`) | `chrome-extension://abcd…,chrome-extension://efgh…` |
 | Extension `WXT_API_BASE` (`apps/extension/.env`, see `.env.example`) | `https://auto-sketch.vercel.app` |
 
 ## 6. Tests
@@ -176,5 +202,8 @@ If traffic grows, move to Upstash Redis rate limiting (v2).
 - Route test: `/api/health` returns `ok`, 345 categories, and the committed `index.json`'s version
   and hash.
 - Data test: the committed `index.json` lists every category and has the `dataHash` of the files.
-- Route tests (`apps/api/test/drawing.test.ts`): missing word → 400; known word → matched with valid strokes; unknown → `matched:false`;
-  CORS header present for an allowed origin and absent otherwise.
+- Route tests (`apps/api/test/drawing.test.ts`): missing word → 400; known word → matched with valid strokes; unknown → `matched:false`.
+- `apps/api/test/categories.test.ts`: index plus sorted alias keys, cache header.
+- `apps/api/test/guard.test.ts`, `rate-limit.test.ts`: CORS header present for an allowed origin and
+  absent otherwise; preflight; 61st request in a minute → 429 with `Retry-After`; per-IP counting;
+  the proxy matcher covers `/api/*` only.
