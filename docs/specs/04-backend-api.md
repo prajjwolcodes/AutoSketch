@@ -1,0 +1,77 @@
+# Spec 04 — Data pipeline and API
+
+## 1. Data source
+Google Quick, Draw! dataset, simplified ndjson (one file per category, 345 categories):
+`https://storage.googleapis.com/quickdraw_dataset/full/simplified/<category>.ndjson`
+Each line: `{ word, countrycode, timestamp, recognized, key_id, drawing: [[xs],[ys]]... }`,
+coordinates already in 0..255. License CC BY 4.0, Google Creative Lab — attribution required.
+Category list: `https://raw.githubusercontent.com/googlecreativelab/quickdraw-dataset/master/categories.txt`.
+(Verify both URLs at the start of M1.)
+
+## 2. Offline pipeline — `scripts/quickdraw/build-data.ts`
+For each category:
+1. Stream the ndjson (files are tens of MB; never load a whole file into memory).
+2. Keep a line only if: `recognized === true`; 2–25 strokes; 15–400 total points;
+   bounding box ≥ 120 px in its larger side.
+3. Score: prefer 4–12 strokes and 40–200 points (closer to the middle = better).
+4. Stop after 3,000 candidates; keep the top **30** by score.
+5. Write `apps/api/public/data/<slug>.json`:
+   `{ category, attribution, drawings: [{ id: key_id, strokes }] }` (slug = lowercase, spaces → `-`).
+6. Write `apps/api/public/data/index.json`: `{ version, generatedAt, categories: [{ name, slug }] }`.
+Run locally with `pnpm --filter quickdraw build-data`; output is committed (expected size a few MB).
+Options: `--only=cat,dog` to rebuild some categories, `--concurrency=4`.
+
+## 3. Word resolution — `packages/shared/src/words/resolve.ts`
+`normalizeWord(s)`: lowercase, trim, collapse whitespace, strip punctuation except spaces and
+hyphens, remove diacritics.
+
+`resolveCategory(word, categories, aliases)` tries in order:
+1. Exact category match.
+2. Alias table `apps/api/data/aliases.json` (skribbl word → category), e.g. `"fire truck" → "firetruck"`,
+   `"eiffel tower" → "The Eiffel Tower"`, `"mona lisa" → "The Mona Lisa"`, `"bunny" → "rabbit"`.
+3. Singular/plural: strip trailing `s`/`es`, or add `s`.
+4. Without spaces/hyphens ("ice cream" ↔ "icecream").
+5. Multi-word: if any single word in the phrase is a category, use the **last** one
+   (e.g. "green apple" → "apple"). Exact multi-word categories like "police car" are caught by
+   rule 1 first. Only accept if the phrase has ≤ 3 words.
+6. No match → `null`.
+Returns `{ category, via: "exact" | "alias" | "plural" | "compact" | "partial" }`.
+Unit tests cover each rule with fixtures. Seed `aliases.json` with ~50 entries from playing; it grows over time.
+
+## 4. API (Next.js App Router, `apps/api/app/api/v1/...`)
+
+### `GET /api/v1/drawing?word=<string>&lang=en`
+- 400 if `word` is missing or > 64 chars.
+- `lang` other than `en` → `{ matched: false, reason: "unsupported-language" }`.
+- Resolve the category; load `public/data/<slug>.json` (module-level cache);
+  pick a random drawing from the top 30.
+- 200 response:
+```json
+{ "matched": true, "word": "cat", "category": "cat", "via": "exact",
+  "drawing": { "id": "4567…", "strokes": [[[..],[..]]], "width": 256, "height": 256 },
+  "attribution": "Quick, Draw! by Google Creative Lab, CC BY 4.0" }
+```
+- No match: 200 `{ "matched": false, "word": "…", "reason": "no-category" }`.
+- Headers: `Cache-Control: public, s-maxage=60` (random pick, so keep CDN caching short).
+
+### `GET /api/v1/categories`
+Returns `index.json` plus the alias keys. `Cache-Control: public, s-maxage=86400`.
+
+### CORS
+Allow origin `chrome-extension://<EXTENSION_ID>` (env `ALLOWED_ORIGINS`, comma-separated, so dev
+and store IDs both work). Methods: GET only.
+
+### Abuse limits
+v1: rely on Vercel's CDN plus simple in-memory per-IP limiting (60 req/min) in middleware.
+If traffic grows, move to Upstash Redis rate limiting (v2).
+
+## 5. Environment
+| Var | Example |
+|---|---|
+| `ALLOWED_ORIGINS` | `chrome-extension://abcd…,chrome-extension://efgh…` |
+| Extension `WXT_API_BASE` | `https://autosketch-api.vercel.app` |
+
+## 6. Tests
+- Unit: `normalizeWord`, `resolveCategory` (fixtures per rule).
+- Route tests: missing word → 400; known word → matched with valid strokes; unknown → `matched:false`;
+  CORS header present for an allowed origin and absent otherwise.

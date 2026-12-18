@@ -1,0 +1,22 @@
+packages:
+  - apps/*
+  - packages/*
+  - scripts/*
+
+# One version of each shared tool across the workspace; packages refer to these with "catalog:".
+catalog:
+  "@eslint/js": ^10.0.1
+  "@types/node": ^24.19.5
+  eslint: ^10.17.0
+  eslint-config-prettier: ^10.2.0
+  globals: ^17.15.0
+  prettier: ^3.10.3
+  # typescript-eslint 8.x supports TypeScript < 6.1, so stay on 6.0 (not the native 7.x line).
+  typescript: ~6.0.3
+  typescript-eslint: ^8.76.0
+  vite: ^8.4.4
+  vitest: ^5.1.2
+
+# Dependencies allowed to run install scripts (Vite/WXT need esbuild's binary).
+allowBuilds:
+  esbuild: true

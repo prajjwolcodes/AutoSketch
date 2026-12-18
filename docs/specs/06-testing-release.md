@@ -1,0 +1,52 @@
+# Spec 06 — Testing and release
+
+## 1. Unit tests (Vitest)
+`packages/shared`: `normalizeWord`, `resolveCategory`, `fitStrokes`, `rdpSimplify`, `planSchedule`.
+`apps/api`: route handlers (spec 04 §6).
+
+## 2. Fake skribbl page (integration, Vitest + happy-dom or Playwright)
+`apps/extension/test/fixtures/fake-skribbl.html` + `fake-game.ts`, written by us from spec 02
+(**not** copied from skribbl.io). It must:
+- Have the same selectors as spec 02 §1.
+- Map pointer events to canvas pixels with the formula in spec 02 §3.
+- Drop `pointermove` events < 11.1 ms apart and record accepted segments.
+- Throw from `setPointerCapture` for unknown pointer ids, like a real browser.
+- Expose helpers: `startMyTurn(word, seconds)`, `endTurn()`, `getSegments()`.
+Tests:
+1. Switch OFF → no events dispatched during a turn.
+2. Switch ON → segments recorded; none dropped by the throttle; all inside the canvas.
+3. Turn ends mid-drawing → stops within 50 ms, last event is `pointerup`.
+4. Switch OFF mid-drawing → same as 3.
+5. Trusted user pointerdown (simulated via a flag in the fake) → bot aborts.
+6. No match → no events, status `no-match`.
+
+## 3. Manual end-to-end checklist (before each release)
+Use two Chrome profiles in a **private** skribbl.io room you create.
+- [ ] Load unpacked build; switch defaults OFF; badge empty.
+- [ ] Turn ON via popup; badge `ON`; pick an easy word (e.g. "cat") → drawing appears on the second profile.
+- [ ] Shortcut toggles OFF mid-drawing → stops immediately; you can draw by hand.
+- [ ] Word with no category → popup shows no-match; nothing drawn.
+- [ ] Draw time 30 s → drawing still finishes.
+- [ ] Natural speed looks slower; Fast finishes quickly.
+- [ ] Resize the window mid-game → next strokes still land correctly.
+- [ ] Extension OFF for a whole game → no console errors.
+
+## 4. Release
+1. Bump `version` in `apps/extension/package.json` (semver).
+2. `pnpm --filter extension zip` → `.output/autosketch-<version>-chrome.zip`.
+3. Deploy the API: run `vercel --prod` from the **repository root**, not from `apps/api`. The Root
+   Directory setting below already points Vercel at `apps/api`, and Vercel's docs say the CLI should
+   not be run from the subdirectory in a monorepo. Set `ALLOWED_ORIGINS` to include the store extension ID.
+
+   Vercel project settings (one-time; Project → Settings → Build and Deployment → Root Directory):
+   - **Root Directory:** `apps/api`.
+   - **Include files outside the root directory in the Build Step:** enabled. The API imports
+     `packages/shared`, and the workspace files (`pnpm-workspace.yaml`, `pnpm-lock.yaml`) are at the repo root.
+   - Framework preset Next.js and the pnpm package manager are detected automatically (pnpm from the
+     root `pnpm-lock.yaml`).
+4. Chrome Web Store: developer account (one-time US$5), upload zip, privacy practices = "word sent
+   to our API, nothing else", single purpose description, screenshots. Choose **Unlisted** if you
+   only want to share with friends by link.
+5. Edge Add-ons: same zip, free account.
+6. Fallback: attach the zip to a GitHub release with "Load unpacked" instructions.
+7. **Before publishing:** read skribbl.io's terms and the stores' current policies; the store can reject or remove the listing.

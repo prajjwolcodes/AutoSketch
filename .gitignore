@@ -1,0 +1,18 @@
+node_modules/
+
+# Build output
+.output/
+.wxt/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+coverage/
+
+# Env files (keep the example)
+.env
+.env.*
+!.env.example
+
+.vercel/
+*.log
+.DS_Store

@@ -1,0 +1,6 @@
+# Prettier also skips everything in .gitignore.
+pnpm-lock.yaml
+apps/api/public/data/
+
+# Docs and specs are hand-formatted; Prettier would reflow their lists and tables.
+*.md
