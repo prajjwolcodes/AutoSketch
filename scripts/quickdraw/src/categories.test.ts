@@ -20,8 +20,9 @@ describe("parseOnly", () => {
     ]);
   });
 
-  it("rejects a missing or empty value", () => {
-    expect(() => parseOnly(undefined, known)).toThrow("--only");
+  it("is null when --only wasn't given, and rejects an empty value", () => {
+    expect(parseOnly(undefined, known)).toBeNull();
+    expect(() => parseOnly("", known)).toThrow("--only");
     expect(() => parseOnly(" , ", known)).toThrow("--only");
   });
 

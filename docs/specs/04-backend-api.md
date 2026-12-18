@@ -57,10 +57,26 @@ For each category:
    - If fewer than 30 are eligible: fall back to the top 30 by score (equal scores keep file order).
    - Deterministic: the same category and candidates always give the same 30. No `Math.random`.
 6. Write `apps/api/public/data/<slug>.json`:
-   `{ category, attribution, drawings: [{ id: key_id, strokes }] }` (slug = lowercase, spaces → `-`).
+   `{ category, attribution, drawings: [{ id: key_id, strokes }] }` (slug = lowercase, spaces → `-`;
+   all 345 slugs are unique and match `[a-z0-9-]`). `attribution` is
+   `"Quick, Draw! by Google Creative Lab, CC BY 4.0"`; `drawings` are the chosen 30 in ascending
+   stroke count. Compact JSON. A category with no drawings is a failure and gets no file.
 7. Write `apps/api/public/data/index.json`: `{ version, generatedAt, categories: [{ name, slug }] }`.
-Run locally with `pnpm --filter quickdraw build-data`; output is committed (expected size a few MB).
-Options: `--only=cat,dog` to rebuild some categories, `--concurrency=4`.
+   `version` is the integer format version of these files (currently **1**; bump it when their
+   shape changes). `generatedAt` is the build time (ISO 8601). `categories` lists every category
+   that has a data file, in `categories.txt` order. Rewritten at the end of every run, including
+   runs that skip or fail some categories. (Types: `CategoryData`, `DataIndex` in `packages/shared`.)
+
+Run locally with `pnpm --filter quickdraw build-data` (all categories); output is committed.
+Options: `--only=cat,dog` to build some categories, `--concurrency=N` parallel downloads (default 4),
+`--force` to rebuild categories that already have a file.
+- **Resumable:** a category whose `<slug>.json` exists is skipped unless `--force`. Files are written
+  to a temporary file and renamed into place, so an interrupted run never leaves a partial file.
+- **Retries:** a download that throws, returns an HTTP error, or stalls (no data for 30 s) is retried
+  up to 3 times with backoff (2 s, 4 s, 8 s). After that the category is marked failed and the
+  build goes on. Failures are listed at the end and the exit code is 1; rerunning retries just them.
+- At the end it prints: categories written / skipped / failed, MB downloaded, wall time, output
+  size, the 5 largest files, categories with fewer than 30 drawings, and the step 3 rejection summary.
 
 ## 3. Word resolution — `packages/shared/src/words/resolve.ts`
 `normalizeWord(s)`: lowercase, trim, collapse whitespace, strip punctuation except spaces and

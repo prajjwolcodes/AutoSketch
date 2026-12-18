@@ -104,6 +104,69 @@ describe("scanNdjson", () => {
     ).rejects.toThrow("HTTP 404");
   });
 
+  it("fails a download whose body stalls, so the caller can retry it", async () => {
+    const fetchFn: typeof fetch = async (_input, init) => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(fixture.subarray(0, 100)); // then nothing more
+          // Like a real fetch, aborting the request errors the body.
+          init?.signal?.addEventListener("abort", () => controller.error(init.signal?.reason));
+        },
+      });
+      return new Response(body);
+    };
+    await expect(
+      scanNdjson("https://example.test/slow.ndjson", {
+        maxCandidates: 100,
+        idleTimeoutMs: 50,
+        fetch: fetchFn,
+      }),
+    ).rejects.toThrow("GET https://example.test/slow.ndjson stalled: no data for 50 ms");
+  });
+
+  it("fails a request that never gets a response", async () => {
+    const fetchFn: typeof fetch = (_input, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+      });
+    await expect(
+      scanNdjson("https://example.test/hang.ndjson", {
+        maxCandidates: 1,
+        idleTimeoutMs: 50,
+        fetch: fetchFn,
+      }),
+    ).rejects.toThrow("stalled");
+  });
+
+  it("does not time out a slow download that keeps sending data", async () => {
+    const { fetchFn } = chunkedFetch(fixture, 128);
+    const slowFetch: typeof fetch = async (input, init) => {
+      const response = await fetchFn(input, init);
+      const reader = response.body!.getReader(); // chunkedFetch always sends a body
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          // Like a real fetch, aborting the request errors the body.
+          init?.signal?.addEventListener("abort", () => controller.error(init.signal?.reason));
+        },
+        async pull(controller) {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          const { done, value } = await reader.read();
+          if (done) controller.close();
+          else controller.enqueue(value);
+        },
+      });
+      return new Response(body);
+    };
+    const chunks = Math.ceil(fixture.length / 128);
+    expect(chunks * 20).toBeGreaterThan(2 * 150); // the whole read takes well over the idle timeout
+    const result = await scanNdjson("https://example.test/steady.ndjson", {
+      maxCandidates: 100,
+      idleTimeoutMs: 150,
+      fetch: slowFetch,
+    });
+    expect(result.bytesRead).toBe(fixture.length);
+  });
+
   it("closes the real HTTP connection, so the server stops sending the rest", async () => {
     // A server streaming candidate lines until the client goes away (or 2 GB, which means it never did).
     const line = fixture.subarray(0, fixture.indexOf("\n") + 1);

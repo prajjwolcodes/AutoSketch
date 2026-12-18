@@ -6,17 +6,17 @@ export async function readCategories(): Promise<string[]> {
   return text.split("\n").filter((line) => line !== "");
 }
 
-/** Parses an `--only=a,b` value against the known category names. Throws if empty or unknown. */
-export function parseOnly(value: string | undefined, known: readonly string[]): string[] {
-  const names = (value ?? "")
+/**
+ * Parses an `--only=a,b` value against the known category names. Null when the option wasn't given;
+ * throws if it is empty or names an unknown category.
+ */
+export function parseOnly(value: string | undefined, known: readonly string[]): string[] | null {
+  if (value === undefined) return null;
+  const names = value
     .split(",")
     .map((name) => name.trim())
     .filter(Boolean);
-  if (names.length === 0) {
-    throw new Error(
-      "Pass --only=<category>[,<category>...]; the full build isn't implemented yet.",
-    );
-  }
+  if (names.length === 0) throw new Error("--only needs at least one category name");
   const unknown = names.filter((name) => !known.includes(name));
   if (unknown.length > 0) throw new Error(`Not in categories.txt: ${unknown.join(", ")}`);
   return names;

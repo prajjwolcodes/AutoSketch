@@ -33,26 +33,57 @@ export type ScanResult = {
 export type ScanOptions = {
   /** Spec 04 §2 step 3: stop once this many lines have passed the filter. */
   maxCandidates: number;
+  /** Give up (abort and throw) when no response or body data arrives for this long. */
+  idleTimeoutMs?: number;
   /** Injectable for tests. */
   fetch?: typeof fetch;
 };
+
+/** Default `idleTimeoutMs`: a stalled download fails, so the caller can retry it. */
+export const IDLE_TIMEOUT_MS = 30_000;
 
 /**
  * Streams one ndjson file, keeps the lines that pass the filter (spec 04 §2), and stops at
  * `maxCandidates` by aborting the HTTP request, so the rest of the file is never downloaded.
  */
 export async function scanNdjson(url: string, options: ScanOptions): Promise<ScanResult> {
-  const { maxCandidates, fetch: fetchFn = fetch } = options;
+  const { maxCandidates, idleTimeoutMs = IDLE_TIMEOUT_MS, fetch: fetchFn = fetch } = options;
   if (!Number.isInteger(maxCandidates) || maxCandidates < 1) {
     throw new RangeError(`maxCandidates must be a positive integer, got ${maxCandidates}`);
   }
 
   const controller = new AbortController();
+  const timedOut = new Error(`GET ${url} stalled: no data for ${idleTimeoutMs} ms`);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  /** (Re)starts the idle timer; called before the request and after every chunk. */
+  const arm = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => controller.abort(timedOut), idleTimeoutMs);
+  };
+  try {
+    arm();
+    return await scanBody(url, controller, maxCandidates, fetchFn, arm);
+  } catch (error) {
+    // An abort from the idle timer surfaces as an AbortError (or the reason); report it as a stall.
+    throw controller.signal.reason === timedOut ? timedOut : error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function scanBody(
+  url: string,
+  controller: AbortController,
+  maxCandidates: number,
+  fetchFn: typeof fetch,
+  onData: () => void,
+): Promise<ScanResult> {
   const response = await fetchFn(url, { signal: controller.signal });
   if (!response.ok || response.body === null) {
     controller.abort();
     throw new Error(`GET ${url} failed: HTTP ${response.status}`);
   }
+  onData();
 
   const length = response.headers.get("content-length");
   const result: ScanResult = {
@@ -99,6 +130,7 @@ export async function scanNdjson(url: string, options: ScanOptions): Promise<Sca
         reachedEnd = true;
         break;
       }
+      onData();
       result.bytesRead += value.byteLength;
       const lines = (partial + decoder.decode(value, { stream: true })).split("\n");
       partial = lines.pop() ?? "";

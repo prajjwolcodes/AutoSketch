@@ -12,6 +12,7 @@ const OUT_DIR = new URL("./out/", import.meta.url);
 async function main(): Promise<void> {
   const { values } = parseArgs({ options: { only: { type: "string" } } });
   const categories = parseOnly(values.only, await readCategories());
+  if (categories === null) throw new Error("Pass --only=<category>[,<category>...]");
 
   const sections: PreviewSection[] = [];
   for (const category of categories) {

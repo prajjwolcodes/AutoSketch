@@ -1,21 +1,38 @@
-// Offline Quick, Draw! pipeline (docs/specs/04-backend-api.md §2).
-// Usage: pnpm --filter quickdraw build-data --only=cat[,dog,...]
-// Writing apps/api/public/data/ and the full all-categories build (--concurrency) come in T1.3.
+// Offline Quick, Draw! pipeline (docs/specs/04-backend-api.md §2): writes apps/api/public/data/.
+// Usage: pnpm --filter quickdraw build-data [--only=cat,dog] [--concurrency=4] [--force]
+// Categories whose data file exists are skipped unless --force, so an interrupted build resumes.
 import { parseArgs } from "node:util";
+import { buildData, dataFileSizes, reportLines } from "./src/build";
 import { parseOnly, readCategories } from "./src/categories";
-import { rejectionSummary, runCategory, summarize, type CategoryResult } from "./src/pipeline";
+import { DATA_DIR } from "./src/output";
 
 async function main(): Promise<void> {
-  const { values } = parseArgs({ options: { only: { type: "string" } } });
-  const categories = parseOnly(values.only, await readCategories());
-  const results: CategoryResult[] = [];
-  for (const category of categories) {
-    const result = await runCategory(category);
-    for (const line of summarize(result)) console.log(line);
-    results.push(result);
+  const { values } = parseArgs({
+    options: {
+      only: { type: "string" },
+      concurrency: { type: "string", default: "4" },
+      force: { type: "boolean", default: false },
+    },
+  });
+  const concurrency = Number(values.concurrency);
+  if (!Number.isInteger(concurrency) || concurrency < 1) {
+    throw new Error(`--concurrency must be a positive integer, got ${values.concurrency}`);
   }
+  const allCategories = await readCategories();
+  const categories = parseOnly(values.only, allCategories) ?? allCategories;
+
+  const started = Date.now();
+  const report = await buildData({
+    categories,
+    allCategories,
+    outDir: DATA_DIR,
+    concurrency,
+    force: values.force,
+  });
+  const sizes = await dataFileSizes(DATA_DIR, report.indexed);
   console.log("");
-  for (const line of rejectionSummary(results)) console.log(line);
+  for (const line of reportLines(report, sizes, Date.now() - started)) console.log(line);
+  if (report.outcomes.some((o) => o.status === "failed")) process.exitCode = 1;
 }
 
 main().catch((error: unknown) => {
