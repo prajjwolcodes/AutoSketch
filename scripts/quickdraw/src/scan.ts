@@ -1,5 +1,5 @@
 import type { Stroke } from "@autosketch/shared";
-import { measure, passesFilter, type DrawingSize } from "./filter";
+import { measure, withinLimits, type DrawingSize } from "./filter";
 import { parseRecord } from "./record";
 
 export const DATA_BASE_URL = "https://storage.googleapis.com/quickdraw_dataset/full/simplified";
@@ -22,6 +22,10 @@ export type ScanResult = {
   linesScanned: number;
   /** Lines that were malformed JSON or didn't match spec 04 §1. */
   invalidLines: number;
+  /** Valid lines with `recognized: false`. */
+  unrecognizedLines: number;
+  /** Recognized lines outside the stroke/point limits (spec 04 §2 step 2). */
+  rejectedLines: number;
   /** True when `maxCandidates` was reached and the request was aborted before the end of the file. */
   stoppedEarly: boolean;
 };
@@ -57,6 +61,8 @@ export async function scanNdjson(url: string, options: ScanOptions): Promise<Sca
     totalBytes: length === null ? null : Number(length),
     linesScanned: 0,
     invalidLines: 0,
+    unrecognizedLines: 0,
+    rejectedLines: 0,
     stoppedEarly: false,
   };
 
@@ -69,8 +75,15 @@ export async function scanNdjson(url: string, options: ScanOptions): Promise<Sca
       result.invalidLines++;
       return false;
     }
+    if (!record.recognized) {
+      result.unrecognizedLines++;
+      return false;
+    }
     const size = measure(record.drawing);
-    if (!passesFilter(record.recognized, size)) return false;
+    if (!withinLimits(size)) {
+      result.rejectedLines++;
+      return false;
+    }
     result.candidates.push({ id: record.key_id, drawing: record.drawing, size });
     return result.candidates.length >= maxCandidates;
   };

@@ -34,14 +34,18 @@ describe("sample.ndjson: filter and scoring", () => {
     expect(records.filter((r) => r === null)).toHaveLength(3); // bad JSON, bad shape, 256
   });
 
-  it("drops the lines that fail the hard limits", () => {
+  it("drops unrecognized lines and lines outside 1–25 strokes / 2–400 points", () => {
     expect(valid.filter((r) => !passesFilter(r.recognized, r.size)).map((r) => r.key_id)).toEqual([
       "unrecognized",
-      "one-stroke",
+      "zero-strokes",
       "too-many-strokes",
-      "too-few-points",
+      "too-few-points", // 1 stroke, 1 point
       "too-many-points",
     ]);
+  });
+
+  it("keeps a one-stroke, two-point drawing (the new minimums)", () => {
+    expect(candidates.find((c) => c.id === "min-limits")?.size).toEqual({ strokes: 1, points: 2 });
   });
 
   it("computes the category's medians and IQRs from the kept lines only", () => {
@@ -55,7 +59,7 @@ describe("sample.ndjson: filter and scoring", () => {
     expect(scoreOf["near-high"]).toBeCloseTo(2 / 3, 10);
     expect(scoreOf["mixed-a"]).toBeCloseTo(1 / 3, 10);
     expect(scoreOf["mixed-b"]).toBeCloseTo(1 / 3, 10);
-    expect(scoreOf["min-limits"]).toBe(0); // -1.5 before clamping
+    expect(scoreOf["min-limits"]).toBe(0); // 1 - (7/3 + 58/15)/2 = -2.1 before clamping
     expect(scoreOf["max-limits"]).toBe(0);
   });
 

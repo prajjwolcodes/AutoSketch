@@ -21,12 +21,15 @@ Category list: `https://raw.githubusercontent.com/googlecreativelab/quickdraw-da
 ## 2. Offline pipeline — `scripts/quickdraw/build-data.ts`
 For each category:
 1. Stream the ndjson (files are about 50–135 MB; never load a whole file into memory).
-2. Keep a line only if: `recognized === true`; 2–25 strokes; 15–400 total points (bounds inclusive).
-   (No bounding-box size rule: the simplified format already scales every drawing to ~255 px, §1.)
-   Lines that aren't valid JSON or don't match §1 are skipped and counted as invalid.
+2. Keep a line only if: `recognized === true`; **1–25 strokes**; **2–400 total points** (bounds inclusive).
+   One-stroke drawings are allowed: most circles, lines and zigzags are drawn in one stroke (89% of a
+   `circle` sample). (No bounding-box size rule: the simplified format already scales every drawing to
+   ~255 px, §1.) Lines that aren't valid JSON or don't match §1 are skipped and counted as invalid.
 3. Stop after 3,000 candidates (lines that passed step 2) by **aborting the HTTP request itself**
-   (`AbortController` on `fetch`), so the rest of the file is never downloaded; log the bytes read per
-   category.
+   (`AbortController` on `fetch`), so the rest of the file is never downloaded. Log per category: the
+   bytes read, and the **filter rejection rate** = recognized lines outside the step 2 size limits ÷
+   recognized lines scanned (measured over the part of the file read). After all categories,
+   `build-data` prints the categories whose rejection rate is above **50%**.
 4. Score each candidate **relative to its own category**, using that category's candidates:
    - `medS`, `IQR_S`: median and interquartile range (Q3 − Q1) of the candidates' stroke counts;
      `medP`, `IQR_P`: the same for their point counts. Quartiles by linear interpolation between the

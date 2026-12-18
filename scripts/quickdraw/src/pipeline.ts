@@ -35,9 +35,13 @@ export function summarize({ category, scan, stats, selection, ms }: CategoryResu
   const end = scan.stoppedEarly
     ? `reached ${MAX_CANDIDATES} candidates, request aborted`
     : "read to end of file";
+  const rate = filterRejectionRate(scan);
   const lines = [
     `${category}: ${read}; ${scan.linesScanned} lines scanned, ` +
       `${scan.candidates.length} candidates, ${scan.invalidLines} invalid; ${end} (${ms} ms)`,
+    `  recognized ${recognizedLines(scan)}, unrecognized ${scan.unrecognizedLines}; ` +
+      `filters rejected ${scan.rejectedLines} of the recognized ` +
+      `(${rate === null ? "n/a" : percent(rate)})`,
   ];
   if (stats === null) return lines;
 
@@ -60,6 +64,43 @@ export function summarize({ category, scan, stats, selection, ms }: CategoryResu
         .join(" "),
   );
   return lines;
+}
+
+/** Valid recognized lines scanned: the ones the step 2 size limits were applied to. */
+function recognizedLines(scan: ScanResult): number {
+  return scan.candidates.length + scan.rejectedLines;
+}
+
+/**
+ * Share of recognized lines that the stroke/point limits rejected, over the part of the file scanned.
+ * Null when no recognized lines were scanned.
+ */
+export function filterRejectionRate(scan: ScanResult): number | null {
+  const recognized = recognizedLines(scan);
+  return recognized === 0 ? null : scan.rejectedLines / recognized;
+}
+
+/** Report lines listing the categories whose filter rejection rate is above `threshold`. */
+export function rejectionSummary(results: readonly CategoryResult[], threshold = 0.5): string[] {
+  const high = results.flatMap(({ category, scan }) => {
+    const rate = filterRejectionRate(scan);
+    return rate !== null && rate > threshold ? [{ category, scan, rate }] : [];
+  });
+  const heading = `Filters rejected > ${percent(threshold)} of recognized lines`;
+  if (high.length === 0) return [`${heading}: none of ${results.length} categories.`];
+  return [
+    `${heading} in ${high.length} of ${results.length} categories:`,
+    ...high
+      .sort((a, b) => b.rate - a.rate)
+      .map(
+        ({ category, scan, rate }) =>
+          `  ${category}: ${percent(rate)} (${scan.rejectedLines} of ${recognizedLines(scan)})`,
+      ),
+  ];
+}
+
+function percent(ratio: number): string {
+  return `${(ratio * 100).toFixed(1)}%`;
 }
 
 function spread({ median, iqr }: Spread): string {

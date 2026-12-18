@@ -59,6 +59,11 @@ describe("scanNdjson", () => {
     ]);
     expect(scan.linesScanned).toBe(15); // the blank line isn't counted
     expect(scan.invalidLines).toBe(3);
+    expect(scan.unrecognizedLines).toBe(1);
+    expect(scan.rejectedLines).toBe(4); // zero-strokes, too-many-strokes, too-few-points, too-many-points
+    expect(
+      scan.invalidLines + scan.unrecognizedLines + scan.rejectedLines + scan.candidates.length,
+    ).toBe(scan.linesScanned);
     expect(scan.bytesRead).toBe(fixture.length);
     expect(scan.totalBytes).toBe(fixture.length);
     expect(scan.stoppedEarly).toBe(false);
