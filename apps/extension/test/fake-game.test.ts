@@ -41,6 +41,9 @@ const $$ = (name: SelectorName) =>
 const displayed = (element: HTMLElement | null) =>
   element !== null && getComputedStyle(element).display !== "none";
 
+/** Recorded segments as [fromX, fromY, toX, toY]; a dot has from = to. */
+const lines = () => game.getSegments().map((s) => [s.from.x, s.from.y, s.to.x, s.to.y]);
+
 /** Client coordinates for canvas pixel (x, y), by the inverse formula in spec 02 §3. */
 function clientFor(x: number, y: number) {
   const rect = game.canvas.getBoundingClientRect();
@@ -257,15 +260,10 @@ describe("pointer capture", () => {
       ],
       { pointerId: 9001 },
     );
-    expect(game.getSegments().map((s) => [s.from, s.to])).toEqual([
-      [
-        { x: 10, y: 10 },
-        { x: 20, y: 20 },
-      ],
-      [
-        { x: 20, y: 20 },
-        { x: 30, y: 30 },
-      ],
+    expect(lines()).toEqual([
+      [10, 10, 10, 10],
+      [10, 10, 20, 20],
+      [20, 20, 30, 30],
     ]);
     expect(game.getErrors()).toEqual([]);
     expect(game.activePointer()).toBeNull();
@@ -296,8 +294,8 @@ describe("coordinate mapping (spec 02 §3)", () => {
     setup(); // 800 × 600 canvas shown at 600 × 450
     game.startMyTurn("cat", 80);
     stroke(pixels);
-    const points = game.getSegments().flatMap((s, i) => (i === 0 ? [s.from, s.to] : [s.to]));
-    expect(points).toEqual(pixels.map(([x, y]) => ({ x, y })));
+    // The pointerdown's dot, then one segment per move.
+    expect(game.getSegments().map((s) => s.to)).toEqual(pixels.map(([x, y]) => ({ x, y })));
   });
 
   it("uses the canvas's own pixel size and follows a moved or resized rect", () => {
@@ -315,15 +313,11 @@ describe("coordinate mapping (spec 02 §3)", () => {
       [0, 0],
       [999, 499],
     ]);
-    expect(game.getSegments().map((s) => [s.from, s.to])).toEqual([
-      [
-        { x: 0, y: 0 },
-        { x: 999, y: 499 },
-      ],
-      [
-        { x: 0, y: 0 },
-        { x: 999, y: 499 },
-      ],
+    expect(lines()).toEqual([
+      [0, 0, 0, 0],
+      [0, 0, 999, 499],
+      [0, 0, 0, 0],
+      [0, 0, 999, 499],
     ]);
   });
 
@@ -340,7 +334,7 @@ describe("coordinate mapping (spec 02 §3)", () => {
         clientY: rect.bottom + 1,
       }),
     );
-    expect(game.getSegments()[0]?.to).toEqual({ x: -2, y: 601 });
+    expect(game.getSegments()[1]?.to).toEqual({ x: -2, y: 601 });
   });
 });
 
@@ -362,6 +356,7 @@ describe("move throttle (spec 02 §4)", () => {
       pointer("pointermove", x, x);
     }
     expect(game.getSegments().map((s) => [s.from.x, s.to.x, s.time])).toEqual([
+      [0, 0, 0], // the pointerdown's dot
       [0, 10, 20],
       [10, 40, 31.2],
       [40, 60, 44.4],
@@ -369,6 +364,31 @@ describe("move throttle (spec 02 §4)", () => {
     const dropped = game.getDroppedMoves();
     expect(dropped.map((d) => d.point.x)).toEqual([20, 30, 50]);
     expect(dropped.map((d) => d.sinceLastAcceptedMs)).toEqual([5, 11, expect.closeTo(5.8, 6)]);
+  });
+
+  it("a pointerdown and its dot don't reset the throttle", () => {
+    setup();
+    game.startMyTurn("cat", 80);
+    pointer("pointerdown", 0, 0);
+    t = 100;
+    pointer("pointermove", 10, 10); // accepted at 100
+    t = 101;
+    pointer("pointerup", 10, 10);
+    t = 103;
+    pointer("pointerdown", 50, 50); // dot at 103
+    t = 105;
+    pointer("pointermove", 60, 60); // 5 ms after the move at 100: dropped
+    t = 111.2;
+    pointer("pointermove", 70, 70); // 11.2 ms after it: accepted
+    expect(game.getDroppedMoves()).toEqual([
+      { stroke: 1, point: { x: 60, y: 60 }, time: 105, sinceLastAcceptedMs: 5 },
+    ]);
+    expect(lines()).toEqual([
+      [0, 0, 0, 0],
+      [0, 0, 10, 10],
+      [50, 50, 50, 50],
+      [50, 50, 70, 70],
+    ]);
   });
 
   it("drops nothing at 13 ms spacing", () => {
@@ -379,7 +399,7 @@ describe("move throttle (spec 02 §4)", () => {
       { gapMs: 13 },
     );
     expect(game.getDroppedMoves()).toEqual([]);
-    expect(game.getSegments()).toHaveLength(49);
+    expect(game.getSegments()).toHaveLength(50); // dot + 49 moves
   });
 });
 
@@ -397,13 +417,21 @@ describe("the game's pointer rules", () => {
     t += 20;
     pointer("pointermove", 10, 10, 9001);
     expect(game.activePointer()).toBe(9001);
-    expect(game.getSegments().map((s) => [s.from, s.to])).toEqual([
-      [
-        { x: 0, y: 0 },
-        { x: 10, y: 10 },
-      ],
+    expect(lines()).toEqual([
+      [0, 0, 0, 0],
+      [0, 0, 10, 10],
     ]);
     expect(game.getErrors()).toEqual([]);
+  });
+
+  it("a brush pointerdown draws a dot at once (a segment from the point to itself)", () => {
+    setup({ toolbar: { color: RED, size: 20 } });
+    game.startMyTurn("cat", 80);
+    t = 5;
+    pointer("pointerdown", 33, 44);
+    expect(game.getSegments()).toEqual([
+      { stroke: 0, from: { x: 33, y: 44 }, to: { x: 33, y: 44 }, color: RED, size: 20, time: 5 },
+    ]);
   });
 
   it("numbers strokes, one per pointerdown … pointerup", () => {
@@ -418,7 +446,7 @@ describe("the game's pointer rules", () => {
       [5, 5],
       [6, 6],
     ]);
-    expect(game.getSegments().map((s) => s.stroke)).toEqual([0, 0, 1]);
+    expect(game.getSegments().map((s) => s.stroke)).toEqual([0, 0, 0, 1, 1]);
   });
 
   it("only the drawer's pointerdown starts a stroke, and only with button 0", () => {
@@ -436,7 +464,7 @@ describe("the game's pointer rules", () => {
       [0, 0],
       [10, 10],
     ]);
-    expect(game.getSegments()).toHaveLength(1);
+    expect(game.getSegments()).toHaveLength(2); // dot + move
   });
 
   it("a pointer still down when the turn ends blocks the next turn until pointerup", () => {
@@ -449,7 +477,7 @@ describe("the game's pointer rules", () => {
     game.endTurn();
     t += 20;
     pointer("pointermove", 20, 20, 9001); // not drawing any more
-    expect(game.getSegments()).toHaveLength(1);
+    expect(game.getSegments()).toHaveLength(2); // dot + move
 
     game.startMyTurn("dog", 80);
     stroke(
@@ -459,7 +487,7 @@ describe("the game's pointer rules", () => {
       ],
       { pointerId: 9002 },
     ); // ignored: 9001 is still active
-    expect(game.getSegments()).toHaveLength(1);
+    expect(game.getSegments()).toHaveLength(2);
     pointer("pointerup", 20, 20, 9001);
     expect(game.activePointer()).toBeNull();
     stroke(
@@ -469,7 +497,7 @@ describe("the game's pointer rules", () => {
       ],
       { pointerId: 9002 },
     );
-    expect(game.getSegments()).toHaveLength(2);
+    expect(game.getSegments()).toHaveLength(4);
     expect(game.getErrors()).toEqual([]);
   });
 
@@ -576,8 +604,9 @@ describe("trusted user input (spec 06 §2 test 5)", () => {
     t += 20;
     pointer("pointermove", 35, 45, 1);
     game.userPointerUp();
-    expect(game.getSegments()).toEqual([
-      expect.objectContaining({ from: { x: 30, y: 40 }, to: { x: 35, y: 45 } }),
+    expect(lines()).toEqual([
+      [30, 40, 30, 40],
+      [30, 40, 35, 45],
     ]);
     expect(game.activePointer()).toBeNull();
   });

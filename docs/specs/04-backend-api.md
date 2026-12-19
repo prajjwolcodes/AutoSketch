@@ -187,9 +187,13 @@ v1: rely on Vercel's CDN plus simple in-memory per-IP limiting (60 req/min) in m
   `Cache-Control: no-store`, plus CORS headers for allowed origins. Rejected requests are not counted.
 - **Approximate:** the counters live in memory, **per serverless instance**. Vercel may run several
   instances (and regions) at once and starts new ones cold with empty counters, so a client spread
-  across instances can exceed 60/min in total, and a cold start resets its count. Good enough to stop
-  a runaway client; not a hard quota.
-If traffic grows, move to Upstash Redis rate limiting (v2).
+  across instances can exceed 60/min in total, and a cold start resets its count. Live, it stops a
+  client that reuses its connection, but a client opening a new connection per request was never
+  limited (~165/min, TASKS T2.5).
+
+**Before release the counters move to Upstash Redis rate limiting** (TASKS T6.4), so the limit holds
+across instances and connections. That task updates this section first (env vars, algorithm, what
+happens when Redis is unreachable).
 
 ## 5. Environment
 | Var | Example |

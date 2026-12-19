@@ -4,11 +4,13 @@
 // spec on its own, so a mistake in selectors.ts shows up as a test failure instead of being
 // copied into the fake.
 //
-// Spec 02 leaves some behavior open; where it does, the fake takes the stricter reading:
+// Behavior spec 02 marks "confirmed from code", which tests here rely on:
+// - A brush pointerdown draws a dot at once (a segment from the point to itself).
+// - The throttle counts from the last accepted move; a pointerdown doesn't reset it.
 // - Only the drawer's input draws, but pointerup/pointercancel are always handled, so a pointer
 //   still down when the turn ends stays active (and blocks the next turn) until it is released.
 // - endTurn() hides the word but leaves its text in place, so "word has text" alone is not a turn.
-// - Only accepted pointermoves draw (spec 02 §5); a pointerdown starts a stroke but draws nothing.
+// - Color swatches react only to pointerdown with button 0.
 import html from "./fake-skribbl.html?raw";
 
 /** The game drops a pointermove sooner than this after the last one it accepted (spec 02 §4). */
@@ -43,7 +45,10 @@ export type Rect = { left: number; top: number; width: number; height: number };
 export type Tool = "brush" | "fill";
 export type ToolbarState = { tool: Tool; color: string; size: number };
 
-/** One accepted pointermove: a brush segment from the previous point to this one, in canvas pixels. */
+/**
+ * A brush command, in canvas pixels: from the previous point to this one for an accepted
+ * pointermove, or from the point to itself (a dot) for a brush pointerdown.
+ */
 export type Segment = {
   /** 0 for the first stroke the game accepted, then 1, 2, … (each ends with an undo checkpoint). */
   stroke: number;
@@ -189,6 +194,15 @@ export function createFakeGame(options: FakeGameOptions = {}): FakeGame {
     }
     stroke += 1;
     lastPoint = point;
+    // The dot doesn't count as an accepted move for the throttle.
+    segments.push({
+      stroke,
+      from: point,
+      to: point,
+      color: toolbar.color,
+      size: toolbar.size,
+      time: now(),
+    });
   });
 
   const onPointerMove = guarded((e: PointerEvent) => {
