@@ -11,7 +11,8 @@
 - Map pointer events to canvas pixels with the formula in spec 02 §3.
 - Drop `pointermove` events < 11.1 ms apart and record accepted segments.
 - Throw from `setPointerCapture` for unknown pointer ids, like a real browser.
-- Expose helpers: `startMyTurn(word, seconds)`, `endTurn()`, `getSegments()`.
+- Expose helpers: `startMyTurn(word, seconds)`, `endTurn()`, `getSegments()` (the rest, such as the
+  event log and trusted user input, are listed in `fake-game.ts`).
 Tests:
 1. Switch OFF → no events dispatched during a turn.
 2. Switch ON → segments recorded; none dropped by the throttle; all inside the canvas.
@@ -51,7 +52,10 @@ Use two Chrome profiles in a **private** skribbl.io room you create.
    - Framework preset Next.js is detected automatically.
 4. Chrome Web Store: developer account (one-time US$5), upload zip, privacy practices = "word sent
    to our API, nothing else", single purpose description, screenshots. Choose **Unlisted** if you
-   only want to share with friends by link.
+   only want to share with friends by link. For the **first** upload of a new item, remove `key`
+   (spec 05 §1) from the zip's manifest: developers report the dashboard rejects it with "key field is
+   not allowed in manifest" on a new item, while updates accept it. These are community reports in the
+   Chromium extensions group, not official docs; check when you get there.
 5. Edge Add-ons: same zip, free account.
 6. Fallback: attach the zip to a GitHub release with "Load unpacked" instructions.
 7. **Before publishing:** read skribbl.io's terms and the stores' current policies; the store can reject or remove the listing.

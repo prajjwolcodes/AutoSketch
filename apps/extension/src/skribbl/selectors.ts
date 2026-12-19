@@ -1,0 +1,49 @@
+// Every skribbl.io DOM selector and game constant the extension relies on, and the only place
+// allowed to hard-code one (CLAUDE.md). Source: observed behavior in
+// docs/specs/02-skribbl-integration.md. When skribbl.io changes its markup, fix it here and in
+// spec 02 together; selectors.test.ts fails if the two disagree.
+
+/** Spec 02 §1, one entry per table row, same names and order. */
+export const SELECTORS = {
+  /** Has `TOOLBAR_HIDDEN_CLASS` whenever you are NOT the drawer. */
+  wrapper: "#game-wrapper",
+  /** Holds `wordDescription` and `wordText`; the turn detector observes it (§2), the self-check needs it (§8). */
+  wordContainer: "#game-word",
+  /** "DRAW THIS" for the drawer. The text is translated: never match on it. */
+  wordDescription: "#game-word .description",
+  /** The word; displayed (`display` not `none`) only for the drawer. */
+  wordText: "#game-word .word",
+  /** The drawing canvas. Read its `width`/`height` at runtime; they are not fixed. */
+  canvas: "#game-canvas canvas",
+  /** Seconds left in the current phase. */
+  clock: "#game-clock .text",
+  toolbar: "#game-toolbar",
+  /** In `TOOL_INDEX` order. */
+  tools: "#game-toolbar .toolbar-group-tools .tool",
+  /** Palette swatches; find black by computed `backgroundColor` (`BLACK`), not by position. */
+  colors: "#game-toolbar .colors .color",
+  /** In `BRUSH_SIZES` order. */
+  sizes: "#game-toolbar .sizes .size",
+  /** Displayed (`display: flex`) while in a room. */
+  gameRoot: "#game",
+} as const;
+
+export type SelectorName = keyof typeof SELECTORS;
+
+/** On `wrapper` except while you are drawing; the game re-adds it on every state change (spec 02 §2). */
+export const TOOLBAR_HIDDEN_CLASS = "toolbar-hidden";
+
+/** Position of each tool among the `tools` elements (spec 02 §1). */
+export const TOOL_INDEX = { brush: 0, fill: 1 } as const;
+
+/** Brush presets in the order of the `sizes` elements, smallest first (spec 02 §1). */
+export const BRUSH_SIZES = [4, 10, 20, 32, 40] as const;
+
+/** Computed `backgroundColor` of the black swatch (spec 02 §6). */
+export const BLACK = "rgb(0, 0, 0)";
+
+/** The event type each toolbar control reacts to (spec 02 §1). Colors take `button: 0` for primary. */
+export const TOOLBAR_EVENTS = { tool: "click", color: "pointerdown", size: "click" } as const;
+
+/** The game drops a `pointermove` sooner than this after the last one it accepted (spec 02 §4). */
+export const GAME_MOVE_THROTTLE_MS = 1000 / 90;

@@ -1,5 +1,15 @@
 import { defineConfig } from "wxt";
 
+/**
+ * Public key (base64 DER SubjectPublicKeyInfo, RSA 2048). Chrome and Edge derive the extension ID
+ * from it, so every unpacked or dev build has the same ID: kjeiofaemfnadmmfhlechlebgalpfkgc
+ * (origin chrome-extension://kjeiofaemfnadmmfhlechlebgalpfkgc, for ALLOWED_ORIGINS on the API).
+ * The private key is apps/extension/extension-key.pem, gitignored and not in the repo; it is only
+ * needed to pack a .crx with this ID. Spec 05 §1.
+ */
+const EXTENSION_PUBLIC_KEY =
+  "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApivJrZX8D0hHnrBgKKimzWntQECH+5eCvt2IGf+i7iERnJqcDVeRCelyRb7rQYbN0IDjmcEr18/Yo8HhOnnYt+c3WkxeL/tb5hobmO6I3jxIEL8ImT3rdzE7Sf0l+z+gzEu37wa1zKxLeyT2MU16o3715Gmzgc17kICng1yAeL3Ie2yBYCDXUKZ95GF7Iv0qyM5Sz5UUSFXx9mJgN8jtQg8adxkKYMfJnEARWO6lIzD7xGSzFoUDegNuNRr94X+QSv7syR/4NJYcoNTemmJ/C2nNptLJp89apZh9sDKsxlZ34DVODofUGyl2lJRRWfsHS3vlWMtmNHQDG42rZpbR5wIDAQAB";
+
 // Permissions, host permissions and the keyboard command (docs/specs/05-extension-ui.md §1)
 // are added by the tasks that first need them.
 export default defineConfig({
@@ -9,5 +19,6 @@ export default defineConfig({
   manifest: {
     name: "AutoSketch",
     description: "Draws your skribbl.io word for you. Switch it on or off any time.",
+    key: EXTENSION_PUBLIC_KEY,
   },
 });

@@ -8,6 +8,7 @@ start of M3 and whenever the self-check fails.
 | Name | Selector | Meaning |
 |---|---|---|
 | `wrapper` | `#game-wrapper` | Has class `toolbar-hidden` whenever you are NOT the drawer |
+| `wordContainer` | `#game-word` | Holds `wordDescription` and `wordText`; observed for turn detection (§2), checked by the self-check (§8) |
 | `wordDescription` | `#game-word .description` | "DRAW THIS" for the drawer (text is translated, so don't rely on it) |
 | `wordText` | `#game-word .word` | The word; visible (`display` not `none`) only for the drawer |
 | `canvas` | `#game-canvas canvas` | The drawing canvas |

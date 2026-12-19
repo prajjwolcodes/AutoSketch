@@ -14,8 +14,15 @@ manifest: {
     },
   },
   action: { default_title: "AutoSketch" },
+  key: EXTENSION_PUBLIC_KEY,   // base64 DER public key, in wxt.config.ts
 }
 ```
+`key` fixes the extension ID of every unpacked and dev build, in Chrome and Edge alike:
+**`kjeiofaemfnadmmfhlechlebgalpfkgc`** (origin `chrome-extension://kjeiofaemfnadmmfhlechlebgalpfkgc`
+for `ALLOWED_ORIGINS`, spec 04 §4). The matching private key is `apps/extension/extension-key.pem`,
+gitignored (`*.pem`) and never committed; it is only needed to pack a `.crx` with this ID. Store items
+get their IDs from the stores (spec 06 §4).
+
 Content scripts (WXT `defineContentScript`):
 - `skribbl.content.ts`: `matches: ["https://skribbl.io/*"]`, `runAt: "document_idle"`.
 - `pointer-shim.content.ts`: same matches, `world: "MAIN"`, `runAt: "document_start"`.

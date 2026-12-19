@@ -1,0 +1,42 @@
+import type { BrushSize } from "@autosketch/shared";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import spec from "../../../../docs/specs/02-skribbl-integration.md?raw";
+import { BRUSH_SIZES, GAME_MOVE_THROTTLE_MS, SELECTORS, TOOL_INDEX } from "./selectors";
+
+/** The `| \`name\` | \`selector\` | meaning |` rows of spec 02 §1, in order. */
+function specSelectorRows(): [string, string][] {
+  const section = spec.split(/^## /m).find((part) => part.startsWith("1. Selectors"));
+  if (section === undefined) throw new Error("spec 02 has no '## 1. Selectors' section");
+  return [...section.matchAll(/^\| `([^`]+)` \| `([^`]+)` \|/gm)].map(
+    ([, name, selector]) => [name ?? "", selector ?? ""] as [string, string],
+  );
+}
+
+describe("SELECTORS", () => {
+  it("has exactly the rows of spec 02 §1, same names, selectors and order", () => {
+    const rows = specSelectorRows();
+    expect(rows.length).toBeGreaterThan(0);
+    expect(Object.entries(SELECTORS)).toEqual(rows);
+  });
+
+  it("are all valid CSS selectors", () => {
+    for (const selector of Object.values(SELECTORS)) {
+      expect(() => document.querySelector(selector)).not.toThrow();
+    }
+  });
+});
+
+describe("game constants", () => {
+  it("BRUSH_SIZES lists the shared BrushSize values, smallest first", () => {
+    expectTypeOf<(typeof BRUSH_SIZES)[number]>().toEqualTypeOf<BrushSize>();
+    expect([...BRUSH_SIZES]).toEqual([...BRUSH_SIZES].sort((a, b) => a - b));
+    expect(spec).toContain("Brush presets in order 4, 10, 20, 32, 40");
+  });
+
+  it("TOOL_INDEX and the throttle match spec 02", () => {
+    expect(TOOL_INDEX).toEqual({ brush: 0, fill: 1 });
+    expect(spec).toContain("Index 0 = Brush, 1 = Fill");
+    expect(GAME_MOVE_THROTTLE_MS).toBeCloseTo(11.11, 2);
+    expect(spec).toContain("less than 1000/90 ms");
+  });
+});

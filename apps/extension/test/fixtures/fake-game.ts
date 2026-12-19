@@ -1,0 +1,385 @@
+// Fake skribbl.io game for AutoSketch's integration tests (docs/specs/06-testing-release.md §2).
+// Written by us from the behavior described in docs/specs/02-skribbl-integration.md, NOT from
+// skribbl.io's code. It deliberately doesn't import src/skribbl/selectors.ts: the fake restates the
+// spec on its own, so a mistake in selectors.ts shows up as a test failure instead of being
+// copied into the fake.
+//
+// Spec 02 leaves some behavior open; where it does, the fake takes the stricter reading:
+// - Only the drawer's input draws, but pointerup/pointercancel are always handled, so a pointer
+//   still down when the turn ends stays active (and blocks the next turn) until it is released.
+// - endTurn() hides the word but leaves its text in place, so "word has text" alone is not a turn.
+// - Only accepted pointermoves draw (spec 02 §5); a pointerdown starts a stroke but draws nothing.
+import html from "./fake-skribbl.html?raw";
+
+/** The game drops a pointermove sooner than this after the last one it accepted (spec 02 §4). */
+const MOVE_THROTTLE_MS = 1000 / 90;
+/** The mouse: the one pointer id a browser always knows (Chrome uses 1). */
+const MOUSE_POINTER_ID = 1;
+const HIDDEN_CLASS = "toolbar-hidden";
+const LOGGED_EVENTS = [
+  "pointerdown",
+  "pointermove",
+  "pointerup",
+  "pointercancel",
+  "pointerover",
+  "pointerout",
+  "pointerenter",
+  "pointerleave",
+  "mousedown",
+  "mousemove",
+  "mouseup",
+  "mouseover",
+  "mouseout",
+  "click",
+  "dblclick",
+  "contextmenu",
+  "wheel",
+  "keydown",
+  "keyup",
+] as const;
+
+export type Point = { x: number; y: number };
+export type Rect = { left: number; top: number; width: number; height: number };
+export type Tool = "brush" | "fill";
+export type ToolbarState = { tool: Tool; color: string; size: number };
+
+/** One accepted pointermove: a brush segment from the previous point to this one, in canvas pixels. */
+export type Segment = {
+  /** 0 for the first stroke the game accepted, then 1, 2, … (each ends with an undo checkpoint). */
+  stroke: number;
+  from: Point;
+  to: Point;
+  color: string;
+  size: number;
+  time: number;
+};
+export type DroppedMove = {
+  stroke: number;
+  point: Point;
+  time: number;
+  sinceLastAcceptedMs: number;
+};
+export type Fill = { point: Point; color: string; time: number };
+
+/** A pointer, mouse, click, wheel or key event dispatched anywhere on the page. */
+export type LoggedEvent = {
+  type: string;
+  /** "canvas", "tool:<i>", "color:<i>", "size:<i>", else "<tag>#<id>" or "<tag>". */
+  target: string;
+  isTrusted: boolean;
+  time: number;
+  pointerId?: number;
+  button?: number;
+  clientX?: number;
+  clientY?: number;
+};
+
+export type FakeGameOptions = {
+  /** Start inside a room (#game displayed). Default true. */
+  inRoom?: boolean;
+  /** The canvas's pixel size (its width/height attributes). Default 800 × 600. */
+  canvasSize?: { width: number; height: number };
+  /** Where the canvas is on screen (its getBoundingClientRect). Default 600 × 450 at (140, 96), so scaled 0.75. */
+  canvasRect?: Rect;
+  /** Toolbar state at the start. Default brush, black, size 10. */
+  toolbar?: Partial<ToolbarState>;
+  /** Clock in ms for the throttle and the logs. Default performance.now(). */
+  now?: () => number;
+};
+
+export type FakeGame = {
+  canvas: HTMLCanvasElement;
+  /** Make it your turn to draw `word`; the clock counts down from `seconds` and ends the turn at 0. */
+  startMyTurn(word: string, seconds: number): void;
+  /** End the turn (also between turns: the game re-adds toolbar-hidden on every state change). */
+  endTurn(): void;
+  joinRoom(): void;
+  leaveRoom(): void;
+  isMyTurn(): boolean;
+  /** The pointer id the game is tracking, or null. */
+  activePointer(): number | null;
+  getSegments(): Segment[];
+  getDroppedMoves(): DroppedMove[];
+  getFills(): Fill[];
+  getEvents(): LoggedEvent[];
+  /** Exceptions thrown inside the game's handlers (a browser would report them as uncaught errors). */
+  getErrors(): Error[];
+  getToolbar(): ToolbarState;
+  /** Move or resize the canvas on screen. */
+  setCanvasRect(rect: Rect): void;
+  /** A real (trusted) mouse press on canvas pixel (x, y), as when the user starts drawing. */
+  userPointerDown(x: number, y: number): void;
+  /** Release the real mouse at its last position. */
+  userPointerUp(): void;
+  /** Stop the clock, remove listeners, restore the patched pointer-capture methods, empty the page. */
+  dispose(): void;
+};
+
+let current: FakeGame | null = null;
+
+/** Loads fake-skribbl.html into the document and runs the fake game on it. One at a time. */
+export function createFakeGame(options: FakeGameOptions = {}): FakeGame {
+  if (current !== null) throw new Error("fake skribbl: dispose() the previous fake game first");
+  const now = options.now ?? (() => performance.now());
+
+  const parsed = new DOMParser().parseFromString(html, "text/html");
+  document.title = parsed.title;
+  document.body.innerHTML = parsed.body.innerHTML;
+
+  const gameRoot = find<HTMLElement>("#game");
+  const wrapper = find<HTMLElement>("#game-wrapper");
+  const description = find<HTMLElement>("#game-word .description");
+  const wordText = find<HTMLElement>("#game-word .word");
+  const clock = find<HTMLElement>("#game-clock .text");
+  const canvas = find<HTMLCanvasElement>("#game-canvas canvas");
+  const tools = Array.from(document.querySelectorAll<HTMLElement>(".toolbar-group-tools .tool"));
+  const colors = Array.from(document.querySelectorAll<HTMLElement>(".colors .color"));
+  const sizes = Array.from(document.querySelectorAll<HTMLElement>(".sizes .size"));
+
+  canvas.width = options.canvasSize?.width ?? 800;
+  canvas.height = options.canvasSize?.height ?? 600;
+  let rect: Rect = options.canvasRect ?? { left: 140, top: 96, width: 600, height: 450 };
+  // happy-dom has no layout, so the page's geometry comes from here.
+  canvas.getBoundingClientRect = () => new DOMRect(rect.left, rect.top, rect.width, rect.height);
+
+  const toolbar: ToolbarState = {
+    tool: "brush",
+    color: "rgb(0, 0, 0)",
+    size: 10,
+    ...options.toolbar,
+  };
+  const segments: Segment[] = [];
+  const dropped: DroppedMove[] = [];
+  const fills: Fill[] = [];
+  const events: LoggedEvent[] = [];
+  const errors: Error[] = [];
+  let myTurn = false;
+  let clockTimer: ReturnType<typeof setInterval> | undefined;
+  let userPoint: Point = { x: 0, y: 0 };
+  // The game's pointer tracking (spec 02 §4).
+  let activePointer: number | null = null;
+  let lastPoint: Point | null = null;
+  let stroke = -1;
+  let lastAcceptedMove: number | null = null;
+
+  // A real browser throws NotFoundError when the id isn't an active pointer, which is what makes
+  // synthetic pointer ids fail without the main-world shim (spec 02 §4). Only the mouse is known.
+  const realSetPointerCapture = Element.prototype.setPointerCapture;
+  const realReleasePointerCapture = Element.prototype.releasePointerCapture;
+  Element.prototype.setPointerCapture = (pointerId: number) => requireKnownPointer(pointerId);
+  Element.prototype.releasePointerCapture = (pointerId: number) => requireKnownPointer(pointerId);
+
+  function toCanvas(e: MouseEvent): Point {
+    const box = canvas.getBoundingClientRect();
+    return {
+      x: Math.floor(((e.clientX - box.left) / box.width) * canvas.width),
+      y: Math.floor(((e.clientY - box.top) / box.height) * canvas.height),
+    };
+  }
+
+  const onPointerDown = guarded((e: PointerEvent) => {
+    if (activePointer !== null) return; // one pointer at a time
+    if (!myTurn || e.button !== 0) return;
+    canvas.setPointerCapture(e.pointerId); // throws for an unknown id, aborting the handler
+    activePointer = e.pointerId;
+    const point = toCanvas(e);
+    if (toolbar.tool === "fill") {
+      fills.push({ point, color: toolbar.color, time: now() });
+      return;
+    }
+    stroke += 1;
+    lastPoint = point;
+  });
+
+  const onPointerMove = guarded((e: PointerEvent) => {
+    if (e.pointerId !== activePointer || lastPoint === null || !myTurn) return;
+    const time = now();
+    const point = toCanvas(e);
+    if (lastAcceptedMove !== null && time - lastAcceptedMove < MOVE_THROTTLE_MS) {
+      dropped.push({ stroke, point, time, sinceLastAcceptedMs: time - lastAcceptedMove });
+      return;
+    }
+    lastAcceptedMove = time;
+    segments.push({
+      stroke,
+      from: lastPoint,
+      to: point,
+      color: toolbar.color,
+      size: toolbar.size,
+      time,
+    });
+    lastPoint = point;
+  });
+
+  const onPointerEnd = guarded((e: PointerEvent) => {
+    if (e.pointerId !== activePointer) return;
+    activePointer = null;
+    lastPoint = null;
+    canvas.releasePointerCapture(e.pointerId);
+  });
+
+  canvas.addEventListener("pointerdown", onPointerDown);
+  canvas.addEventListener("pointermove", onPointerMove);
+  canvas.addEventListener("pointerup", onPointerEnd);
+  canvas.addEventListener("pointercancel", onPointerEnd);
+  tools.forEach((element, i) => {
+    element.addEventListener("click", () => (toolbar.tool = i === 0 ? "brush" : "fill"));
+  });
+  colors.forEach((element) => {
+    element.addEventListener("pointerdown", (e) => {
+      if (e.button === 0) toolbar.color = getComputedStyle(element).backgroundColor;
+    });
+  });
+  sizes.forEach((element) => {
+    element.addEventListener("click", () => (toolbar.size = Number(element.dataset.size)));
+  });
+
+  const logEvent = (e: Event) => {
+    const entry: LoggedEvent = {
+      type: e.type,
+      target: describeTarget(e.target),
+      isTrusted: e.isTrusted === true, // happy-dom reports null for synthetic events
+      time: now(),
+    };
+    if (e instanceof MouseEvent) {
+      entry.button = e.button;
+      entry.clientX = e.clientX;
+      entry.clientY = e.clientY;
+    }
+    if (e instanceof PointerEvent) entry.pointerId = e.pointerId;
+    events.push(entry);
+  };
+  for (const type of LOGGED_EVENTS) window.addEventListener(type, logEvent, true);
+
+  function describeTarget(target: EventTarget | null): string {
+    if (target === canvas) return "canvas";
+    if (!(target instanceof Element)) return target === document ? "document" : "window";
+    for (const [name, list] of [
+      ["tool", tools],
+      ["color", colors],
+      ["size", sizes],
+    ] as const) {
+      const i = list.indexOf(target as HTMLElement);
+      if (i >= 0) return `${name}:${i}`;
+    }
+    const tag = target.tagName.toLowerCase();
+    return target.id ? `${tag}#${target.id}` : tag;
+  }
+
+  /** Runs a game handler like a browser would: an exception stops the handler and is reported. */
+  function guarded<E extends Event>(handler: (e: E) => void): (e: E) => void {
+    return (e) => {
+      try {
+        handler(e);
+      } catch (error) {
+        errors.push(error instanceof Error ? error : new Error(String(error)));
+      }
+    };
+  }
+
+  function dispatchTrusted(type: string, point: Point, buttons: number): void {
+    const event = new PointerEvent(type, {
+      pointerId: MOUSE_POINTER_ID,
+      pointerType: "mouse",
+      isPrimary: true,
+      button: 0,
+      buttons,
+      clientX: rect.left + ((point.x + 0.5) / canvas.width) * rect.width,
+      clientY: rect.top + ((point.y + 0.5) / canvas.height) * rect.height,
+      pressure: buttons === 0 ? 0 : 0.5,
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+    });
+    Object.defineProperty(event, "isTrusted", { value: true });
+    canvas.dispatchEvent(event);
+  }
+
+  function joinRoom(): void {
+    gameRoot.style.display = "flex";
+  }
+
+  function endTurn(): void {
+    if (clockTimer !== undefined) clearInterval(clockTimer);
+    clockTimer = undefined;
+    myTurn = false;
+    wrapper.classList.add(HIDDEN_CLASS);
+    wordText.style.display = "none";
+    description.textContent = "WAITING";
+  }
+
+  const game: FakeGame = {
+    canvas,
+    startMyTurn(word, seconds) {
+      if (myTurn) throw new Error("fake skribbl: already your turn; call endTurn() first");
+      if (!Number.isInteger(seconds) || seconds < 1) {
+        throw new Error(`fake skribbl: seconds must be a positive integer, got ${seconds}`);
+      }
+      joinRoom();
+      let left = seconds;
+      clock.textContent = String(left);
+      description.textContent = "DRAW THIS";
+      wordText.textContent = word;
+      wordText.style.display = "";
+      myTurn = true;
+      wrapper.classList.remove(HIDDEN_CLASS);
+      clockTimer = setInterval(() => {
+        left -= 1;
+        clock.textContent = String(left);
+        if (left <= 0) endTurn();
+      }, 1000);
+    },
+    endTurn,
+    joinRoom,
+    leaveRoom() {
+      endTurn();
+      gameRoot.style.display = "none";
+    },
+    isMyTurn: () => myTurn,
+    activePointer: () => activePointer,
+    getSegments: () => structuredClone(segments),
+    getDroppedMoves: () => structuredClone(dropped),
+    getFills: () => structuredClone(fills),
+    getEvents: () => structuredClone(events),
+    getErrors: () => [...errors],
+    getToolbar: () => ({ ...toolbar }),
+    setCanvasRect(next) {
+      rect = { ...next };
+    },
+    userPointerDown(x, y) {
+      userPoint = { x, y };
+      dispatchTrusted("pointerdown", userPoint, 1);
+    },
+    userPointerUp() {
+      dispatchTrusted("pointerup", userPoint, 0);
+    },
+    dispose() {
+      if (clockTimer !== undefined) clearInterval(clockTimer);
+      clockTimer = undefined;
+      for (const type of LOGGED_EVENTS) window.removeEventListener(type, logEvent, true);
+      Element.prototype.setPointerCapture = realSetPointerCapture;
+      Element.prototype.releasePointerCapture = realReleasePointerCapture;
+      document.body.replaceChildren();
+      document.title = "";
+      current = null;
+    },
+  };
+  current = game;
+  if (options.inRoom ?? true) joinRoom();
+  return game;
+}
+
+function requireKnownPointer(pointerId: number): void {
+  if (pointerId !== MOUSE_POINTER_ID) {
+    throw new DOMException(
+      `No active pointer with the given id (${pointerId}) is found.`,
+      "NotFoundError",
+    );
+  }
+}
+
+function find<T extends Element>(selector: string): T {
+  const element = document.querySelector<T>(selector);
+  if (element === null) throw new Error(`fake-skribbl.html has no element for ${selector}`);
+  return element;
+}

@@ -16,6 +16,7 @@
     "@autosketch/shared": "workspace:*"
   },
   "devDependencies": {
+    "happy-dom": "^21.0.4",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:",
