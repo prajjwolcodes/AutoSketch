@@ -33,6 +33,7 @@ type Status =
   | { kind: "drawing"; word: string; progress: number } // 0..1
   | { kind: "done"; word: string }
   | { kind: "no-match"; word: string }
+  | { kind: "late-start" }                 // switched ON mid-turn; drawing next turn
   | { kind: "aborted"; reason: "switched-off" | "user-drew" | "turn-ended" }
   | { kind: "error"; message: string };    // incl. "skribbl.io changed" self-check
 
@@ -50,9 +51,24 @@ Settings live in `chrome.storage.sync` under key `settings`. Every context liste
 OFF ──enable──▶ IDLE ──myTurnDetected(word)──▶ FETCHING ──drawing──▶ WAIT_DELAY ──▶ DRAWING ──▶ DONE
  ▲               ▲  ◀──────────── turnEnded / disable / userDrew (from any active state) ──────────┘
  └──disable──────┘                 FETCHING ──no match──▶ NO_MATCH (until turn ends)
+                 IDLE ──myTurnDetected(lateStart, fails the check below)──▶ LATE_START (until turn ends)
 ```
 - Leaving any active state cancels in-flight work with one `AbortController` per turn.
 - A turn is identified by (word + time the turn started) so the same word in two turns draws twice.
+
+### Switched ON mid-turn (`lateStart`, spec 02 §2)
+When the turn detector reports a turn with `lateStart: true`, draw it only if **both** hold:
+1. **The canvas is blank:** about 2,000 pixels sampled on an even grid over the whole canvas are all
+   pure white, `rgba(255, 255, 255, 255)`. Read them with one `getImageData(0, 0, width, height)`
+   call on the canvas's 2D context; the grid sampling and the white test are a pure function in
+   `packages/shared` with unit tests. If the pixels can't be read (no 2D context, `getImageData`
+   throws), the canvas counts as not blank.
+2. **At least 10 s remain:** the `clock` text (spec 02 §1) parses as an integer ≥ 10. Text that
+   doesn't parse counts as not enough time.
+
+Otherwise go to LATE_START with status `{ kind: "late-start" }` ("Turned on mid-turn, so I'll draw
+next turn") and draw nothing until the turn ends; then IDLE as usual. A turn with `lateStart: false`
+never gets this check.
 
 ## Background worker
 - On `chrome.commands` `toggle-bot`: flip `settings.enabled`.

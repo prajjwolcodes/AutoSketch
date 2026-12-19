@@ -31,6 +31,8 @@ export type Status =
   | { kind: "drawing"; word: string; progress: number }
   | { kind: "done"; word: string }
   | { kind: "no-match"; word: string }
+  /** Switched on mid-turn and the turn failed the blank-canvas / 10 s check: drawing next turn (spec 01). */
+  | { kind: "late-start" }
   | { kind: "aborted"; reason: AbortReason }
   /** Includes the "skribbl.io changed" self-check failure. */
   | { kind: "error"; message: string };

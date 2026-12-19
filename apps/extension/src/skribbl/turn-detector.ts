@@ -1,6 +1,7 @@
 // Turn detection (docs/specs/02-skribbl-integration.md §2): tells the content script when it
 // becomes your turn to draw and when that turn ends. It observes the page only between start()
 // and stop(), i.e. while the switch is ON.
+import { isDisplayed } from "./dom";
 import { SELECTORS, TOOLBAR_HIDDEN_CLASS } from "./selectors";
 
 /** Quiet time after the last observed mutation before re-checking for a turn (spec 02 §2). */
@@ -45,11 +46,6 @@ export function readDrawerWord(doc: Document = document): string | null {
   if (!isDisplayed(gameRoot) || !isDisplayed(wordText)) return null;
   const word = wordText.textContent?.trim() ?? "";
   return word === "" ? null : word;
-}
-
-function isDisplayed(element: Element): boolean {
-  const view = element.ownerDocument.defaultView;
-  return view !== null && view.getComputedStyle(element).display !== "none";
 }
 
 export function createTurnDetector({

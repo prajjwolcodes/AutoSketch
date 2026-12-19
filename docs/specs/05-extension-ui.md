@@ -53,6 +53,7 @@ Status texts:
 | drawing | "Drawing 'X'…" + progress bar |
 | done | "Drew 'X'" |
 | no-match | "No drawing for 'X'. You'll have to draw this one." |
+| late-start | "Turned on mid-turn, so I'll draw next turn" |
 | aborted | "Stopped (you switched it off / you started drawing / turn ended)" |
 | error | message (e.g. "skribbl.io changed — AutoSketch needs an update") |
 
@@ -62,7 +63,10 @@ Plain TypeScript + CSS is enough; no UI framework needed. Must be keyboard-acces
 ## 3. Switch behavior
 - Popup toggle and keyboard command both write `settings.enabled` to `chrome.storage.sync`.
 - Content script reacts in `storage.onChanged`:
-  - ON: start observers (spec 02 §2); if it's already my turn and nothing has been drawn yet, start.
+  - ON: start observers (spec 02 §2). If it's already my turn (the detector reports it with
+    `lateStart: true`), draw only if the canvas is blank and ≥ 10 s remain on the clock (spec 01,
+    "Switched ON mid-turn"); otherwise status `late-start`, "Turned on mid-turn, so I'll draw next
+    turn", until that turn ends.
   - OFF: abort the current turn (spec 03 §5), disconnect observers, set status `off`.
 - Badge: `ON`, green `#22c55e`; OFF → empty text, grey icon.
 

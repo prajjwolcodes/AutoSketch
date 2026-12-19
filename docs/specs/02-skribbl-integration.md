@@ -40,7 +40,7 @@ change and removes it only for the drawer during drawing, so this is a reliable 
   from code)*. So condition 3 must check `display`, not just the text.
 
 **Detector behavior** (`apps/extension/src/skribbl/turn-detector.ts`, T3.4; where the text above is
-silent these are our decisions):
+silent these are our decisions, approved 2026-12-19):
 - A turn is `{ word, startedAt, lateStart }` (spec 01: word + start time). `lateStart` is true when
   the turn was already under way when observing began (switched ON mid-turn, spec 05 §3).
 - Turn start is debounced: 50 ms with no observed mutation, then all three conditions must hold.
@@ -124,3 +124,17 @@ first so the game releases it.
 When the content script starts with the switch ON, check that `canvas`, `wrapper` and `#game-word`
 exist (once the user is in a room). If `#game` is visible but any is missing for 5 s →
 status `{kind:"error", message:"skribbl.io changed — AutoSketch needs an update"}`.
+
+**Self-check behavior** (`apps/extension/src/skribbl/self-check.ts`, T3.5; where the text above is
+silent these are our decisions):
+- It runs whenever the switch is ON, also when switched on later, started and stopped with the turn
+  detector. It checks once at start, then every 1 s. Nothing runs while OFF.
+- "Missing" only counts while `gameRoot` is displayed. The error is reported once something has been
+  missing at every check for ≥ 5 s, measured by the clock rather than by counting checks (background
+  tabs run timers less often). So it comes 5–6 s after an element disappears, or at the 5 s check if
+  it was already missing at start.
+- It reports once per spell. When nothing is missing any more, or `gameRoot` is hidden (left the
+  room), it reports recovery once, and the status goes back to `idle`. Stopping forgets everything
+  without reporting recovery.
+- Limits: if `#game` itself is renamed, nothing ever counts as "in a room", so the check stays silent.
+  `wordText`, `clock` and the toolbar elements are not checked.
