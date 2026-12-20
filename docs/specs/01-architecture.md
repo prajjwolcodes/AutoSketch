@@ -62,7 +62,9 @@ When the turn detector reports a turn with `lateStart: true`, draw it only if **
    pure white, `rgba(255, 255, 255, 255)`. Read them with one `getImageData(0, 0, width, height)`
    call on the canvas's 2D context; the grid sampling and the white test are a pure function in
    `packages/shared` with unit tests. If the pixels can't be read (no 2D context, `getImageData`
-   throws), the canvas counts as not blank.
+   throws), the canvas counts as not blank. "Blank = pure white" holds because the game fills the
+   canvas with `#FFF` whenever it clears it, including when you join a room *(confirmed from
+   skribbl.io's code, 2026-12-20)*.
 2. **At least 10 s remain:** the `clock` text (spec 02 §1) parses as an integer ≥ 10. Text that
    doesn't parse counts as not enough time.
 

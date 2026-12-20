@@ -121,20 +121,23 @@ DRAWING and `stopWhenUserDraws` is true → abort. Our abort always sends `point
 first so the game releases it.
 
 ## 8. Self-check
-When the content script starts with the switch ON, check that `canvas`, `wrapper` and `#game-word`
-exist (once the user is in a room). If `#game` is visible but any is missing for 5 s →
-status `{kind:"error", message:"skribbl.io changed — AutoSketch needs an update"}`.
+The page counts as changed, and the status becomes
+`{kind:"error", message:"skribbl.io changed — AutoSketch needs an update"}`, when either holds:
+1. **`gameRoot` (`#game`) is not in the page 5 s or more after load.** It is always in the DOM, hidden
+   on the home screen *(confirmed from code)*, so its absence means the markup changed.
+2. **In a room (`gameRoot` displayed), a selector the bot depends on matches nothing for 5 s:**
+   `canvas`, `wrapper`, `wordContainer`, `wordText`, `clock`, `tools`, `colors`, `sizes`. A selector
+   counts as present if it matches at least one element.
 
-**Self-check behavior** (`apps/extension/src/skribbl/self-check.ts`, T3.5; where the text above is
-silent these are our decisions):
+Behavior (`apps/extension/src/skribbl/self-check.ts`, T3.5; approved 2026-12-19, extended 2026-12-20):
 - It runs whenever the switch is ON, also when switched on later, started and stopped with the turn
   detector. It checks once at start, then every 1 s. Nothing runs while OFF.
-- "Missing" only counts while `gameRoot` is displayed. The error is reported once something has been
-  missing at every check for ≥ 5 s, measured by the clock rather than by counting checks (background
-  tabs run timers less often). So it comes 5–6 s after an element disappears, or at the 5 s check if
+- "Load" is when the content script creates the self-check, once, at `document_idle`. With the switch
+  ON at load, a missing `#game` is reported at the 5 s check; switched on later, at the first check.
+- For case 2, the 5 s run from the first check that found something missing, and it must be missing
+  at every check since. They are measured by the clock rather than by counting checks (background tabs
+  run timers less often), so a report comes 5–6 s after an element disappears, or at the 5 s check if
   it was already missing at start.
 - It reports once per spell. When nothing is missing any more, or `gameRoot` is hidden (left the
   room), it reports recovery once, and the status goes back to `idle`. Stopping forgets everything
   without reporting recovery.
-- Limits: if `#game` itself is renamed, nothing ever counts as "in a room", so the check stays silent.
-  `wordText`, `clock` and the toolbar elements are not checked.

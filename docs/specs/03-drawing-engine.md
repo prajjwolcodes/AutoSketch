@@ -18,6 +18,15 @@ type QDDrawing = { id: string; strokes: Stroke[]; width: 256; height: 256 };
 5. Return `Point[][]` in canvas pixels.
 Unit tests: square, wide, tall, single-point stroke, empty drawing (returns []).
 
+Implementation details *(T4.1, 2026-12-20; to confirm)*:
+- The box's **midpoint** goes to the canvas center: `offset = canvas/2 − mid(box) × scale`. (Using
+  `min + size/2` would put a dot or a straight line off center, because of the zero-counts-as-1
+  rule.) A dot lands at the canvas center.
+- After rounding, points are **clamped** to `0..canvasW−1` / `0..canvasH−1`, which matters only
+  with `marginRatio = 0`.
+- Strokes left with no points are dropped. If `xs` and `ys` differ in length, the extra values are
+  ignored. The input isn't changed.
+
 ## 3. Segment budget — `planSchedule(strokes, opts)`
 Inputs: fitted strokes, `secondsLeft` (from `clock`), speed preset, `budgetRatio = 0.6`.
 - Gap between moves: `fast` = 13 ms, `natural` = 25 ms (± 5 ms jitter, never < 13).
@@ -28,6 +37,30 @@ Inputs: fitted strokes, `secondsLeft` (from `clock`), speed preset, `budgetRatio
   strokes until it does.
 - Return `{ strokes, gapMs, pauseMs, estimatedMs }`.
 Unit tests: fits without change; needs RDP; needs stroke dropping; deterministic with a seeded RNG.
+
+Implementation details *(T4.2, 2026-12-20; to confirm)*:
+- **Timings are drawn once, per move and per stroke.** `gapMs[i]` holds one wait per pointermove
+  of stroke `i` (`strokes[i].length − 1` entries); `pauseMs[i]` is the wait after its pointerup.
+  The driver (§5) plays these exactly, so the estimate is what the drawing will take, barring
+  late timers.
+- **The estimate counts moves, not points:** `overheadMs + Σ gapMs + Σ pauseMs`. The pointerdown
+  has no wait before it, so a one-point stroke costs only its pause. An empty plan is 0 ms.
+- **Start overhead** = `overheadMs`, default **500 ms**: toolbar selection and slack. A caller that
+  plans before the start delay (spec 01, 0.5–1.5 s) adds that delay to it.
+- **Jitter:** `natural` gaps are whole ms, uniform over 20–30; pauses are whole ms, uniform over
+  120–300. `fast` is fixed at 13 / 30 and uses no random numbers.
+- **Fits** means `estimatedMs ≤ budget` (equal fits). `secondsLeft` that isn't finite or is below 0
+  counts as 0, giving an empty plan.
+- **RDP** measures each point's distance to the **segment** between the kept points, not the
+  infinite line, so a stroke that doubles back keeps its far end. Every dropped point is within
+  epsilon of the result. `epsilon` in the result is the one applied (0 = as given).
+- **"Shortest"** = path length in px. On ties the later stroke goes first. Strokes are dropped
+  from the 8 px plan together with the timings already drawn for them, so no new random numbers
+  are drawn. If nothing fits, the result is an empty plan with every stroke dropped.
+- Result: `{ strokes, gapMs, pauseMs, estimatedMs, epsilon, droppedStrokes }`. The two extra fields
+  are for the status and logs.
+- **Seeded RNG:** `opts.random` (default `Math.random`). Tests use `seededRandom(seed)`
+  (mulberry32) from the same folder.
 
 ## 4. Brush size — `autoBrush(canvasW)`
 `canvasW < 600 → 4`, otherwise `10`. User setting overrides.

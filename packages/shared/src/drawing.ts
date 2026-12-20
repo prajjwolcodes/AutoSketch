@@ -9,3 +9,6 @@ export type QDDrawing = {
   width: 256;
   height: 256;
 };
+
+/** A point in canvas pixels (spec 03 §2). */
+export type Point = { x: number; y: number };
