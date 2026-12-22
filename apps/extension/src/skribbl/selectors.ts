@@ -30,6 +30,22 @@ export const SELECTORS = {
 
 export type SelectorName = keyof typeof SELECTORS;
 
+/**
+ * Home screen and private-room lobby (spec 02 §9, one entry per table row, same order). Only the
+ * live smoke test (`e2e/live-smoke.ts`) uses these, to set up a game; the extension acts only
+ * during your turn and never touches them.
+ */
+export const LOBBY_SELECTORS = {
+  nameInput: "input.input-name",
+  play: "button.button-play",
+  createRoom: "button.button-create",
+  /** Its `value` is the room's invite URL. */
+  inviteLink: "#input-invite",
+  startGame: "#button-start-game",
+  /** The words offered to the drawer, in the canvas overlay, during the choose phase. */
+  wordChoice: "#game-canvas .words .word",
+} as const;
+
 /** On `wrapper` except while you are drawing; the game re-adds it on every state change (spec 02 §2). */
 export const TOOLBAR_HIDDEN_CLASS = "toolbar-hidden";
 

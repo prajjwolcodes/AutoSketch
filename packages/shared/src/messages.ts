@@ -31,6 +31,8 @@ export type Status =
   | { kind: "drawing"; word: string; progress: number }
   | { kind: "done"; word: string }
   | { kind: "no-match"; word: string }
+  /** `planSchedule` returned an empty plan: too little time left to draw anything (spec 01, spec 03 §3). */
+  | { kind: "no-time"; word: string }
   /** Switched on mid-turn and the turn failed the blank-canvas / 10 s check: drawing next turn (spec 01). */
   | { kind: "late-start" }
   | { kind: "aborted"; reason: AbortReason }

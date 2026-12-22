@@ -1,26 +1,35 @@
 import type { BrushSize } from "@autosketch/shared";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import spec from "../../../../docs/specs/02-skribbl-integration.md?raw";
-import { BRUSH_SIZES, GAME_MOVE_THROTTLE_MS, SELECTORS, TOOL_INDEX } from "./selectors";
+import {
+  BRUSH_SIZES,
+  GAME_MOVE_THROTTLE_MS,
+  LOBBY_SELECTORS,
+  SELECTORS,
+  TOOL_INDEX,
+} from "./selectors";
 
-/** The `| \`name\` | \`selector\` | meaning |` rows of spec 02 §1, in order. */
-function specSelectorRows(): [string, string][] {
-  const section = spec.split(/^## /m).find((part) => part.startsWith("1. Selectors"));
-  if (section === undefined) throw new Error("spec 02 has no '## 1. Selectors' section");
+/** The `| \`name\` | \`selector\` | meaning |` rows of the spec 02 section with this heading, in order. */
+function specSelectorRows(heading: string): [string, string][] {
+  const section = spec.split(/^## /m).find((part) => part.startsWith(heading));
+  if (section === undefined) throw new Error(`spec 02 has no '## ${heading}' section`);
   return [...section.matchAll(/^\| `([^`]+)` \| `([^`]+)` \|/gm)].map(
     ([, name, selector]) => [name ?? "", selector ?? ""] as [string, string],
   );
 }
 
-describe("SELECTORS", () => {
-  it("has exactly the rows of spec 02 §1, same names, selectors and order", () => {
-    const rows = specSelectorRows();
+describe.each([
+  ["SELECTORS", SELECTORS, "1. Selectors"],
+  ["LOBBY_SELECTORS", LOBBY_SELECTORS, "9. Lobby"],
+] as const)("%s", (_, selectors, heading) => {
+  it(`has exactly the rows of spec 02 "${heading}", same names, selectors and order`, () => {
+    const rows = specSelectorRows(heading);
     expect(rows.length).toBeGreaterThan(0);
-    expect(Object.entries(SELECTORS)).toEqual(rows);
+    expect(Object.entries(selectors)).toEqual(rows);
   });
 
   it("are all valid CSS selectors", () => {
-    for (const selector of Object.values(SELECTORS)) {
+    for (const selector of Object.values(selectors)) {
       expect(() => document.querySelector(selector)).not.toThrow();
     }
   });

@@ -4,6 +4,8 @@ Observed from skribbl.io's client script `https://skribbl.io/js/game.js` on 2026
 This describes behavior only. **Do not copy their code.** Re-verify against the live site at the
 start of M3 and whenever the self-check fails. Points marked *(confirmed from code)* were re-checked
 against the game's code on 2026-12-19 after the fake page (spec 06 §2) had to pick a reading.
+Points marked *(seen live 2026-12-21)* were checked on the live site by the smoke test
+(`apps/extension/e2e/live-smoke.ts`, T3.1: two players in a private room, Chrome 159).
 
 ## 1. Selectors (put ALL of these in `apps/extension/src/skribbl/selectors.ts`)
 | Name | Selector | Meaning |
@@ -20,11 +22,20 @@ against the game's code on 2026-12-19 after the fake page (spec 06 §2) had to p
 | `sizes` | `#game-toolbar .sizes .size` | Brush presets in order 4, 10, 20, 32, 40 (listen on `click`) |
 | `gameRoot` | `#game` | Visible (`display: flex`) while in a room |
 
+*(Seen live 2026-12-21)*: in a room every selector above matched on both players' pages: `tools` 2,
+`colors` 26 (black among them), `sizes` 5. The toolbar shows only **one** size button, so the 5
+`sizes` are probably inside a picker that it opens. **Not yet checked:** whether a `click` on a
+`size` that isn't shown still selects it (T4.4).
+
 ## 2. Turn detection
 "My turn to draw" is true when **all** hold:
 1. `gameRoot` is displayed.
 2. `wrapper` does **not** have class `toolbar-hidden`.
 3. `wordText` is displayed and its trimmed text is non-empty.
+
+*(Seen live 2026-12-21)*: when the drawer's turn started, all three held for the drawer (description
+"DRAW THIS", word "Black Friday"). For the guesser, `wrapper` had `toolbar-hidden` and `wordText` was
+hidden and empty (description "GUESS THIS"). The end of the turn wasn't observed.
 
 Implementation: one `MutationObserver` on `#game-wrapper` (attributes: `class`) and on `#game-word`
 (subtree, childList, characterData, attributes `style`). Debounce 50 ms and re-check the three
@@ -69,6 +80,9 @@ clientY = rect.top  + (y + 0.5) / canvas.height * rect.height
 Read `canvas.width/height` at runtime; never hard-code the canvas size. Re-read `rect` per stroke
 (the page can scroll or resize).
 
+*(Seen live 2026-12-21)*: the canvas was 800×600 shown at 672×504 (1200×800 window). A 60-point
+circle sent with this mapping inked every target pixel, within 2 px, on both players' canvases.
+
 ## 4. Input events
 The game listens on the canvas for `pointerdown`, `pointermove`, `pointerup`, `pointercancel`.
 - It tracks one active pointer id; a `pointerdown` is ignored while another pointer is active, until
@@ -81,6 +95,15 @@ The game listens on the canvas for `pointerdown`, `pointermove`, `pointerup`, `p
   → The main-world shim wraps `Element.prototype.setPointerCapture` and `releasePointerCapture`
   in try/catch **only for pointer ids ≥ 9000** (our reserved range) and otherwise calls through
   unchanged. The shim must be installed at `document_start` in the MAIN world.
+
+  *(Seen live 2026-12-21)*:
+  - **With the shim:** synthetic events with pointer id 9001 (`isTrusted` false) drew the circle, and
+    it reached the other player.
+  - **Without it** (a control tap with id 4242, which the shim passes through): `setPointerCapture`
+    threw `NotFoundError` out of the game's `pointerdown` handler and no dot was drawn. On the
+    `pointerup`, `releasePointerCapture` threw `NotFoundError` too, so the `pointerup` handler calls it.
+  - **Install time:** the shim worked even though it was installed after the page had loaded, so the
+    game looks the methods up on every call. The extension still installs it at `document_start`.
 - Buttons: `button: 0` draws with the primary color.
 - Pressure is used only when `pointerType === "pen"`. We send `pointerType: "mouse"`.
 - `pointerup` marks an undo checkpoint (one checkpoint per stroke is fine).
@@ -105,6 +128,10 @@ Each brush `pointerdown` becomes a dot (a command from the point to itself, §4)
 move a brush command (segment from the previous point to this one); the game draws them locally
 and queues them. The game sends at most 8 commands per 50 ms (160/s) to the server.
 Our pacing (≤ 77/s) stays below that, so the queue never grows.
+
+*(Seen live 2026-12-21)*: 60 moves 13 ms apart (890 ms in all) showed up identically on the
+guesser's canvas, checked 5 s later. Whether any move was dropped by the throttle (§4) can't be told
+from the pixels: a dropped point on that circle would move the line by about 1 px.
 
 ## 6. Selecting tool, color and size
 Before the first stroke:
@@ -141,3 +168,26 @@ Behavior (`apps/extension/src/skribbl/self-check.ts`, T3.5; approved 2026-12-19,
 - It reports once per spell. When nothing is missing any more, or `gameRoot` is hidden (left the
   room), it reports recovery once, and the status goes back to `idle`. Stopping forgets everything
   without reporting recovery.
+
+## 9. Lobby (live smoke test only)
+Observed on the live site on 2026-12-21 (T3.1). The extension never uses these: it acts only during
+your turn. The live smoke test (`apps/extension/e2e/live-smoke.ts`) uses them to set up a private
+room. They live in `LOBBY_SELECTORS` in `selectors.ts`.
+
+| Name | Selector | Meaning |
+|---|---|---|
+| `nameInput` | `input.input-name` | Player name on the home screen |
+| `play` | `button.button-play` | "Play!": joins a public game, or the room in the URL (`https://skribbl.io/?<code>`) |
+| `createRoom` | `button.button-create` | "Create Private Room" |
+| `inviteLink` | `#input-invite` | In the lobby, its `value` is the room's invite URL |
+| `startGame` | `#button-start-game` | "Start!", for the room's creator |
+| `wordChoice` | `#game-canvas .words .word` | The words offered to the drawer in the canvas overlay; click one |
+
+Observed on 2026-12-21 (not relied on by the extension):
+- **Start** was enabled as soon as the room existed. The game then showed "Round 1" for about 3 s.
+- **First drawer:** in 2 games out of 2, the player who joined was offered the words first, not the
+  room's creator. The smoke test therefore lets whichever player is offered words draw.
+- **Choosing:** 3 words are offered, with a 15 s clock. After a word is picked, the clock showed 80
+  (the default draw time) and "Round 1 of 3".
+- **Canvas at the first turn:** pure white (0 of 1,976 grid samples not white), and the default
+  color was black.

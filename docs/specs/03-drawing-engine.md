@@ -18,7 +18,7 @@ type QDDrawing = { id: string; strokes: Stroke[]; width: 256; height: 256 };
 5. Return `Point[][]` in canvas pixels.
 Unit tests: square, wide, tall, single-point stroke, empty drawing (returns []).
 
-Implementation details *(T4.1, 2026-12-20; to confirm)*:
+Implementation details *(T4.1, 2026-12-20; approved 2026-12-21)*:
 - The box's **midpoint** goes to the canvas center: `offset = canvas/2 − mid(box) × scale`. (Using
   `min + size/2` would put a dot or a straight line off center, because of the zero-counts-as-1
   rule.) A dot lands at the canvas center.
@@ -38,7 +38,7 @@ Inputs: fitted strokes, `secondsLeft` (from `clock`), speed preset, `budgetRatio
 - Return `{ strokes, gapMs, pauseMs, estimatedMs }`.
 Unit tests: fits without change; needs RDP; needs stroke dropping; deterministic with a seeded RNG.
 
-Implementation details *(T4.2, 2026-12-20; to confirm)*:
+Implementation details *(T4.2, 2026-12-20; approved 2026-12-21)*:
 - **Timings are drawn once, per move and per stroke.** `gapMs[i]` holds one wait per pointermove
   of stroke `i` (`strokes[i].length − 1` entries); `pauseMs[i]` is the wait after its pointerup.
   The driver (§5) plays these exactly, so the estimate is what the drawing will take, barring
@@ -56,7 +56,8 @@ Implementation details *(T4.2, 2026-12-20; to confirm)*:
   epsilon of the result. `epsilon` in the result is the one applied (0 = as given).
 - **"Shortest"** = path length in px. On ties the later stroke goes first. Strokes are dropped
   from the 8 px plan together with the timings already drawn for them, so no new random numbers
-  are drawn. If nothing fits, the result is an empty plan with every stroke dropped.
+  are drawn. If nothing fits, the result is an empty plan with every stroke dropped, and the
+  content script shows status `no-time` (spec 01).
 - Result: `{ strokes, gapMs, pauseMs, estimatedMs, epsilon, droppedStrokes }`. The two extra fields
   are for the status and logs.
 - **Seeded RNG:** `opts.random` (default `Math.random`). Tests use `seededRandom(seed)`

@@ -33,6 +33,7 @@ type Status =
   | { kind: "drawing"; word: string; progress: number } // 0..1
   | { kind: "done"; word: string }
   | { kind: "no-match"; word: string }
+  | { kind: "no-time"; word: string }      // the plan is empty: too little time left
   | { kind: "late-start" }                 // switched ON mid-turn; drawing next turn
   | { kind: "aborted"; reason: "switched-off" | "user-drew" | "turn-ended" }
   | { kind: "error"; message: string };    // incl. "skribbl.io changed" self-check
@@ -51,8 +52,12 @@ Settings live in `chrome.storage.sync` under key `settings`. Every context liste
 OFF ──enable──▶ IDLE ──myTurnDetected(word)──▶ FETCHING ──drawing──▶ WAIT_DELAY ──▶ DRAWING ──▶ DONE
  ▲               ▲  ◀──────────── turnEnded / disable / userDrew (from any active state) ──────────┘
  └──disable──────┘                 FETCHING ──no match──▶ NO_MATCH (until turn ends)
+                                   FETCHING ──drawing, empty plan──▶ NO_TIME (until turn ends)
                  IDLE ──myTurnDetected(lateStart, fails the check below)──▶ LATE_START (until turn ends)
 ```
+- **Not enough time:** if `planSchedule` (spec 03 §3) returns an empty plan, nothing fits in the
+  time left, even simplified and with strokes dropped. Status `{ kind: "no-time", word }`
+  ("Not enough time to draw 'X'"), nothing is drawn until the turn ends, then IDLE.
 - Leaving any active state cancels in-flight work with one `AbortController` per turn.
 - A turn is identified by (word + time the turn started) so the same word in two turns draws twice.
 

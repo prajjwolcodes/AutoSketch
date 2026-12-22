@@ -21,3 +21,6 @@ scripts/quickdraw/out/
 
 # Extension signing key (private). Only the public key goes in wxt.config.ts.
 *.pem
+
+# Live smoke test output (pnpm --filter extension e2e:live)
+apps/extension/e2e/out/

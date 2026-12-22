@@ -53,6 +53,7 @@ Status texts:
 | drawing | "Drawing 'X'…" + progress bar |
 | done | "Drew 'X'" |
 | no-match | "No drawing for 'X'. You'll have to draw this one." |
+| no-time | "Not enough time to draw 'X'" |
 | late-start | "Turned on mid-turn, so I'll draw next turn" |
 | aborted | "Stopped (you switched it off / you started drawing / turn ended)" |
 | error | message (e.g. "skribbl.io changed — AutoSketch needs an update") |
