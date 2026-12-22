@@ -1,83 +1,70 @@
 # Spec 08 — Icon source: line drawings from open icon sets
 
-*Status: draft for review, 2026-12-22 (M8, v1.1). The pipeline's first cut (the T8.1 spike in
-`scripts/icons/`) exists. Nothing here is served yet.*
+*Status: decisions approved 2026-12-22 (M8, v1.1); the review by eye is next. The pipeline's spike
+(T8.1) is in `scripts/icons/`, with the automatic filter and the review tool. Nothing is served
+yet.*
 
 Quick, Draw! covers 381 of skribbl.io's 3,689 English words (10.3%). Outline icon sets name
 thousands of everyday things, and their icons are already line drawings. This spec turns them into
 drawings in the same format as Quick, Draw!'s and serves them for words Quick, Draw! doesn't have.
 Numbers here come from `docs/reports/coverage-m8.md`.
 
-## Decisions for review
+## Decisions (approved 2026-12-22)
 1. **Per-set npm packages, not `@iconify/json`.**
-   - The pipeline uses `@iconify-json/tabler`, `@iconify-json/lucide` and `@iconify-json/ph`. These
-     have the same files, from the same publisher (Iconify), as `@iconify/json`.
-   - `@iconify/json` holds all 313 sets: about **850 MB** unpacked, installed by every
-     `pnpm install` of this repo. The per-set packages are about 17 MB for the four sets checked.
-   - Each package is pinned in the lockfile, so a set's version changes only on purpose.
-   - The code reads the same `icons.json`, `info.json` and `metadata.json` either way. `--dir` reads
-     sets unpacked from `@iconify/json` instead.
-2. **Rule 5 moves after icons** (§2): Quick, Draw! rules 1–4 → icons → Quick, Draw! rule 5
-   (partial).
-   - The request said "Quick, Draw! → aliases → icons". Taken literally, the partial rule (the last
-     word of a phrase) would still win over an exact icon for 10 list words (8 with the shipped sets),
-     e.g. Christmas tree →
-     tree, steering wheel → wheel, hard hat → hat.
-   - By eye, the icon is better in 9 of the 10; swimming pool is a tie.
-   - Going back to the literal order is one line in the resolver.
-3. **Material Symbols is checked but not shipped.**
-   - Its licence (Apache-2.0) passes, and the pipeline handles it.
-   - It is the last set, so it would only draw words no other set has. In the preview, none of the
-     8 such words was good (5 bad, 3 borderline). Its icons are filled shapes, so they trace as
-     double lines.
-   - Without it: 865 drawable words (23.4%), not 982 (26.6%). Adding it back is one line in the
-     set list.
-4. **One drawing per word**, from the first set that has the word (Tabler → Lucide → Phosphor).
-   - The alternative was one drawing per set. The extension picks at random among a word's
-     drawings (spec 03 §6), so a weaker fill-traced Phosphor icon would be picked as often as the
-     Tabler one.
+   - The pipeline uses `@iconify-json/tabler`, `@iconify-json/lucide` and `@iconify-json/ph`.
+     These have the same files, from the same publisher (Iconify), as `@iconify/json`.
+   - `@iconify/json` holds all 313 sets: about 850 MB unpacked, installed by every `pnpm install`.
+     The per-set packages are a few MB each.
+   - **Pinned exactly** in `scripts/icons/package.json`, because the upstream metadata (§2) must
+     match them.
+2. **The set order is Tabler → Lucide → Phosphor.** Material Symbols was compared and is not used.
+   Its icons only drew words no other set has, and none of the 8 such words in the preview was good.
+3. **Icons come before Quick, Draw!'s partial rule** (§2): rules 1–4, then icons, then rule 5.
+4. **One drawing per word**, from the first set in order whose icon passes the filter and the
+   review.
 5. **Fill-based icons are traced as outlines.** Phosphor draws each line as a filled shape, so its
-   trace is the shape's edge: two parallel lines instead of one.
-   - In the preview most stay recognizable (the yellow cards).
-   - Making them single lines (skeletonizing) is a v2 idea.
-6. **Curated deny lists, applied when the data is built** (§8). The API serves only reviewed data
-   and needs no new runtime rule.
-7. **Every clean name is served**, about 8,000 words, not only words on the list, so custom words
-   work too. Only the words on the list are reviewed by eye.
+   trace is the shape's edge, two parallel lines. Skeletonizing is a v2 idea.
+6. **The automatic filter, then a review by eye** (§2, §8):
+   - The filter drops icons in symbolic categories (arrows, letters, numbers, math, text,
+     system/UI…) and icons with lettering.
+   - The review rejects what is left that doesn't read as the word.
+   - Both are applied when the data is built, so the API serves only filtered, reviewed data.
+7. **Every clean name that passes the filter is served**: 4,837 words, so custom words work too.
+   Only the words on the list are reviewed by eye.
+
+**Open:** some good pictures are lost to whole categories, e.g. Tabler's "System" holds stopwatch,
+spray, search and pray, and its "Development" a canary. 15 list words lose a good picture this way;
+see the report's "What it removed". Keeping any of them would need an allow list, which this spec
+doesn't have yet.
 
 ## 1. Sets and licences
 **Criteria for a set:**
 - **Permissive licence.** Its `info.json` `license.spdx` must be on the allowlist: `MIT`, `ISC`,
   `Apache-2.0`, `CC-BY-4.0` or `CC0-1.0`.
-  - The check runs on every build, from the installed package's own metadata (`refuseSet` in
-    `scripts/icons/src/sets.ts`). A set without an SPDX id, or with another one, stops the build.
+  - The check runs on every run, from the installed package's own metadata (`refuseSet` in
+    `scripts/icons/src/sets.ts`). A set without an SPDX id, or with another one, stops the run.
 - **Outline style.** Line icons, not filled glyphs.
-- **Not a logo set.** A set whose Iconify `category` is "Logos" stops the build.
-- **One colour.** A set with `palette: true` (multicolour) stops the build.
+- **Not a logo set.** A set whose Iconify `category` is "Logos" stops the run.
+- **One colour.** A set with `palette: true` (multicolour) stops the run.
+- **Upstream categories exist** for its icons (§2).
 
 **Checked 2026-12-22**, from each package's `info.json`:
 
-| Set (prefix) | Package | Set version | Licence (SPDX) | Author | Geometry | Shipped |
+| Order | Set (prefix) | Iconify package | Set version | Licence (SPDX) | Author | Geometry |
 |---|---|---|---|---|---|---|
-| Tabler Icons (`tabler`) | `@iconify-json/tabler@1.2.53` | 3.60.0 | MIT | Paweł Kuna | strokes (centerlines) | yes, 1st |
-| Lucide (`lucide`) | `@iconify-json/lucide@1.2.168` | — | ISC | Lucide Contributors | strokes | yes, 2nd |
-| Phosphor (`ph`) | `@iconify-json/ph@1.2.2` | 2.1.1 | MIT | Phosphor Icons | filled shapes | yes, 3rd |
-| Material Symbols (`material-symbols`) | `@iconify-json/material-symbols@1.2.103` | — | Apache-2.0 | Google | filled shapes | no (decision 3) |
+| 1 | Tabler Icons (`tabler`) | `@iconify-json/tabler@1.2.53` | 3.60.0 | MIT | Paweł Kuna | strokes (centerlines) |
+| 2 | Lucide (`lucide`) | `@iconify-json/lucide@1.2.168` | (not stated; 1.94.0, see §2) | ISC | Lucide Contributors | strokes |
+| 3 | Phosphor (`ph`) | `@iconify-json/ph@1.2.2` | 2.1.1 | MIT | Phosphor Icons | filled shapes |
 
-Also compared for the report only, not proposed: Iconoir (MIT), IconPark Outline (Apache-2.0) and
-Hugeicons (MIT).
-- They would add 50, 121 and 125 words.
-- Hugeicons' free set has many near-duplicate variants, and IconPark's outline style is close to
-  Lucide's.
-- Worth a look later; each is one line in `SETS` after a review like §8's.
+**Compared and not used:**
+- Material Symbols (Apache-2.0, decision 2).
+- Iconoir (MIT), IconPark Outline (Apache-2.0) and Hugeicons (MIT): see the first report.
 
 **Styles within a set:**
 - Tabler: the plain name is the outline. `-filled` variants are never used.
 - Lucide: one style.
 - Phosphor: the plain name is "regular". `-thin`, `-light`, `-bold`, `-fill` and `-duotone` are
   never used.
-- Material Symbols: `-outline` first, then the plain name, which is the filled style.
-  `-rounded` and `-sharp` are never used.
 
 ## 2. Matching words to icons
 ### Clean names (`buildCleanIndex`, `scripts/icons/src/sets.ts`)
@@ -87,37 +74,101 @@ A set's **clean names** are its icon names without the style suffix: the suffixe
 - the icon isn't `hidden`. Iconify keeps deprecated icons as hidden; Lucide's brand logos are
   hidden icons;
 - it isn't a brand:
-  - no `brand-` prefix (Tabler, 430 icons);
-  - no `-logo` suffix (Phosphor, 78);
-  - not in a category named Brand, Brands, Logo or Logos in the set's metadata;
+  - no `brand-` prefix (Tabler);
+  - no `-logo` suffix (Phosphor);
+  - not in a category named Brand, Brands, Logo or Logos;
 - if it is an Iconify alias, the alias isn't hidden and has no rotate or flip. Alias chains are
-  followed to the real icon.
+  followed to the real icon, which can have another name: Tabler's `grid` is `layout-grid-add`.
 
 **Only whole names match.** A word matches the icon whose clean name is exactly the word, never a
 longer name:
 - "bell" matches `bell`, never `bell-off`, `bell-ringing` or `bell-filled`;
 - "car" never matches `car-crash`.
 
-This is what keeps out modifier names; no list of modifiers is needed.
+Clean names: Tabler 5,423, Lucide 2,441, Phosphor 1,440; 7,975 distinct.
 
-Clean names in the four sets: Tabler 5,423, Lucide 2,441, Phosphor 1,440, Material Symbols 4,059.
-The three shipped sets give 7,975 distinct names, of which **7,974** are served (§3).
+### The automatic filter (`scripts/icons/src/filter.ts`)
+Applied to every icon before matching uses it. A dropped icon gives way to the next set's icon for
+the word.
+
+**1. Symbolic categories.**
+- **Where they come from.** Iconify's packages have no categories for these sets, so they come
+  from each project's own metadata, at the version matching the Iconify package
+  (`src/upstream.ts`):
+
+  | Set | Source | Categories per icon |
+  |---|---|---|
+  | Tabler | `@tabler/icons@3.60.0` (dev dependency), `icons.json` | one |
+  | Lucide | `icons/<name>.json` in the GitHub repository, release 1.94.0, commit `4efd784`. No npm package has them. Downloaded once by commit, checked against a pinned SHA-256 of the files' names and texts, cached in `out/upstream/` | several |
+  | Phosphor | `@phosphor-icons/core@2.1.1` (dev dependency), its `icons` catalog | several |
+
+- **Matching the Iconify package.**
+  - Lucide 1.94.0 is the release `@iconify-json/lucide@1.2.168` was built from. The Iconify package
+    came out the next day, and both have exactly the same 2,199 icon names.
+  - Every run checks that each set's upstream version equals the Iconify package's (Tabler,
+    Phosphor), and that the upstream metadata lists the icons the set would use.
+  - More than 1% unlisted stops the run: the two are out of step. Today, 0 are unlisted.
+- **The rule:** an icon is dropped when **every** category it has is on its set's symbolic list.
+  An icon also filed under a concrete category (Phosphor's `bell`: objects + system) stays. An
+  icon its upstream doesn't list gets only the lettering rules.
+
+  | Set | Symbolic categories dropped |
+  |---|---|
+  | Tabler | Arrows, Badges, Brand, Charts, Currencies, Database, Development, Extensions, Laundry, Letters, Logic, Math, Numbers, Symbols, System, Text, Version control, Zodiac |
+  | Lucide | account, arrows, charts, connectivity, cursors, development, files, layout, letters-digits, math, notifications, social, text |
+  | Phosphor | arrows, brands, editor, system |
+
+- **Not dropped:**
+  - Shapes: guessable drawings in skribbl.io.
+  - Gender: its sign icons are named `gender-*`, which no word matches; its list matches are the
+    figures `man` and `woman`.
+  - Media, Communication and Photography: mixed. Players' controls are named `player-*`.
+  - Phosphor's design, office and communications: mixed, mostly objects.
+  - What these let through is left to the review.
+
+**2. Lettering:** icons that show letters or digits, of any script, or a currency sign. Writing
+the word, or a hint of it, is what skribbl.io players report.
+- **By name:** a token of the icon's name is any of these:
+  - a single letter: "a-b", "play-card-k", but not "t-shirt", "u-turn" or "x-ray";
+  - a number, unless it is the last of several tokens (a variant: "rows-2");
+  - a code with digits: "3d", "4g", "mp3", but not a size like "3x3";
+  - a lettering word: letter, text, heading, translate, abbreviations drawn as letters (pdf,
+    vr, hd, ai…), currency names (dollar, euro, bitcoin…), Greek letters.
+- **By eye:** `scripts/icons/data/lettering.json` lists icons whose names don't show their
+  lettering. All 650 candidate icons for list words left after the category and name rules were
+  looked at on 2026-12-22: 648 on a contact sheet, then `lucide:grid-3x3` and `lucide:rows-2`,
+  which the name rule let back once it stopped counting sizes and variant numbers. Six have
+  lettering:
+  - `tabler:parking` (P);
+  - `tabler:coin`, `lucide:receipt` ($);
+  - `lucide:coins` (1);
+  - `ph:virtual-reality` (VR);
+  - `ph:exam` (A+).
+- **Not lettering:** punctuation and math signs (`*`, `#`, `∅`, `</>`) are left to the review.
+- **The name rule leans toward dropping.** Over the whole index it drops 536 icons. Most are names
+  with modifiers that no word matches anyway (`basket-x`, `camera-dollar`, `message-2-ai`).
+
+**Effect** on the list's words (the report has the details):
+- Icons drew 492 list words before the filter and draw 426 after it.
+- 34 moved to a later set's icon (e.g. lock: Tabler's is "System", so Lucide's is used).
+- 66 lost their icon.
+- Over the whole index, 4,837 of 7,975 clean names pass.
 
 ### Word → icon key (`iconKey`, `findIcon` in `scripts/icons/src/match.ts`; moves to `packages/shared` in T8.9)
 1. **Key:** `normalizeWord(word)` (spec 04 §3), then spaces become hyphens. "Fire extinguisher" →
    `fire-extinguisher`.
 2. **Tried in order:** the key, the key minus a final `s`, minus a final `es`, plus `s`. The first
-   one that names an icon wins. "boots" → `boot`; "beans" → `bean`.
-   - Run together ("fastfood" ↔ "fast-food") is not tried. It would add 4 list words (fast food,
-     jet ski, jet pack, Pac-Man), and Pac-Man is a brand.
+   one that names a usable icon wins. "boots" → `boot`; "beans" → `bean`.
+   - Run together ("fastfood" ↔ "fast-food") is not tried.
 
 ### Resolution order (`resolveWord`, `packages/shared/src/words/resolve.ts`, T8.9)
-1. The Combination rule: a word with `+` matches nothing (spec 07 §6).
+1. The Combination rule: a word with `+` matches nothing here; the extension splits it (spec 07
+   §6).
 2. The alias file's deny list (spec 04 §3) stops the **Quick, Draw!** rules for the word. Icons are
    still tried: the deny list exists for wrong partial matches.
 3. Quick, Draw! rules 1–4: exact, alias, plural, run together.
-4. **Icons** (above), using the served icon keys (§4), so a denied or unconvertible icon is never
-   matched.
+4. **Icons** (above), using the served keys (§4), so a filtered, rejected or unconvertible icon is
+   never matched.
 5. Quick, Draw! rule 5: partial, the last word of a 2–3 word phrase.
 6. No match.
 
@@ -126,8 +177,10 @@ The three shipped sets give 7,975 distinct names, of which **7,974** are served 
 - `{ source: "icons", key, via: "icon" }`;
 - or `null`.
 
-On the word list this gives 865 drawable words: 325 from Quick, Draw! rules 1–4, 492 from icons
-(8 of them words that rule 5 would otherwise take) and 48 from rule 5. See the report.
+**On the word list,** after the filter, before the review: 799 drawable words.
+- 325 from Quick, Draw! rules 1–4.
+- 426 from icons, 8 of them words rule 5 would otherwise take.
+- 48 from rule 5.
 
 ## 3. From an icon to strokes (`scripts/icons/src/`)
 **1. Parse the icon body** (`svg-body.ts`). Iconify stores the inside of the `<svg>` element.
@@ -143,7 +196,7 @@ On the word list this gives 865 drawable words: 325 from Quick, Draw! rules 1–
   - a painted channel whose `fill-opacity` or `stroke-opacity` is below 0.5.
 - **Refused:** any other element (`defs`, `use`, `mask`, `text`, …), `mask`, `clip-path`,
   `filter`, `marker-*` or `style`. The icon is skipped and the next set's icon is used. Only 1 of
-  the 7,975 names in the shipped sets is refused: `tabler:file-isr` uses `<defs>`.
+  the 7,975 names is refused: `tabler:file-isr` uses `<defs>`.
 
 **2. Flatten paths to polylines** (`svg-path.ts`, `flattenPath`):
 - **Commands:** every path command, absolute and relative: M, L, H, V, C, S, Q, T, A, Z. Extra
@@ -153,32 +206,26 @@ On the word list this gives 865 drawable words: 325 from Quick, Draw! rules 1–
   1 and at most 128 segments.
 - **Arcs** are converted from endpoints to a center (SVG 1.1 §F.6.5), with radii scaled up when too
   small (§F.6.6). A zero radius makes a line; an arc ending where it starts is dropped.
-- **Step:** the icon's larger side ÷ 128, so about 2 units of the 256 box. That is just under
-  simplification's ε of 2, so the shape is kept.
+- **Step:** the icon's larger side ÷ 128, so about 2 units of the 256 box.
 - **Circles and ellipses** become 8–128 points, starting at the top.
 - Bad path data throws. The icon is skipped, as for refused elements.
 
 **3. Make a drawing** (`to-drawing.ts`, `toDrawing`). This is the same format and limits as the
 Quick, Draw! pipeline (spec 04 §2):
 - **Scale:** the strokes' bounding box is scaled so its larger side is **255**, placed at the top
-  left (0, 0), and rounded to integers. So it is the same as Quick, Draw!'s simplified data.
-  Consecutive duplicate points are dropped; a stroke that shrinks to one point stays, as a dot.
+  left (0, 0), and rounded to integers. Consecutive duplicate points are dropped; a stroke that
+  shrinks to one point stays, as a dot.
+  - Every drawing fills the box, so a small icon (`lucide:dot`) draws as a big shape. The review
+    judges that.
 - **Simplify:** RDP with ε 2 (`rdpSimplify` from `packages/shared`). If the drawing is over 400
   points, try ε 3, then ε 4.
-- **Limits:** **1–25 strokes** and **2–400 points**, or the icon is skipped. No icon in the
-  shipped sets is over a limit; one in Material Symbols is (`face-5`, 34 strokes).
-- **Measured** over every clean name of the four sets: points median 34, p90 70, max 224; strokes median 4, p90 7,
-  max 24.
+- **Limits:** **1–25 strokes** and **2–400 points**, or the icon is skipped. No icon in the three
+  sets is over a limit.
 
-**How fill-based icons trace:**
-- Phosphor's regular icons are filled shapes whose edges run around each line, so the drawing
-  outlines every line: a "tube".
-- The drawing records nothing about this. The preview marks such cards yellow so a reviewer can
-  judge them.
-- In-game the brush is about 5.6 units of the 256 box at the default size (spec 03), so the two
-  edges of a thin tube merge, and a thick one reads as an outlined shape.
+**How fill-based icons trace:** Phosphor's regular icons are filled shapes whose edges run around
+each line, so the drawing outlines every line, a "tube". The review page marks such cards yellow.
 
-## 4. Data files (`apps/api/public/data/icons/`, written by `pnpm --filter icons build-data`)
+## 4. Data files (`apps/api/public/data/icons/`, written by `pnpm --filter icons build-data`, T8.8)
 **`index.json`**, type `IconIndex` in `packages/shared/src/data.ts`:
 ```json
 { "version": 1, "dataHash": "…16 hex…", "generatedAt": "2026-…Z",
@@ -189,29 +236,23 @@ Quick, Draw! pipeline (spec 04 §2):
       "attribution": "Tabler Icons by Paweł Kuna, MIT" },
     …
   ],
-  "keys": ["a-b", "abacus", "accessible", "…"] }
+  "keys": ["abacus", "accessible", "…"] }
 ```
-- **`keys`:** every served key, sorted; about 120 KB. The API bundles this file, so it can resolve
+- **`keys`:** every served key, sorted; about 72 KB. The API bundles this file, so it can resolve
   words without reading a bucket.
 - **`dataHash` and `generatedAt`:** as for Quick, Draw!'s `index.json`. The hash covers the bucket
   files' bytes, in bucket order.
 
-**`<c>.json`**, one per first character of the key (`a`–`z`, `0`–`9`); 29 files. Type
-`IconBucket`:
+**`<c>.json`**, one per first character of the key; 25 files after the filter. Type `IconBucket`:
 ```json
 { "icons": {
-  "lock": { "set": "tabler", "icon": "lock", "strokes": [[[..],[..]]] }
+  "lock": { "set": "lucide", "icon": "lock", "strokes": [[[..],[..]]] }
 } }
 ```
-- **Drawing id:** `<set>:<icon>`, e.g. `tabler:lock`.
-- **Size:** about **2.5 MB** in all. The largest bucket is `c`, 391 KB; the others are under
-  290 KB. With Material Symbols it would be 4.2 MB.
+- **Drawing id:** `<set>:<icon>`, e.g. `lucide:lock`.
+- **Size:** about **1.5 MB** in all after the filter. The largest bucket is `c`, 210 KB.
 
-**Deterministic:** the same packages and deny list give the same bytes. So a rebuild without
-changes leaves `git status` clean, as for Quick, Draw!.
-
-**One file per word** (11,000 small files) was rejected: it is slow to commit and to deploy, and
-there is nothing to gain. A request reads one bucket once per server instance.
+**Deterministic:** the same packages, lettering list and deny list give the same bytes.
 
 ## 5. API changes
 ### `GET /api/v1/drawing` (spec 04 §4)
@@ -219,119 +260,163 @@ there is nothing to gain. A request reads one bucket once per server instance.
 - **Icon matches** look like this:
   ```json
   { "matched": true, "word": "lock", "category": "icons:lock", "via": "icon", "source": "icons",
-    "drawings": [ { "id": "tabler:lock", "strokes": [[[..],[..]]], "width": 256, "height": 256 } ],
-    "attribution": "Tabler Icons by Paweł Kuna, MIT",
-    "set": { "prefix": "tabler", "name": "Tabler Icons", "author": "Paweł Kuna",
-             "licence": "MIT", "licenceUrl": "https://github.com/tabler/tabler-icons/blob/master/LICENSE" } }
+    "drawings": [ { "id": "lucide:lock", "strokes": [[[..],[..]]], "width": 256, "height": 256 } ],
+    "attribution": "Lucide by Lucide Contributors, ISC",
+    "set": { "prefix": "lucide", "name": "Lucide", "author": "Lucide Contributors",
+             "licence": "ISC", "licenceUrl": "https://github.com/lucide-icons/lucide/blob/main/LICENSE" } }
   ```
   - **`category`** is `icons:<key>`. The prefix keeps icon words apart from Quick, Draw! category
-    names in the extension's per-category cache, since no category has a `:`.
-  - **`via`** gains `"icon"` (`MatchVia`).
-  - **`attribution`** stays a string at the top level, so v1.0 clients keep working. For icons it
-    is the set's attribution.
+    names in the extension's per-category cache.
+  - **`via`** gains `"icon"`.
+  - **`attribution`** stays a string at the top level, so v1.0 clients keep working.
   - **`set`** is the per-set attribution, for icons only.
-  - Without `all=1`, `drawing` holds the one drawing.
 - **v1.0 copies** of the extension check only that these fields are strings and that the drawings
   have strokes. They draw icon words without an update.
-- **The drawing route** now also reads `public/data/icons/*.json`: `next.config.ts` adds the folder
-  to the route's `outputFileTracingIncludes`.
-- **Cache headers:** unchanged.
+- **The drawing route** reads `public/data/icons/*.json`. `next.config.ts` adds them to its
+  `outputFileTracingIncludes`.
 
 ### `GET /api/v1/resolve` (spec 07 §5)
 The same `resolveWord`, so `source` is `"icons"` for icon words.
 
 ### `GET /api/health`
-Gains `icons` (the number of keys), `iconsVersion` and `iconsHash` from the icon `index.json`.
+Gains `icons` (the number of keys), `iconsVersion` and `iconsHash`.
 
 ### `GET /api/v1/categories`
-Unchanged: it lists Quick, Draw! categories and alias keys.
+Unchanged.
 
 ## 6. Attribution and licences
-The icon licences ask for their copyright and permission notice to go with copies of the work. The
-traced drawings are derived from the icons, so:
-- **`apps/api/public/data/icons/NOTICE.txt`** holds each shipped set's licence text, with its
-  copyright line.
-  - The texts are taken from each set's `licenceUrl`, at the tag matching its version, and
-    committed. Don't write them from memory.
+The icon licences ask for their copyright and permission notice to go with copies. The traced
+drawings are derived from the icons, so:
+- **`apps/api/public/data/icons/NOTICE.txt`** holds each set's licence text, with its copyright
+  line.
+  - Copy the texts from each set's upstream LICENSE at the matching version, for example
+    `@tabler/icons@3.60.0` and `@phosphor-icons/core@2.1.1` ship theirs. Don't write them from
+    memory.
   - It is served as a static file at `/data/icons/NOTICE.txt`.
-  - The pipeline refuses to build if a shipped set has no section in it.
+  - The pipeline refuses to build if a set has no section in it.
 - **Popup About** (spec 05 §2): a second line under Quick, Draw!'s:
   > Icons: Tabler Icons (MIT), Lucide (ISC), Phosphor (MIT). Licences
-  - "Licences" links to the NOTICE file on the API.
-  - Each set name links to its project.
-  - The list comes from a constant in the extension, and a test checks it against the icon
-    `index.json`'s `sets`.
+  - "Licences" links to NOTICE.txt.
+  - The list is a constant checked by a test against the icon `index.json`'s `sets`.
 - **README credits:** the same sets and licences, and a link to NOTICE.txt.
-- **/privacy:** no change for icons.
 - **Store listing:** the long description says "and open icon sets".
 
 ## 7. The pipeline (`scripts/icons`, package `@autosketch/icons`)
 | Command | What it does |
 |---|---|
-| `pnpm --filter icons build-data` | Writes `apps/api/public/data/icons/` (§4). Checks licences (§1), applies the deny lists (§8) and prints what it skipped and why. *(T8.8)* |
-| `pnpm --filter icons coverage` | The report's numbers: the word list against Quick, Draw! and each set. Writes `out/coverage.json`. `--extra=<prefixes> --extra-dir=<dir>` compares more sets. *(spike)* |
-| `pnpm --filter icons preview` | `out/preview.html`: list words that only icons draw, as drawings next to the original icons. `--count=30 --seed=8`, or `--words=a,b`. `--all` shows every one, for the review in §8. *(spike; `--all` in T8.8)* |
+| `pnpm --filter icons review` | Serves the review page (§8) at http://127.0.0.1:3200 (`--port=`), with "Export rejects" saving `review/deny.json`. Stop it with Ctrl+C. |
+| `pnpm --filter icons preview` | The same page as a file, `out/preview.html`. Its export downloads `deny.json`. `--count=30 --seed=8` or `--words=a,b` show some words only. |
+| `pnpm --filter icons coverage` | The report's numbers: before and after the filter, per-set drops, lost words, Combination odds, whole-index counts. Writes `out/coverage.json`. `--extra=<prefixes> --extra-dir=<dir>` compares more sets, unfiltered. |
+| `pnpm --filter icons build-data` | Writes `apps/api/public/data/icons/` (§4). *(T8.8)* |
 
-**Word list:** downloaded from its pinned revision and checked against its SHA-256 (the report
-names it), then kept in `out/` (gitignored). It has no licence, so it isn't committed.
+**Every command:**
+- checks licences (§1) and upstream versions (§2);
+- applies the automatic filter and `review/deny.json`.
 
-**Dependencies:** the per-set packages are dev dependencies of `scripts/icons`. Nothing from them
-reaches the extension. The API gets only the built JSON.
+**Downloads,** cached in `out/` (gitignored):
+- the word list, by pinned revision and SHA-256;
+- Lucide's metadata (§2).
 
-## 8. Review and deny lists (`scripts/icons/data/deny.json`, T8.8)
+**Dependencies:** the Iconify and upstream packages are dev dependencies of `scripts/icons`.
+Nothing from them reaches the extension. The API gets only the built JSON.
+
+## 8. The review (`pnpm --filter icons review`, `scripts/icons/review/deny.json`)
+**What the page shows:**
+- **Every list word icons would draw after the automatic filter:** 426 today, including the 8
+  that beat rule 5. Each word has its icon from each set in order, as AutoSketch would draw it
+  (polylines at about the game's line width), next to the original.
+- **"Used" (green):** the first icon not rejected. Under each word, the icons the filter dropped,
+  and why.
+- **Live counts:** at the top, the words still drawn, the rejects, and the list coverage with the
+  current rejects (Quick, Draw! included) and the chance that 1 of 3 offered words is drawable.
+- **Find and Show:** a search box, and a filter for words still drawn, or rejected or without an
+  icon.
+- **"Dropped by the automatic filter"** (collapsed, view only): the 66 words the filter emptied,
+  with their icons and reasons, and per set the candidates each symbolic category removed.
+
+**Deciding:**
+- **Click an icon** to reject it. That rejects the icon itself, for every word that uses it, and
+  the next set's icon takes over. Click again to restore it.
+- **Reject word** gives the word no icon at all. A word that beats rule 5 then goes back to rule
+  5.
+
+**Saving:**
+- **Unsaved choices** are kept in the browser (`localStorage`) until exported, and restored on
+  reload. Leaving with unsaved choices asks first; "Discard unsaved changes" drops them.
+- **Export rejects:**
+  - Served by `review`: it POSTs the list to the local server, which checks it and writes
+    `scripts/icons/review/deny.json` (a temporary file, then a rename). The page then reads it
+    back.
+  - Opened as a file (`preview`): it downloads `deny.json`, to move into `scripts/icons/review/`.
+
+**`review/deny.json`:**
 ```json
-{ "words": ["virtual reality", "background"],
-  "icons": ["tabler:mars", "lucide:coins"] }
+{
+  "version": 1,
+  "words": [
+    "background"
+  ],
+  "icons": [
+    "tabler:lane"
+  ]
+}
 ```
-- **`words`:** a normalized word that must not get an icon; its key isn't served. For words whose
-  icon is a symbol rather than a picture of the word ("background", "network", "north").
-- **`icons`:** one `set:name` that must not be used; the next set's icon for the word is used
-  instead, if any. For icons that are wrong only in one set.
+- **`words`:** normalized words (spec 04 §3) that get no icon.
+- **`icons`:** `<set>:<icon>` (the real icon name, after Iconify aliases) never used for any word.
+- **Format:** one entry per line, sorted and without duplicates, so a review shows in `git diff` as
+  the lines it changed.
+- **Validation:** a malformed file stops every command, rather than being read as empty.
 
-Both are written in normalized form and checked by a test: each word is a key some set would
-serve, and each icon exists.
-
-**Found in the spike** (the report lists them):
-- **Planets are astrology or gender signs** in Tabler and Lucide (Mars, Venus, Jupiter reads as
-  "24"): deny.
-- **Letters and digits:** `ph:virtual-reality` draws "VR"; `lucide:coins` has a "1". Icons with
-  lettering get denied.
-- **Brands that slipped through:** `material-symbols:android`. `tabler:olympics` is a protected
-  emblem.
-- **Wrong sense:** `tabler:steam`.
-- **To flag but keep:** Lego (a brick, not the logo) and Bitcoin (the ₿ sign).
-
-**The review (T8.8):**
-- `preview --all` shows the 484 words only icons draw.
-- Each is marked good, borderline or bad.
-- Bad words and icons go to the deny list; borderline ones stay unless they read as something
-  else.
-- The decisions go in T8.8's notes, so the next review can start from them.
+**The local server:**
+- It listens on 127.0.0.1 only.
+- It answers only requests whose Host is itself, which blocks DNS rebinding.
+- It writes only for a JSON POST whose Origin is itself. A cross-site form can't send JSON without
+  a preflight, which is never answered.
+- Bodies are capped at 1 MB.
 
 ## 9. Tests
-**Spike, 34 tests** in `scripts/icons/src/*.test.ts`:
-- every path command, including relative ones, implicit lines, Z and the arc conversion;
-- body parsing: inheritance, transforms, hidden shapes, refused features;
-- scaling, simplification and each limit;
-- licence and brand rules, clean names and aliases;
-- plural matching;
-- the at-least-one formula.
+**72 tests** in `scripts/icons/src/*.test.ts`:
+- **Flattening and conversion:**
+  - every path command, including arcs;
+  - body parsing: inheritance, transforms, hidden shapes, refused features;
+  - scaling, simplification and each limit.
+- **Sets and matching:** licence and brand rules, clean names and aliases, plural matching.
+- **The filter:**
+  - all-categories semantics, per-set lists;
+  - the lettering rules and list;
+  - sets without metadata.
+- **Upstream metadata:**
+  - the tar reader (ustar prefix, pax and GNU long names, checksums);
+  - Lucide extraction and hashing;
+  - installed versions equal the Iconify packages'.
+- **The deny list:** parsing, normalization, the written form, read and write, the committed file.
+- **Analysis:** fallback to the next set, rejected icons and words, icon-drawn words.
+- **The review page:** words, dropped words, coverage counts, escaping and embedded JSON.
+- **The review server:** serving, saving, refusing other hosts and origins, bad bodies, sizes,
+  paths and methods.
+
+**Mutation checks (2026-12-22),** 8, all caught:
+- the Origin and Host checks;
+- every → some in the category rule;
+- the deny list ignored;
+- no word normalization;
+- variant numbers counted;
+- the lettering list ignored;
+- the page's coverage double-counting.
+
+**The spike's flattener and limits** have no mutation checks yet (T8.8).
 
 **To add in T8.8 and T8.9:**
-- the bucket writer and determinism (two builds, same bytes);
-- the deny lists;
-- `resolveWord` for each step of §2's order, including the 10 conflicts;
-- the API's icon responses and `set`;
+- the bucket writer and determinism;
+- `resolveWord` for each step of §2's order;
+- the API's icon responses;
 - health;
-- the About list against `index.json`.
-
-**Mutation checks** (as in T6.4) on the path flattener, the limits and the resolution order. These
-weren't done for the spike.
+- the About list.
 
 ## 10. Later
+- An allow list for good icons in dropped categories (stopwatch, search, pray…), if the review
+  wants them back.
 - More sets (§1).
 - Skeletonizing fill-based icons into single lines.
-- Aliases to icons ("trash can" → `tabler:trash`), so missed words (spec 07 §7) can be fixed with
+- Aliases to icons ("trash can" → `lucide:trash`), so missed words (spec 07 §7) can be fixed with
   an icon. Today aliases point only to Quick, Draw! categories.
-- Using agreement between sets (a word two sets draw) as a quality signal. In the preview, 8 of
-  10 such words were good, against 7 of 20 for words only one set has.

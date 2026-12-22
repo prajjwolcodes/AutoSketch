@@ -1,22 +1,57 @@
-// HTML preview of icon drawings, for judging them by eye before building the index
-// (docs/specs/08-icon-source.md §6). Each word gets one card per set that has it: the drawing as
-// the bot would draw it (polylines at about the game's line width) next to the original icon.
+// The review page (docs/specs/08-icon-source.md §8): every list word that icons would draw after the
+// automatic filter, each set's icon for it as AutoSketch would draw it, next to the original. Click
+// an icon to reject it (the next set's icon is used instead), or reject the whole word; "Export
+// rejects" writes review/deny.json when the page is served by `pnpm --filter icons review`, or
+// downloads it when the page is opened as a file.
 import type { Stroke } from "@autosketch/shared";
+import type { DenyList } from "./deny";
+import type { IconVia } from "./match";
+import type { Paint } from "./svg-body";
 
-export type PreviewCard = {
-  prefix: string;
+export type ReviewCandidate = {
+  /** `<set>:<icon>`, as review/deny.json's `icons` holds it. */
+  id: string;
   setName: string;
   licence: string;
-  icon: string;
   /** The original icon, for reference. */
   body: string;
   viewBox: { width: number; height: number };
   strokes: Stroke[];
   points: number;
-  paint: "stroke" | "fill";
-  via: string;
+  paint: Paint;
+  via: IconVia;
 };
-export type PreviewWord = { word: string; cards: PreviewCard[] };
+
+export type ReviewWord = {
+  word: string;
+  /** The normalized word, as review/deny.json's `words` holds it. */
+  key: string;
+  /** The Quick, Draw! category rule 5 would give, which the icon now beats (spec 08 §2). */
+  beats: string | null;
+  /** The icons the review decides on, in set order. */
+  candidates: ReviewCandidate[];
+  /** Icons the automatic filter dropped, and why. */
+  excluded: { candidate: ReviewCandidate; reason: string }[];
+};
+
+export type ReviewPage = {
+  generatedAt: Date;
+  words: ReviewWord[];
+  /** Words icons drew before the automatic filter and don't after it: shown, not reviewable. */
+  dropped: ReviewWord[];
+  /** review/deny.json when the page was made. */
+  deny: DenyList;
+  /**
+   * For the live coverage line: the list's size, and how many of its words are drawable without
+   * the page's words (Quick, Draw! rules 1–4, and rule 5 words with no icon to review). Null when
+   * the page shows only some of the words (--count, --words), so no coverage line is shown.
+   */
+  coverage: { listSize: number; drawableElsewhere: number } | null;
+  /** HTML-free lines describing the run (sets, filter), shown at the top. */
+  notes: string[];
+  /** Per set, the categories the filter drops: name → icons dropped among the review's candidates. */
+  categoryTable: { prefix: string; categories: { name: string; count: number }[] }[];
+};
 
 /**
  * The line width in the 256 box that matches the game: the drawing fills 76% of a 600 px high
@@ -29,77 +64,314 @@ export function fastDrawMs(strokes: readonly Stroke[]): number {
   return 500 + strokes.reduce((ms, [xs]) => ms + Math.max(0, xs.length - 1) * 13 + 30, 0);
 }
 
-export function renderPreview(
-  words: readonly PreviewWord[],
-  meta: { generatedAt: Date; seed: number; pool: number; note: string },
-): string {
+export function renderReviewPage(page: ReviewPage): string {
+  const state = { deny: page.deny, coverage: page.coverage };
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>AutoSketch: icon drawings preview</title>
-<style>
-  body { font: 14px/1.4 system-ui, sans-serif; margin: 24px; color: #111; background: #fff; }
-  h2 { margin: 28px 0 6px; font-size: 18px; }
-  .meta { color: #555; margin: 0 0 8px; max-width: 980px; }
-  .row { display: flex; flex-wrap: wrap; gap: 10px; }
-  figure { margin: 0; border: 1px solid #ddd; border-radius: 6px; padding: 8px; width: 230px; }
-  figure.fill { border-color: #e7b416; background: #fffbea; }
-  .pair { display: flex; gap: 6px; align-items: flex-start; }
-  .drawn { width: 160px; height: 160px; background: #fff; border: 1px solid #eee; }
-  .orig { width: 56px; height: 56px; color: #888; }
-  figcaption { font-size: 12px; margin-top: 4px; font-variant-numeric: tabular-nums; }
-  .tag { display: inline-block; padding: 0 4px; border-radius: 3px; background: #eee; }
-  .tag.fill { background: #f7d774; }
-</style>
+<title>AutoSketch: icon review</title>
+<style>${STYLE}</style>
 </head>
 <body>
-<h1>Icon drawings preview</h1>
-<p class="meta">Generated ${esc(meta.generatedAt.toISOString())}. ${words.length} words picked at
-random (seed ${meta.seed}) from the ${meta.pool} words of the skribbl.io list that only icons can
-draw (no Quick, Draw! match). Each card shows the drawing as AutoSketch would send it (its
-polylines, at about the game's line width) and the original icon at small size.
-<b>Yellow cards</b> come from fill-based sets: their paths outline a filled shape, so every line is
-drawn twice, once along each edge. ${esc(meta.note)}</p>
-${words.map(renderWord).join("\n")}
+<header class="intro">
+  <h1>Icon review</h1>
+  <p class="meta">Generated ${esc(page.generatedAt.toISOString())}. ${page.words.length} words of the
+  skribbl.io list that icons would draw after the automatic filter. Each card is one set's icon for
+  the word: the drawing as AutoSketch would send it (its polylines, at about the game's line width)
+  and the original icon. The first icon not rejected is the one <b>used</b>.
+  <b>Click an icon</b> to reject it everywhere (the next set's icon takes over), or
+  <b>Reject word</b> to give the word no icon. Yellow cards come from fill-based sets: every line is
+  traced along both of its edges.</p>
+  ${page.notes.map((n) => `<p class="meta">${esc(n)}</p>`).join("\n  ")}
+</header>
+<div class="top">
+  <div class="bar">
+    <button type="button" id="export">Export rejects</button>
+    <button type="button" id="discard" hidden>Discard unsaved changes</button>
+    <input type="search" id="search" placeholder="Find a word" aria-label="Find a word">
+    <label>Show <select id="show">
+      <option value="all">all words</option>
+      <option value="drawn">words still drawn</option>
+      <option value="rejected">rejected or without an icon</option>
+    </select></label>
+    <span id="status" role="status"></span>
+  </div>
+  <p class="meta" id="counts"></p>
+</div>
+<main>
+${page.words.map((w) => renderWord(w, true)).join("\n")}
+</main>
+<details class="dropped">
+<summary>Dropped by the automatic filter: ${page.dropped.length} words (view only)</summary>
+<p class="meta">Every icon these words had is in a symbolic category or has lettering. Categories
+dropped, per set, with the number of this list's candidate icons each one removed:</p>
+${page.categoryTable.map(renderCategoryLine).join("\n")}
+${page.dropped.map((w) => renderWord(w, false)).join("\n")}
+</details>
+<script type="application/json" id="review-state">${json(state)}</script>
+<script>${SCRIPT}</script>
 </body>
 </html>
 `;
 }
 
-function renderWord({ word, cards }: PreviewWord): string {
-  return `<section>
-<h2>${esc(word)}</h2>
-<div class="row">
-${cards.map(renderCard).join("\n")}
-</div>
+function renderWord(word: ReviewWord, reviewable: boolean): string {
+  const beats =
+    word.beats === null
+      ? ""
+      : ` <span class="beats">instead of Quick, Draw!'s "${esc(word.beats)}" (rule 5)</span>`;
+  const head = reviewable
+    ? `<button type="button" class="reject-word" aria-pressed="false">Reject word</button> <span class="state"></span>`
+    : "";
+  const excluded =
+    word.excluded.length === 0
+      ? ""
+      : reviewable
+        ? `<p class="auto">Dropped automatically: ${word.excluded.map((e) => `${esc(e.candidate.id)} (${esc(e.reason)})`).join("; ")}</p>`
+        : `<div class="row">${word.excluded.map((e) => renderCard(e.candidate, e.reason)).join("")}</div>`;
+  const beatsAttribute = word.beats === null ? "" : ` data-beats="${esc(word.beats)}"`;
+  return `<section class="word" data-key="${esc(word.key)}" data-word="${esc(word.word.toLowerCase())}"${beatsAttribute}>
+<h2>${esc(word.word)}${beats} ${head}</h2>
+${reviewable ? `<div class="row">${word.candidates.map((c) => renderCard(c, null)).join("")}</div>` : ""}
+${excluded}
 </section>`;
 }
 
-function renderCard(card: PreviewCard): string {
+/** A reviewable card is a button (`reason` null); a dropped one is a plain figure. */
+function renderCard(card: ReviewCandidate, reason: string | null): string {
   const lines = card.strokes
-    .map(([xs, ys]) => {
-      const pts = xs.map((x, i) => `${x},${ys[i] ?? 0}`).join(" ");
-      return xs.length === 1
+    .map(([xs, ys]) =>
+      xs.length === 1
         ? `<circle cx="${xs[0]}" cy="${ys[0]}" r="${(GAME_LINE_WIDTH / 2).toFixed(2)}" fill="#000"/>`
-        : `<polyline points="${pts}"/>`;
-    })
+        : `<polyline points="${xs.map((x, i) => `${x},${ys[i] ?? 0}`).join(" ")}"/>`,
+    )
     .join("");
   const pad = 20;
-  const drawn = `<svg class="drawn" viewBox="${-pad} ${-pad} ${255 + 2 * pad} ${255 + 2 * pad}"><g fill="none" stroke="#000" stroke-width="${GAME_LINE_WIDTH.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round">${lines}</g></svg>`;
-  const orig = `<svg class="orig" viewBox="0 0 ${card.viewBox.width} ${card.viewBox.height}">${card.body}</svg>`;
+  const drawn = `<svg class="drawn" viewBox="${-pad} ${-pad} ${255 + 2 * pad} ${255 + 2 * pad}" aria-hidden="true"><g fill="none" stroke="#000" stroke-width="${GAME_LINE_WIDTH.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round">${lines}</g></svg>`;
+  const original = `<svg class="orig" viewBox="0 0 ${card.viewBox.width} ${card.viewBox.height}" aria-hidden="true">${card.body}</svg>`;
   const seconds = (fastDrawMs(card.strokes) / 1000).toFixed(1);
-  return `<figure class="${card.paint}">
-<div class="pair">${drawn}${orig}</div>
-<figcaption><b>${esc(card.prefix)}:${esc(card.icon)}</b> <span class="tag ${card.paint}">${card.paint === "fill" ? "fill outline" : "stroke"}</span>${card.via === "plural" ? ' <span class="tag">plural</span>' : ""}<br>
-${card.strokes.length} strokes · ${card.points} pts · ${seconds} s at Fast<br>
-${esc(card.setName)} · ${esc(card.licence)}</figcaption>
-</figure>`;
+  const caption = `<span class="cap"><b>${esc(card.id)}</b> <span class="tag ${card.paint}">${card.paint === "fill" ? "fill outline" : "stroke"}</span>${card.via === "plural" ? ' <span class="tag">plural</span>' : ""}<br>${card.strokes.length} strokes · ${card.points} pts · ${seconds} s at Fast<br>${esc(card.setName)} · ${esc(card.licence)}${reason === null ? "" : `<br><span class="why">${esc(reason)}</span>`}</span>`;
+  const inner = `<span class="pair">${drawn}${original}</span>${caption}`;
+  return reason === null
+    ? `<button type="button" class="cand ${card.paint}" data-id="${esc(card.id)}" aria-pressed="false" title="Click to reject ${esc(card.id)}">${inner}<span class="badge"></span></button>`
+    : `<span class="cand dropped-card ${card.paint}">${inner}</span>`;
+}
+
+function renderCategoryLine({ prefix, categories }: ReviewPage["categoryTable"][number]): string {
+  const items = categories.map((c) => `${esc(c.name)} (${c.count})`).join(", ");
+  return `<p class="meta"><b>${esc(prefix)}:</b> ${items}</p>`;
 }
 
 function esc(text: string): string {
   return text.replace(
-    /[&<>"]/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string,
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string,
   );
 }
+
+/** JSON for a <script type="application/json"> element: `<` escaped so nothing can close it. */
+export function json(value: unknown): string {
+  return JSON.stringify(value).replace(/</g, "\\u003c");
+}
+
+const STYLE = `
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 0; color: #111; background: #fff; }
+  .intro { padding: 12px 24px 0; }
+  .top { position: sticky; top: 0; z-index: 1; background: #fff; border-bottom: 1px solid #ddd; padding: 4px 24px 2px; }
+  main, .dropped { padding: 0 24px 24px; }
+  h1 { margin: 0 0 4px; font-size: 20px; }
+  h2 { margin: 22px 0 6px; font-size: 17px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .meta { color: #555; margin: 0 0 6px; max-width: 1100px; }
+  .bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+  .bar button { font: inherit; padding: 4px 12px; }
+  #export { background: #16a34a; color: #fff; border: 0; border-radius: 4px; }
+  #status { color: #555; }
+  .beats { font-size: 13px; font-weight: normal; color: #555; }
+  .state { font-size: 13px; font-weight: normal; color: #555; }
+  .reject-word { font: 13px system-ui, sans-serif; }
+  .reject-word[aria-pressed="true"] { background: #dc2626; color: #fff; border: 0; border-radius: 3px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; }
+  .cand { position: relative; display: block; text-align: left; font: inherit; color: inherit; cursor: pointer;
+    margin: 0; border: 2px solid #ddd; border-radius: 6px; padding: 8px; width: 236px; background: #fff; }
+  .cand.fill { background: #fffbea; border-color: #f0d97a; }
+  .cand.used { border-color: #16a34a; box-shadow: 0 0 0 2px #16a34a; }
+  .cand.rejected { opacity: .45; border-color: #dc2626; border-style: dashed; }
+  .cand.rejected .drawn { background: repeating-linear-gradient(45deg, #fff, #fff 8px, #fde2e2 8px, #fde2e2 16px); }
+  .dropped-card { cursor: default; opacity: .8; }
+  .badge { position: absolute; top: 6px; right: 6px; font-size: 11px; font-weight: bold; padding: 0 5px; border-radius: 3px; }
+  .cand.used .badge::after { content: "used"; }
+  .cand.used .badge { background: #16a34a; color: #fff; }
+  .cand.rejected .badge::after { content: "rejected"; }
+  .cand.rejected .badge { background: #dc2626; color: #fff; }
+  .pair { display: flex; gap: 6px; align-items: flex-start; }
+  .drawn { width: 160px; height: 160px; background: #fff; border: 1px solid #eee; }
+  .orig { width: 56px; height: 56px; color: #888; }
+  .cap { display: block; font-size: 12px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .tag { display: inline-block; padding: 0 4px; border-radius: 3px; background: #eee; }
+  .tag.fill { background: #f7d774; }
+  .why { color: #b91c1c; }
+  .auto { font-size: 12px; color: #777; margin: 4px 0 0; }
+  .word.word-rejected h2, .word.no-icon h2 { color: #b91c1c; }
+  .dropped summary { font-size: 16px; font-weight: bold; margin: 28px 0 8px; cursor: pointer; }
+`;
+
+/** The page's script: plain browser JavaScript, so it runs from a file:// URL too. */
+const SCRIPT = `
+"use strict";
+const initial = JSON.parse(document.getElementById("review-state").textContent);
+const DRAFT = "autosketch-icon-review-draft";
+const served = location.protocol === "http:" || location.protocol === "https:";
+let base = { words: initial.deny.words, icons: initial.deny.icons };
+let state = { words: new Set(base.words), icons: new Set(base.icons) };
+const sections = [...document.querySelectorAll("main .word")];
+const statusEl = document.getElementById("status");
+
+function snapshot() {
+  return { words: [...state.words].sort(), icons: [...state.icons].sort() };
+}
+function same(a, b) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+function unsaved() {
+  return !same(snapshot(), { words: [...base.words].sort(), icons: [...base.icons].sort() });
+}
+function saveDraft() {
+  if (unsaved()) localStorage.setItem(DRAFT, JSON.stringify(snapshot()));
+  else localStorage.removeItem(DRAFT);
+  document.getElementById("discard").hidden = !unsaved();
+}
+function atLeastOne(n, d, k) {
+  let none = 1;
+  for (let i = 0; i < k; i++) none *= Math.max(0, n - d - i) / (n - i);
+  return 1 - none;
+}
+function render() {
+  let drawn = 0;
+  let drawable = 0;
+  for (const section of sections) {
+    const wordRejected = state.words.has(section.dataset.key);
+    let used = null;
+    for (const card of section.querySelectorAll(".cand")) {
+      const rejected = state.icons.has(card.dataset.id);
+      const isUsed = !wordRejected && !rejected && used === null;
+      if (isUsed) used = card;
+      card.classList.toggle("rejected", rejected);
+      card.classList.toggle("used", isUsed);
+      card.setAttribute("aria-pressed", String(rejected));
+      card.title = (rejected ? "Click to restore " : "Click to reject ") + card.dataset.id;
+    }
+    const button = section.querySelector(".reject-word");
+    button.setAttribute("aria-pressed", String(wordRejected));
+    button.textContent = wordRejected ? "Word rejected (undo)" : "Reject word";
+    section.classList.toggle("word-rejected", wordRejected);
+    section.classList.toggle("no-icon", used === null);
+    section.querySelector(".state").textContent = wordRejected
+      ? "no icon: word rejected"
+      : used === null ? "no icon left" : "draws " + used.dataset.id;
+    if (used !== null) drawn++;
+    if (used !== null || section.dataset.beats !== undefined) drawable++;
+  }
+  let text = drawn + " of " + sections.length + " words still drawn by an icon; " +
+    state.icons.size + " icons and " + state.words.size + " words rejected" +
+    (unsaved() ? " (unsaved)" : "") + ".";
+  if (initial.coverage !== null) {
+    const n = initial.coverage.listSize;
+    const d = initial.coverage.drawableElsewhere + drawable;
+    text += " Drawable list words, Quick, Draw! included: " + d + " of " + n + " (" +
+      (100 * d / n).toFixed(1) + "%); at least 1 of 3 offered drawable: " +
+      (100 * atLeastOne(n, d, 3)).toFixed(1) + "%.";
+  }
+  document.getElementById("counts").textContent = text;
+  filter();
+  saveDraft();
+}
+function filter() {
+  const query = document.getElementById("search").value.trim().toLowerCase();
+  const show = document.getElementById("show").value;
+  for (const section of sections) {
+    const noIcon = section.classList.contains("no-icon");
+    const visible = section.dataset.word.includes(query) &&
+      (show === "all" || (show === "drawn" ? !noIcon : noIcon));
+    section.hidden = !visible;
+  }
+}
+function toggle(set, value) {
+  if (set.has(value)) set.delete(value);
+  else set.add(value);
+  render();
+}
+function format(list) {
+  const block = (items) => items.length === 0 ? "[]" :
+    "[\\n" + items.map((i) => "    " + JSON.stringify(i)).join(",\\n") + "\\n  ]";
+  return '{\\n  "version": 1,\\n  "words": ' + block(list.words) + ',\\n  "icons": ' + block(list.icons) + "\\n}\\n";
+}
+async function exportRejects() {
+  const list = { version: 1, ...snapshot() };
+  const text = format(list);
+  if (served) {
+    statusEl.textContent = "Saving…";
+    try {
+      const response = await fetch("/api/deny", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: text,
+      });
+      const reply = await response.json();
+      if (!response.ok) throw new Error(reply.error || "HTTP " + response.status);
+      base = { words: list.words, icons: list.icons };
+      statusEl.textContent = "Saved " + reply.file + " (" + reply.words + " words, " + reply.icons + " icons) at " + new Date().toLocaleTimeString();
+      render();
+    } catch (error) {
+      statusEl.textContent = "Not saved: " + error.message;
+    }
+    return;
+  }
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  link.download = "deny.json";
+  link.click();
+  statusEl.textContent = "Downloaded deny.json: move it to scripts/icons/review/deny.json (pnpm --filter icons review saves it there directly).";
+}
+document.addEventListener("click", (event) => {
+  const card = event.target.closest("main .cand");
+  if (card !== null) return toggle(state.icons, card.dataset.id);
+  const word = event.target.closest(".reject-word");
+  if (word !== null) return toggle(state.words, word.closest(".word").dataset.key);
+});
+document.getElementById("export").addEventListener("click", exportRejects);
+document.getElementById("discard").addEventListener("click", () => {
+  state = { words: new Set(base.words), icons: new Set(base.icons) };
+  statusEl.textContent = "Unsaved changes discarded.";
+  render();
+});
+document.getElementById("search").addEventListener("input", filter);
+document.getElementById("show").addEventListener("change", filter);
+window.addEventListener("beforeunload", (event) => {
+  if (unsaved()) event.preventDefault();
+});
+async function start() {
+  if (served) {
+    try {
+      const response = await fetch("/api/deny");
+      if (response.ok) {
+        const file = await response.json();
+        base = { words: file.words, icons: file.icons };
+      }
+    } catch {
+      statusEl.textContent = "Couldn't read the current deny.json; showing the one the page was made with.";
+    }
+  }
+  state = { words: new Set(base.words), icons: new Set(base.icons) };
+  const draft = localStorage.getItem(DRAFT);
+  if (draft !== null) {
+    try {
+      const parsed = JSON.parse(draft);
+      state = { words: new Set(parsed.words), icons: new Set(parsed.icons) };
+      if (unsaved()) statusEl.textContent = "Restored unsaved changes from this browser.";
+    } catch {
+      localStorage.removeItem(DRAFT);
+    }
+  }
+  render();
+}
+start();
+`;

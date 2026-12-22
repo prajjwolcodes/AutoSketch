@@ -43,12 +43,15 @@ export type SetConfig = {
   extraStyleSuffixes?: readonly string[];
 };
 
-/** The sets, in priority order (spec 08 §1). */
+/**
+ * The sets, in priority order (spec 08 §1, approved 2026-12-22). Material Symbols was compared and
+ * left out; to compare it again, pass it with --extra (its outline style needs
+ * `{ prefix: "material-symbols", styles: ["outline", ""] }`).
+ */
 export const SETS: readonly SetConfig[] = [
   { prefix: "tabler", styles: [""], extraStyleSuffixes: ["filled"] },
   { prefix: "lucide", styles: [""] },
   { prefix: "ph", styles: [""] },
-  { prefix: "material-symbols", styles: ["outline", ""] },
 ];
 
 /** SPDX ids we accept (spec 08 §1): permissive, and attribution at most. */

@@ -102,7 +102,8 @@ never gets this check.
 - **A turn, in order:**
   1. the `lateStart` check;
   2. `fetching`;
-  3. `GET_DRAWING`;
+  3. `GET_DRAWING`; *(v1.1)* for a Combination word (`first+second`), one per part, sent together,
+     and both drawn side by side (spec 07 §6);
   4. `drawing` at progress 0, shown during the start delay (uniform in `startDelayMs`);
   5. then the plan.
 

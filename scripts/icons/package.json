@@ -6,14 +6,16 @@
   "scripts": {
     "coverage": "tsx coverage.ts",
     "preview": "tsx preview.ts",
+    "review": "tsx review.ts",
     "test": "vitest run --passWithNoTests",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@iconify-json/lucide": "^1.2.168",
-    "@iconify-json/material-symbols": "^1.2.102",
-    "@iconify-json/ph": "^1.2.2",
-    "@iconify-json/tabler": "^1.2.53",
+    "@iconify-json/lucide": "1.2.168",
+    "@iconify-json/ph": "1.2.2",
+    "@iconify-json/tabler": "1.2.53",
+    "@phosphor-icons/core": "2.1.1",
+    "@tabler/icons": "3.60.0",
     "@types/node": "catalog:",
     "tsx": "^4.23.16",
     "typescript": "catalog:",

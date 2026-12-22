@@ -1,6 +1,7 @@
 # Spec 07 — Word choices: highlight what AutoSketch can draw; missed words
 
-*Status: draft for review, 2026-12-22 (M8, v1.1). Nothing here is built yet.*
+*Status: approved 2026-12-22 (M8, v1.1), with one change in review: Combination turns are drawn
+side by side (§6). Nothing here is built yet.*
 
 While you choose your word, AutoSketch outlines in green the words it can draw, with a small
 pencil badge. **You still click**: the extension never picks a word (PRD §3 keeps auto-picking a
@@ -10,12 +11,14 @@ Observed on the live site on 2026-12-22 with a throwaway Playwright probe (two p
 room, Chrome; Normal mode with 3 words, Combination mode with 5), and read from the game's code
 (`game.js`). Behavior only, as in spec 02; **don't copy their code.**
 
-## Decisions for review
+## Decisions (approved 2026-12-22)
 1. **Offered words leave the browser.** While the switch is ON, the 1–5 words you're offered go to
    our API. Until now only the word being drawn did (PRD NFR6). The privacy page, the store's
    privacy answers and the PRD change with this (§8).
-2. **Combination mode is skipped**, for the highlight and for the turn. The turn part fixes a v1 bug
-   found live: v1 draws a **bat** (the animal) for "eye+baseball bat" (§6).
+2. **Combination mode:** the highlight skips it. A Combination turn draws both words side by side
+   when both are drawable, and nothing otherwise (§6). This fixes a v1 bug found live: v1 draws a
+   **bat** (the animal) for "eye+baseball bat". *(Changed in review: the draft skipped Combination
+   turns too.)*
 3. **The missed-words list holds both kinds of miss:** your turn's word with no drawing, and offered
    words that aren't drawable (§7). That's about 3 times as many words to learn from. Each entry
    says which kind it was.
@@ -32,6 +35,7 @@ room, Chrome; Normal mode with 3 words, Combination mode with 5), and read from 
   The popup's status doesn't change for any of these.
 - It is the same whether the drawing would come from Quick, Draw! or from an icon (spec 08). The
   answer's `source` is kept on the mark (§4) but not shown.
+- On a Combination turn, both words are drawn side by side if AutoSketch can draw both (§6).
 
 ## 2. The choose phase on the page
 *(Seen live 2026-12-22 unless marked "from code".)*
@@ -179,32 +183,66 @@ type ResolveReply =
 - **Types:** `ResolveResponse` and `ResolveResult` in `packages/shared/src/api.ts`.
 
 ## 6. Combination mode
+*(Changed 2026-12-22 in review: the draft gave Combination turns no drawing; they are now drawn
+side by side when both words are drawable.)*
+
 - **Choice:** skipped (§3). No request, no mark.
-- **Turn:** the drawer's word is `first+second` (§2). v1 normalizes the `+` away and joins the words
-  ("eye+baseball bat" → "eyebaseball bat"), and rule 5 then matches the last word. Checked with the
-  real `resolveCategory` and the committed data on 2026-12-22:
+- **The v1 bug:** the drawer's word is `first+second` (§2). v1 normalizes the `+` away and joins
+  the words ("eye+baseball bat" → "eyebaseball bat"), and rule 5 then matches the last word.
+  Checked with the real `resolveCategory` and the committed data on 2026-12-22:
   - "eye+baseball bat" → **bat** (the animal);
   - "cloud+London Eye" → **eye**.
 
-  The other four pairs tried matched nothing. **Fix (T8.2):**
-  - **Content script:** a turn whose word contains `+` gets status `no-match` ("No drawing for
-    'eye+baseball bat'…"), with no request and no missed-word entry.
-  - **API:** a `word` that contains `+` (before normalizing) never matches, in `/drawing` and
-    `/resolve`. That also protects copies of v1.0, which send the word as it is.
+  The other four pairs tried matched nothing.
 
-  A custom word with a `+` in it ("C++") is treated the same. It matches nothing today anyway.
+### The turn (T8.2)
+1. **Split.** `splitCombination(word)` in `packages/shared/src/words/combination.ts`:
+   - a word without `+` isn't a Combination word (`null`): the turn goes on as usual;
+   - otherwise it splits on `+`. Exactly two parts, each trimmed and non-empty, give
+     `{ first, second }`: "eye+baseball bat" → "eye" and "baseball bat";
+   - anything else is **malformed**: "C++", "a+b+c", "+b", "a+".
+2. **Malformed:** status `no-match` with the whole word. No request.
+3. **Ask for both parts:** one `GET_DRAWING` per part, sent together, both awaited.
+   - Each part resolves as a word on its own: Quick, Draw!, aliases, then icons (spec 08 §2).
+   - Each part picks from its own category's round (spec 03 §6), as the same word would in a normal
+     turn. Two parts of one category get two different drawings, unless it has only one (an icon
+     word).
+4. **Both drawable:** the two are drawn side by side (spec 03 §2a): the first word in the left half
+   of the canvas, the second in the right half, each fitted to its half with the usual margin.
+   - One plan for both, so one time budget covers both (spec 03 §3).
+   - The status shows the whole word: "Drawing 'eye+baseball bat'…", then "Drew …".
+   - The turn check before each stroke compares the drawer's word with the whole word, as for any
+     turn.
+5. **A part with no drawing** (`no-category` or `unsupported-language`): status `no-match` with the
+   whole word, and nothing drawn, whatever the other part's answer. Half the word would mislead the
+   guessers.
+6. **Otherwise, an error for either part:** status `error`, with the first part's error if both
+   failed. Nothing drawn.
+
+**API:** a `word` that contains `+` (before normalizing) never matches, in `/drawing` and
+`/resolve`. v1.1 sends only the parts. The rule protects copies of v1.0, which send the joined word
+as it is and would draw the bat.
+
+**How often it helps** (`docs/reports/coverage-m8.md`, after the icon filter):
+- Both words of a random pair are drawable 4.7% of the time (today 1.1%).
+- If the drawer could see which words are drawable, a drawable pair would be on offer 27.0% of the
+  time (3 words offered for each part). The highlight skips Combination mode, so the drawer picks
+  without that help. Marking both rounds is a later idea (§10).
 
 ## 7. Missed words (local)
 The words AutoSketch couldn't draw, kept on this device only, so you can grow
 `apps/api/data/aliases.json` from real games.
 - **What counts:**
   - your turn's word, when `GET_DRAWING` answers no-match (`no-category`);
+  - each part of a Combination turn word that has no drawing (§6). The parts are sent as
+    `GET_DRAWING` words, so they count as turn words;
   - an offered word that `/resolve` says isn't drawable.
 
   Not counted:
   - errors;
   - `unsupported-language`;
-  - Combination words (§6);
+  - the joined Combination word, which is never sent. The background also skips any word with a
+    `+`;
   - anything while the switch is OFF (no requests are made then).
 - **Where:**
   - `chrome.storage.local` under `missed-words`, as
@@ -261,8 +299,19 @@ The words AutoSketch couldn't draw, kept on this device only, so you can grow
   - "+" words;
   - the cache header;
   - the same answer as `/drawing` for every category and alias.
+- **Combination turns** (T8.2):
+  - `splitCombination`: no `+`, two parts, trimming, each malformed form;
+  - controller, on the fake page: two `GET_DRAWING`s with the parts; both drawn, the first part's
+    strokes in the left half and the second's in the right; a part with no drawing → `no-match`,
+    nothing drawn, also when the other part errs; an error → `error`; malformed → no request;
+    an abort while waiting → nothing drawn.
 - **Missed words:** de-duplication, order, the 100 cap, the `turn` flag; nothing written for
-  errors, Combination or OFF; the popup section (list, copy, clear, hidden when empty).
+  errors, a joined Combination word or OFF; a Combination part with no drawing written as a turn
+  word; the popup section (list, copy, clear, hidden when empty).
 - **Live** (`e2e/live-smoke.ts`, T8.11): with custom words mixing drawable and undrawable ones, B's
   offered words are marked as expected before the pick, the screenshot shows it, and no mark is left
-  after the pick. Then a Combination-mode turn gets `no-match` and draws nothing.
+  after the pick. Then Combination-mode turns: two drawable words are drawn side by side (screenshot);
+  a pair with an undrawable word gets `no-match` and draws nothing.
+
+## 10. Later
+- Mark drawable words in Combination mode too: both rounds of the choice (§6).

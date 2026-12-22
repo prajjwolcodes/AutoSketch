@@ -53,7 +53,8 @@ change and removes it only for the drawer during drawing, so this is a reliable 
 - Hidden word mode still shows the full word to the drawer.
 - **Combination mode** shows the drawer the two chosen words joined by `+`, no spaces around it:
   `eye+baseball bat` *(seen live 2026-12-22, spec 07 §2; this note used to say "the full word")*.
-  v1 resolves that to the wrong thing; v1.1 skips such turns (spec 07 §6).
+  v1 resolves that to the wrong thing; v1.1 splits it and draws both words side by side, or nothing
+  (spec 07 §6).
 - When the turn ends the word's text stays in `wordText`; only its `display` changes *(confirmed
   from code)*. So condition 3 must check `display`, not just the text.
 

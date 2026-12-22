@@ -27,6 +27,31 @@ Implementation details *(T4.1, 2026-12-20; approved 2026-12-21)*:
 - Strokes left with no points are dropped. If `xs` and `ys` differ in length, the extra values are
   ignored. The input isn't changed.
 
+## 2a. Two drawings side by side — `fitSideBySide(left, right, canvasW, canvasH, marginRatio = 0.12)`
+*(v1.1, approved 2026-12-22; for Combination turns, spec 07 §6. T8.2.)*
+1. `half = floor(canvasW / 2)`.
+2. **Left:** `fitStrokes(left, half, canvasH, marginRatio)`.
+3. **Right:** `fitStrokes(right, canvasW − half, canvasH, marginRatio)`, then `half` added to every
+   x.
+4. Return the left drawing's strokes, then the right's, as one `Point[][]` in canvas pixels.
+
+- **Each drawing is scaled on its own,** so a wide drawing doesn't shrink the other one.
+- **Each stays in its half:** `fitStrokes` clamps, so left x ≤ `half − 1` and right x ≥ `half`.
+- **The margin is the usual one, per half:** 12% of the half's width on each side, so the gap
+  between the drawings is 24% of a half. On the 800 × 600 canvas (spec 02 §3), each drawing fits
+  in 304 × 456 px, with 96 px between them.
+- **One plan:** `planSchedule` (§3) gets all the strokes, in that order. One time budget covers
+  both. If time is short it drops the shortest strokes of either drawing; with very little time
+  that can leave one drawing out, as it can leave a single drawing incomplete.
+
+Unit tests:
+- two squares, each centered in its half;
+- every left x < `half` ≤ every right x;
+- an odd width (801: halves of 400 and 401);
+- a wide and a tall drawing, each scaled on its own;
+- an empty drawing gives only the other's strokes, still in its own half;
+- the inputs aren't changed.
+
 ## 3. Segment budget — `planSchedule(strokes, opts)`
 Inputs: fitted strokes, `secondsLeft` (from `clock`), speed preset, `budgetRatio = 0.6`.
 - Gap between moves: `fast` = 13 ms, `natural` = 25 ms (± 5 ms jitter, never < 13).
@@ -122,6 +147,9 @@ Implementation details *(T4.5, 2026-12-22; to confirm)*. `apps/extension/src/dra
   taken instead, and the skipped drawing stays in the round for later.
 - **Per category, not per word:** every word that resolves to the category shares one round, so
   "cat" and "kittens" don't repeat each other's drawings.
+- **Combination turns** (spec 07 §6): each part asks for its own drawing, so each picks from its own
+  category's round. Two parts of one category get two different drawings, unless it has only one
+  (an icon word, spec 08).
 - **No ranking:** the extension doesn't rank drawings; the API's 30 are the pipeline's top 30
   (spec 04 §2).
 - **Code:** `apps/extension/src/background/drawings.ts`. Its cache rules (limits, the session

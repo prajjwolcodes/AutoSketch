@@ -33,7 +33,9 @@ Use two Chrome profiles in a **private** skribbl.io room you create.
 - [ ] Extension OFF for a whole game → no console errors.
 - [ ] *(v1.1)* ON, choosing a word → the drawable choices are outlined in green with a pencil
   badge; picking one removes every mark; OFF → no marks, no request (spec 07).
-- [ ] *(v1.1)* An icon word (e.g. "lock") draws; Combination mode → no-match, nothing drawn.
+- [ ] *(v1.1)* An icon word (e.g. "lock") draws.
+- [ ] *(v1.1)* Combination mode: two drawable words → both drawn side by side; a pair with an
+  undrawable word → no-match, nothing drawn.
 - [ ] *(v1.1)* A word with no drawing shows up in the popup's "Missed words"; Copy and Clear work.
 
 ## 4. Release

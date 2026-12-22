@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { analyzeWords, atLeastOne, type LoadedSet } from "./coverage";
+import { analyzeWords, atLeastOne, iconDrawn, type LoadedSet } from "./coverage";
+import type { IconFilter } from "./filter";
 import { buildCleanIndex, type IconSet } from "./sets";
 import { parseWordList } from "./words";
 
@@ -50,7 +51,59 @@ describe("analyzeWords", () => {
       paint: "stroke",
     });
     expect(broken!.icons.fake).toMatchObject({ drawable: false, reason: "unsupported" });
-    expect(none).toEqual({ word: "xyzzy", quickdraw: null, icons: {} });
+    expect(none).toEqual({
+      word: "xyzzy",
+      quickdraw: null,
+      icons: {},
+      wordDenied: false,
+      chosen: null,
+    });
+    expect(robots!.chosen).toBe("fake");
+    expect(broken!.chosen).toBeNull();
+  });
+
+  const second: LoadedSet = {
+    config: { prefix: "other", styles: [""] },
+    set: { ...set, json: { ...set.json, prefix: "other" } },
+    index: buildCleanIndex(
+      { ...set, json: { ...set.json, prefix: "other" } },
+      { prefix: "other", styles: [""] },
+    ),
+  };
+  const noRobots: IconFilter = (prefix, icon) =>
+    prefix === "fake" && icon === "robot" ? { kind: "category", categories: ["System"] } : null;
+
+  it("falls back to the next set when the filter drops an icon or the deny list rejects it", () => {
+    const [filtered] = analyzeWords(["robot"], [], { aliases: {}, deny: [] }, [loaded, second], {
+      filter: noRobots,
+    });
+    expect(filtered!.icons.fake).toMatchObject({ excluded: { kind: "category" }, denied: false });
+    expect(filtered!.chosen).toBe("other");
+    const [denied] = analyzeWords(["robot"], [], { aliases: {}, deny: [] }, [loaded, second], {
+      deny: { version: 1, words: [], icons: ["fake:robot", "other:robot"] },
+    });
+    expect(denied!.icons.fake!.denied).toBe(true);
+    expect(denied!.chosen).toBeNull();
+  });
+
+  it("gives a denied word no icon at all, matched by its normalized form", () => {
+    const [word] = analyzeWords(["Robot"], [], { aliases: {}, deny: [] }, [loaded, second], {
+      deny: { version: 1, words: ["robot"], icons: [] },
+    });
+    expect(word).toMatchObject({ wordDenied: true, chosen: null });
+  });
+
+  it("counts a word as icon-drawn unless Quick, Draw! rules 1–4 match it", () => {
+    const [cat, robot, catRobot] = analyzeWords(
+      ["cat", "robot", "cat robot"],
+      ["cat", "robot"],
+      { aliases: {}, deny: [] },
+      [loaded],
+    );
+    expect(iconDrawn(cat!)).toBe(false); // exact category, and its icon isn't used
+    expect(iconDrawn(robot!)).toBe(false);
+    expect(catRobot!.quickdraw?.via).toBe("partial");
+    expect(iconDrawn(catRobot!)).toBe(false); // no "cat-robot" icon: rule 5 draws it
   });
 });
 
