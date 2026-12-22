@@ -1,17 +1,25 @@
-// Background service worker (docs/specs/01-architecture.md): fetches drawings for the content
-// script (the API's host permission exempts it from CORS) and keeps the latest status.
+// Background service worker (docs/specs/01-architecture.md, spec 05): fetches drawings for the
+// content script (the API's host permission exempts it from CORS), keeps the latest status, shows
+// the switch on the toolbar, handles the keyboard command and opens the welcome page on install.
 import { browser } from "wxt/browser";
 import { defineBackground } from "wxt/utils/define-background";
 import { resolveApiBase } from "../api-base";
 import { createDrawingSource } from "../background/drawings";
 import { createMessageHandler } from "../background/handler";
 import { createStatusStore } from "../background/status";
+import { showSwitch, TOGGLE_COMMAND, toggleSwitch } from "../background/switch";
+import { readSettings, watchSettings, writeSettings } from "../settings";
 
+/** The welcome page (spec 05 §4), WXT's unlisted page `entrypoints/welcome/`. */
+export const WELCOME_PATH = "/welcome.html";
+
+// Listeners are added synchronously when the worker starts, so their events can wake it (MV3).
 export default defineBackground(() => {
   const session = browser.storage.session;
+  const status = createStatusStore(session);
   const handle = createMessageHandler({
     drawings: createDrawingSource({ base: resolveApiBase(import.meta.env.WXT_API_BASE), session }),
-    status: createStatusStore(session),
+    status,
   });
   browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     const reply = handle(message);
@@ -20,5 +28,26 @@ export default defineBackground(() => {
     // both support this (docs/TASKS.md, T0.2 notes).
     void reply.then(sendResponse);
     return true;
+  });
+
+  // Badge and icon follow the switch (T5.3). The worker starts often, so it sets them each time.
+  let changed = false;
+  watchSettings((settings) => {
+    changed = true;
+    void showSwitch(browser.action, settings.enabled);
+    // With no skribbl.io tab open, no content script reports it: the popup still shows "off".
+    if (!settings.enabled) void status.set({ kind: "off" });
+  });
+  void readSettings().then((settings) => {
+    if (!changed) void showSwitch(browser.action, settings.enabled);
+  });
+  browser.commands.onCommand.addListener((command) => {
+    if (command === TOGGLE_COMMAND) void toggleSwitch({ read: readSettings, write: writeSettings });
+  });
+
+  // First install only, not updates (T5.5). The switch stays at its default, OFF.
+  browser.runtime.onInstalled.addListener(({ reason }) => {
+    if (reason === "install")
+      void browser.tabs.create({ url: browser.runtime.getURL(WELCOME_PATH) });
   });
 });

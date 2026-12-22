@@ -1,0 +1,147 @@
+/* The popup, 360 px wide (spec 05 §2). Plain CSS, system font, light and dark. */
+:root {
+  color-scheme: light dark;
+  --green: #22c55e;
+  --grey: #9ca3af;
+  --line: color-mix(in srgb, currentColor 15%, transparent);
+  --muted: color-mix(in srgb, currentColor 65%, transparent);
+}
+
+/* On body, not :root: Chrome gives extension pages its own `body { font-size: 75% }`. */
+body {
+  margin: 0;
+  width: 360px;
+  font:
+    14px/1.4 system-ui,
+    sans-serif;
+}
+
+.popup {
+  padding: 12px 14px;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+h1 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.switch {
+  position: relative;
+  width: 52px;
+  height: 30px;
+  border: 0;
+  border-radius: 15px;
+  background: var(--grey);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.switch.on {
+  background: var(--green);
+}
+
+.switch .knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: white;
+  transition: transform 0.15s;
+}
+
+.switch.on .knob {
+  transform: translateX(22px);
+}
+
+.switch:focus-visible,
+input:focus-visible,
+select:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.status {
+  margin: 10px 0 4px;
+}
+
+.status .label {
+  color: var(--muted);
+}
+
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.progress[hidden] {
+  display: none;
+}
+
+progress {
+  flex: 1;
+  accent-color: var(--green);
+}
+
+.settings {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 6px 0;
+  padding: 0;
+  border: 0;
+}
+
+fieldset.row legend {
+  float: left;
+  padding: 0;
+}
+
+.choices label {
+  margin-left: 10px;
+}
+
+.check {
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.delay input {
+  width: 4em;
+}
+
+.bottom {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.bottom p {
+  margin: 4px 0;
+}
+
+kbd {
+  font: inherit;
+  font-weight: 600;
+}
+
+a {
+  color: inherit;
+}

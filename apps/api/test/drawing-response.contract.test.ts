@@ -1,7 +1,7 @@
 // Type-level contract test, checked by `tsc` (pnpm typecheck): the example bodies from
 // docs/specs/04-backend-api.md §4 must be valid DrawingResponse values, so the shared type and the
 // documented wire format can't drift apart. Route tests (T2.3) add runtime checks of real responses.
-import type { DrawingResponse } from "@autosketch/shared";
+import type { AllDrawingsResponse, DrawingResponse } from "@autosketch/shared";
 import { describe, expectTypeOf, it } from "vitest";
 
 const matched = {
@@ -50,5 +50,29 @@ describe("DrawingResponse contract (spec 04 §4)", () => {
     asResponse({ ...matched, via: "fuzzy" });
     // @ts-expect-error a no-category response must echo the word
     asResponse({ matched: false, reason: "no-category" });
+  });
+});
+
+const allMatched = {
+  matched: true,
+  word: "cat",
+  category: "cat",
+  via: "exact",
+  drawings: [matched.drawing],
+  attribution: "Quick, Draw! by Google Creative Lab, CC BY 4.0",
+} satisfies AllDrawingsResponse;
+
+const asAll = (body: AllDrawingsResponse) => body;
+
+describe("AllDrawingsResponse contract (spec 04 §4, all=1)", () => {
+  it("accepts the documented example and the same no-match bodies", () => {
+    expectTypeOf(allMatched).toExtend<AllDrawingsResponse>();
+    expectTypeOf(noCategory).toExtend<AllDrawingsResponse>();
+    expectTypeOf(unsupportedLanguage).toExtend<AllDrawingsResponse>();
+  });
+
+  it("rejects one drawing in place of the list", () => {
+    // @ts-expect-error all=1 returns `drawings`, not `drawing`
+    asAll({ ...matched });
   });
 });

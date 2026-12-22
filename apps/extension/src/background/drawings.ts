@@ -1,18 +1,45 @@
 // Getting drawings from the API for the content script (docs/specs/01-architecture.md "Background
-// worker", spec 04 §4), with the session cache: a Map by normalized word, mirrored to
-// chrome.storage.session because MV3 workers are stopped when idle.
-import { normalizeWord, type DrawingResponse, type GetDrawingReply } from "@autosketch/shared";
+// worker", spec 03 §6, spec 04 §4). The first time a word comes up, the background fetches every
+// drawing of its category (`all=1`) and keeps them for the session. Each turn then gets one picked
+// at random from those not used yet, so a category's 30 drawings all come up before any repeats.
+// The cache is mirrored to chrome.storage.session because MV3 workers are stopped when idle.
+import {
+  normalizeWord,
+  type AllDrawingsResponse,
+  type DrawingResponse,
+  type GetDrawingReply,
+  type MatchVia,
+  type QDDrawing,
+} from "@autosketch/shared";
 
 /** The part of `chrome.storage.session` used here (and by the status store). */
 export type SessionArea = {
-  get(key: string): Promise<Record<string, unknown>>;
+  get(keys: string | string[]): Promise<Record<string, unknown>>;
   set(items: Record<string, unknown>): Promise<void>;
 };
 
-export const DRAWING_CACHE_KEY = "drawings";
-/** Words kept; the oldest goes first. */
-export const DRAWING_CACHE_LIMIT = 100;
+/** Each cached category's drawings and attribution, oldest first. Written when that list changes. */
+export const CATEGORIES_KEY = "drawing-categories";
+/** Which category each word resolved to, and which drawings are still unused. Written every pick. */
+export const PICKS_KEY = "drawing-picks";
+/** Categories kept (about 10 KB each); the oldest goes first, with its words. */
+export const CATEGORY_CACHE_LIMIT = 100;
+/** Words kept, matched or not; the oldest goes first. */
+export const WORD_CACHE_LIMIT = 500;
 export const FETCH_TIMEOUT_MS = 10_000;
+
+type NoMatch = Extract<DrawingResponse, { matched: false }>;
+/** What a word resolved to. A no-match keeps its reason; the word is echoed from each request. */
+type WordEntry = { category: string; via: MatchVia } | { reason: NoMatch["reason"] };
+type Category = {
+  drawings: QDDrawing[];
+  attribution: string;
+  /** Indexes into `drawings` not picked in the current round. */
+  unused: number[];
+  /** The last index picked, so a new round doesn't start with it. */
+  last: number | null;
+};
+type Cache = { categories: Map<string, Category>; words: Map<string, WordEntry> };
 
 export type DrawingSourceOptions = {
   /** API base URL without a trailing slash (`resolveApiBase`). */
@@ -20,6 +47,8 @@ export type DrawingSourceOptions = {
   session: SessionArea;
   fetch?: typeof fetch;
   timeoutMs?: number;
+  /** Uniform source in [0, 1) for the pick. Default `Math.random`. */
+  random?: () => number;
 };
 
 export type DrawingSource = { get(word: string): Promise<GetDrawingReply> };
@@ -29,31 +58,16 @@ export function createDrawingSource({
   session,
   fetch: fetchImpl = (input, init) => fetch(input, init),
   timeoutMs = FETCH_TIMEOUT_MS,
+  random = Math.random,
 }: DrawingSourceOptions): DrawingSource {
   /** Read from the mirror once, on first use; requests made meanwhile share the read. */
-  let cache: Promise<Map<string, DrawingResponse>> | null = null;
+  let cache: Promise<Cache> | null = null;
 
-  async function readMirror(): Promise<Map<string, DrawingResponse>> {
-    // The mirror only saves fetches: if it can't be read, start empty.
-    const stored = await session.get(DRAWING_CACHE_KEY).then(
-      (items) => items[DRAWING_CACHE_KEY],
-      () => undefined,
-    );
-    const entries =
-      typeof stored === "object" && stored !== null
-        ? Object.entries(stored).filter((entry): entry is [string, DrawingResponse] =>
-            isDrawingResponse(entry[1]),
-          )
-        : [];
-    return new Map(entries);
-  }
-
-  async function fetchDrawing(word: string): Promise<GetDrawingReply> {
+  async function fetchAll(word: string): Promise<AllDrawingsResponse | { error: string }> {
     let response: Response;
     try {
-      response = await fetchImpl(`${base}/api/v1/drawing?word=${encodeURIComponent(word)}`, {
-        signal: AbortSignal.timeout(timeoutMs),
-      });
+      const url = `${base}/api/v1/drawing?word=${encodeURIComponent(word)}&all=1`;
+      response = await fetchImpl(url, { signal: AbortSignal.timeout(timeoutMs) });
     } catch {
       return { error: "Couldn't reach the AutoSketch server" };
     }
@@ -64,37 +78,164 @@ export function createDrawingSource({
     }
     if (!response.ok) return { error: `The AutoSketch server answered HTTP ${response.status}` };
     const body: unknown = await response.json().catch(() => null);
-    return isDrawingResponse(body)
+    return isAllDrawingsResponse(body)
       ? body
       : { error: "The AutoSketch server sent an unexpected answer" };
   }
 
+  function pick(category: Category): QDDrawing {
+    const { unused } = category;
+    if (unused.length === 0) unused.push(...category.drawings.keys()); // a new round
+    let i = Math.floor(random() * unused.length);
+    // Only at a round's start can this be the drawing just drawn: take the next one instead.
+    if (unused[i] === category.last) i = (i + 1) % unused.length;
+    const [index = 0] = unused.splice(i, 1);
+    category.last = index;
+    return category.drawings[index] as QDDrawing;
+  }
+
+  /** Adds a fetched category; drops the oldest beyond the limit, and the words that led to it. */
+  function addCategory(known: Cache, reply: Extract<AllDrawingsResponse, { matched: true }>): void {
+    known.categories.set(reply.category, {
+      drawings: reply.drawings,
+      attribution: reply.attribution,
+      unused: reply.drawings.map((_, i) => i),
+      last: null,
+    });
+    while (known.categories.size > CATEGORY_CACHE_LIMIT) {
+      const oldest = first(known.categories);
+      known.categories.delete(oldest);
+      for (const [word, entry] of known.words) {
+        if ("category" in entry && entry.category === oldest) known.words.delete(word);
+      }
+    }
+  }
+
+  function saveCategories({ categories }: Cache): Promise<void> {
+    const items = Object.fromEntries(
+      [...categories].map(([name, { drawings, attribution }]) => [name, { drawings, attribution }]),
+    );
+    return session.set({ [CATEGORIES_KEY]: items }).catch(() => {});
+  }
+
+  function savePicks({ categories, words }: Cache): Promise<void> {
+    const picks = Object.fromEntries(
+      [...categories].map(([name, { unused, last }]) => [name, { unused, last }]),
+    );
+    return session
+      .set({ [PICKS_KEY]: { words: Object.fromEntries(words), picks } })
+      .catch(() => {});
+  }
+
   return {
     async get(word) {
+      const known = await (cache ??= readMirror(session));
       const key = normalizeWord(word);
-      const known = await (cache ??= readMirror());
-      const cached = known.get(key);
-      if (cached !== undefined) return cached;
-      const reply = await fetchDrawing(word);
-      if ("error" in reply) return reply;
-      known.set(key, reply);
-      while (known.size > DRAWING_CACHE_LIMIT) known.delete(known.keys().next().value as string);
-      await session.set({ [DRAWING_CACHE_KEY]: Object.fromEntries(known) }).catch(() => {});
-      return reply;
+      let entry = known.words.get(key);
+      if (entry === undefined) {
+        const reply = await fetchAll(word);
+        if ("error" in reply) return reply; // not cached: the next turn asks again
+        entry = reply.matched
+          ? { category: reply.category, via: reply.via }
+          : { reason: reply.reason };
+        // Another word may have brought this category already: keep its round going.
+        if (reply.matched && !known.categories.has(reply.category)) {
+          addCategory(known, reply);
+          await saveCategories(known);
+        }
+        known.words.set(key, entry);
+        while (known.words.size > WORD_CACHE_LIMIT) known.words.delete(first(known.words));
+      }
+      if ("reason" in entry) {
+        await savePicks(known);
+        return entry.reason === "no-category"
+          ? { matched: false, word, reason: "no-category" }
+          : { matched: false, reason: entry.reason };
+      }
+      // Dropping a category drops its words too, so a known word always has its category.
+      const category = known.categories.get(entry.category);
+      if (category === undefined) throw new Error(`drawing cache: no ${entry.category}`);
+      const drawing = pick(category);
+      await savePicks(known);
+      const { via } = entry;
+      return {
+        matched: true,
+        word,
+        category: entry.category,
+        via,
+        drawing,
+        attribution: category.attribution,
+      };
     },
   };
 }
 
+function first<K>(map: Map<K, unknown>): K {
+  return map.keys().next().value as K;
+}
+
+/** The mirror, checked entry by entry: anything invalid is left out, or its picks start over. */
+async function readMirror(session: SessionArea): Promise<Cache> {
+  const items: Record<string, unknown> = await session
+    .get([CATEGORIES_KEY, PICKS_KEY])
+    .catch(() => ({}));
+  const { words: storedWords, picks: storedPicks } = record(items[PICKS_KEY]);
+  const categories = new Map<string, Category>();
+  for (const [name, value] of Object.entries(record(items[CATEGORIES_KEY]))) {
+    const { drawings, attribution } = record(value);
+    if (!Array.isArray(drawings) || drawings.length === 0 || !drawings.every(isDrawing)) continue;
+    if (typeof attribution !== "string") continue;
+    const isIndex = (i: unknown): i is number =>
+      typeof i === "number" && Number.isInteger(i) && i >= 0 && i < drawings.length;
+    const { unused, last } = record(record(storedPicks)[name]);
+    categories.set(name, {
+      drawings,
+      attribution,
+      unused: Array.isArray(unused) && unused.every(isIndex) ? unused : drawings.map((_, i) => i),
+      last: isIndex(last) ? last : null,
+    });
+  }
+  const words = new Map<string, WordEntry>();
+  for (const [word, value] of Object.entries(record(storedWords))) {
+    const { category, via, reason } = record(value);
+    if (typeof category === "string" && categories.has(category) && typeof via === "string") {
+      words.set(word, { category, via: via as MatchVia });
+    } else if (reason === "no-category" || reason === "unsupported-language") {
+      words.set(word, { reason });
+    }
+  }
+  return { categories, words };
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
 /** Enough of spec 04 §4's shape that the content script can't crash on it. */
-function isDrawingResponse(value: unknown): value is DrawingResponse {
-  if (typeof value !== "object" || value === null || !("matched" in value)) return false;
-  if (value.matched === false) return "reason" in value && typeof value.reason === "string";
-  if (value.matched !== true || !("drawing" in value) || !("word" in value)) return false;
-  const { drawing } = value;
-  if (typeof drawing !== "object" || drawing === null || !("strokes" in drawing)) return false;
+function isAllDrawingsResponse(value: unknown): value is AllDrawingsResponse {
+  const body = record(value);
+  if (body.matched === false) {
+    return body.reason === "no-category" || body.reason === "unsupported-language";
+  }
   return (
-    Array.isArray(drawing.strokes) &&
-    drawing.strokes.every(
+    body.matched === true &&
+    typeof body.word === "string" &&
+    typeof body.category === "string" &&
+    typeof body.via === "string" &&
+    typeof body.attribution === "string" &&
+    Array.isArray(body.drawings) &&
+    body.drawings.length > 0 &&
+    body.drawings.every(isDrawing)
+  );
+}
+
+function isDrawing(value: unknown): value is QDDrawing {
+  const { strokes } = record(value);
+  return (
+    Array.isArray(strokes) &&
+    strokes.every(
       (stroke: unknown) =>
         Array.isArray(stroke) &&
         stroke.length === 2 &&

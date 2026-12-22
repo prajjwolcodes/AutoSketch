@@ -81,8 +81,15 @@ export function createController(options: ControllerOptions): Controller {
     now,
     // The detector always ends a turn before it starts the next one.
     onTurnStarted(turn) {
-      active = { turn, abort: new AbortController(), working: false };
-      void playTurn(active);
+      const current: ActiveTurn = { turn, abort: new AbortController(), working: false };
+      active = current;
+      // PRD NFR2: nothing may break the page; an unexpected error ends the turn with its status.
+      playTurn(current).catch((error: unknown) => {
+        if (current.abort.signal.aborted) return;
+        current.working = false;
+        const reason = error instanceof Error ? error.message : String(error);
+        show({ kind: "error", message: `AutoSketch hit an error: ${reason}` });
+      });
     },
     onTurnEnded(turn) {
       const ended = active;
@@ -110,18 +117,37 @@ export function createController(options: ControllerOptions): Controller {
     },
   });
 
+  /**
+   * Spec 02 §7 / FR18: a real (trusted) press on the canvas while this turn's work is under way
+   * (fetching, start delay or drawing; spec 01 "userDrew from any active state") stops it. Capture
+   * phase on the document, so it runs before the game's own listener on the canvas: the driver
+   * releases our pointer inside abort(), and the game then takes the user's press as their stroke.
+   */
+  function onPointerDown(event: Event): void {
+    const current = active;
+    if (!event.isTrusted || !settings.stopWhenUserDraws || current === null || !current.working) {
+      return;
+    }
+    if (event.target === null || event.target !== findCanvas()) return;
+    current.working = false;
+    current.abort.abort("user-drew" satisfies AbortReason);
+    show({ kind: "aborted", reason: "user-drew" });
+  }
+
   function switchOn(): void {
     enabled = true;
     broken = false;
     show({ kind: "idle" });
     detector.start();
     selfCheck.start();
+    doc.addEventListener("pointerdown", onPointerDown, true);
   }
 
   function switchOff(): void {
     enabled = false;
     detector.stop();
     selfCheck.stop();
+    doc.removeEventListener("pointerdown", onPointerDown, true);
     broken = false;
     if (active !== null) {
       active.abort.abort("switched-off" satisfies AbortReason);
@@ -240,6 +266,7 @@ export function createController(options: ControllerOptions): Controller {
       unwatch = null;
       detector.stop();
       selfCheck.stop();
+      doc.removeEventListener("pointerdown", onPointerDown, true);
       active?.abort.abort("switched-off" satisfies AbortReason);
       active = null;
       enabled = false;

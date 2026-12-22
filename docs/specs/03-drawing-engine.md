@@ -66,9 +66,9 @@ Implementation details *(T4.2, 2026-12-20; approved 2026-12-21)*:
 ## 4. Brush size — `autoBrush(canvasW)`
 `canvasW < 600 → 4`, otherwise `10`. User setting overrides.
 In `packages/shared/src/strokes/brush.ts`: `autoBrush(canvasW)`, and `resolveBrush(setting, canvasW)`
-for the setting `"auto" | BrushSize`. **Note (to confirm):** `canvasW` is the canvas's `width`
-attribute, which was 800 live (spec 02 §3), so `"auto"` always gives 10 there. If the intent was
-the size it's *shown* at (672 px live), this rule needs another input.
+for the setting `"auto" | BrushSize`. `canvasW` is the canvas's `width` attribute, which was 800
+live (spec 02 §3), so `"auto"` gives 10 there *(confirmed 2026-12-22)*. Live with `"auto"`, the
+10 px preset (index 1) was selected and the lines measured 10–11 px on both players' canvases.
 
 ## 5. Driver — `drawPlan(plan, canvas, signal)`
 ```
@@ -104,10 +104,25 @@ Implementation details *(T4.5, 2026-12-22; to confirm)*. `apps/extension/src/dra
   back on schedule. So lateness doesn't add up. **No wait after the last stroke.**
 - **Abort:** every wait also ends on the signal's `abort` event, so the driver stops at once. A
   stroke in progress gets its `pointerup` at the last point sent; between strokes no pointer is down.
+  *(T5.4)* The `pointerup` goes out from an `abort` listener, so it is sent inside the
+  `abort()` call itself, before the code that aborted carries on. Stop when I draw relies on this
+  (spec 02 §7). It is sent once, also when the abort comes while our own `pointerdown` is being
+  dispatched.
 - **Hidden tab:** the driver keeps drawing and returns `wasHidden: true`. The `Status` type (spec 01)
-  has no field for "log it in the status", so T4.6 decides how to show it.
+  has no field for "log it in the status"; showing it moved to the v2 backlog (2026-12-22).
 - **Progress:** `onProgress(pointsDrawn / totalPoints)` after each stroke's `pointerup`, ending at 1.
 
 ## 6. Picking which drawing to use
-The API returns one drawing chosen at random from the top N for the category (spec 04), so
-repeat turns with the same word look different. The extension doesn't rank drawings.
+*(Decided 2026-12-22.)* The background worker gets **every** drawing of the category once, with
+`GET /api/v1/drawing?word=…&all=1` (spec 04 §4), and keeps them for the browser session.
+- **Picking:** each turn it picks one at random from those **not used yet**, so all 30 come up
+  before any repeats.
+- **Rounds:** when all have been used, a new round starts with all 30 again. The new round never
+  starts with the drawing just drawn: if the random pick lands on it, the next one in the list is
+  taken instead, and the skipped drawing stays in the round for later.
+- **Per category, not per word:** every word that resolves to the category shares one round, so
+  "cat" and "kittens" don't repeat each other's drawings.
+- **No ranking:** the extension doesn't rank drawings; the API's 30 are the pipeline's top 30
+  (spec 04 §2).
+- **Code:** `apps/extension/src/background/drawings.ts`. Its cache rules (limits, the session
+  mirror) are in spec 01 "Background worker".

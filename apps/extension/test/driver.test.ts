@@ -241,6 +241,38 @@ describe("drawPlan", () => {
     expect(canvasEvents().at(-1)?.type).toBe("pointerup");
   });
 
+  it("aborted mid-stroke: the pointerup goes out inside abort(), before anything else runs", async () => {
+    const plan = makePlan();
+    const { controller, done } = draw(plan);
+    await vi.advanceTimersByTimeAsync(100); // into the first stroke
+    expect(game.activePointer()).toBe(SYNTHETIC_POINTER_ID);
+    controller.abort("user-drew");
+    expect(game.activePointer()).toBeNull(); // synchronously, not a microtask later (spec 02 §7)
+    expect(await done).toMatchObject({ outcome: "aborted", reason: "user-drew" });
+    expect(canvasEvents().filter((e) => e.type === "pointerup")).toHaveLength(1);
+  });
+
+  it("aborted while our own pointerdown is being dispatched: still released", async () => {
+    const plan = makePlan();
+    const { controller, done } = draw(plan);
+    // The first press went out synchronously; something on the page reacts to the next one (the
+    // second stroke's) by aborting, before the driver listens for the abort.
+    game.canvas.addEventListener("pointerdown", () => controller.abort("turn-ended"), {
+      once: true,
+    });
+    await vi.advanceTimersByTimeAsync(plan.estimatedMs);
+    expect(await done).toMatchObject({
+      outcome: "aborted",
+      pointsDrawn: plan.strokes[0]!.length + 1,
+    });
+    expect(game.activePointer()).toBeNull();
+    expect(
+      canvasEvents()
+        .slice(-2)
+        .map((e) => e.type),
+    ).toEqual(["pointerdown", "pointerup"]);
+  });
+
   it("already aborted: dispatches nothing at all, not even toolbar events", async () => {
     const plan = makePlan();
     const controller = new AbortController();

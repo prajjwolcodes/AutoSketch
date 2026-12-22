@@ -43,5 +43,14 @@ export function loadCategory(category: string): Promise<CategoryData> {
 export function pickDrawing(data: CategoryData, random: () => number = Math.random): QDDrawing {
   const drawing = data.drawings[Math.floor(random() * data.drawings.length)];
   if (drawing === undefined) throw new Error(`No drawings for ${data.category}`);
+  return toApiDrawing(drawing);
+}
+
+/** Every drawing of the category, in the file's order, in the API's drawing shape. */
+export function allDrawings(data: CategoryData): QDDrawing[] {
+  return data.drawings.map(toApiDrawing);
+}
+
+function toApiDrawing(drawing: CategoryData["drawings"][number]): QDDrawing {
   return { id: drawing.id, strokes: drawing.strokes, width: 256, height: 256 };
 }

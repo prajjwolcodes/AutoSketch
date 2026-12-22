@@ -181,6 +181,18 @@ Listen (capture phase) for `pointerdown` on the canvas with `isTrusted === true`
 DRAWING and `stopWhenUserDraws` is true → abort. Our abort always sends `pointerup` for our pointer
 first so the game releases it.
 
+*(T5.4, 2026-12-22.)* `src/content/controller.ts`, `onPointerDown`:
+- The listener is on `document`, capture phase, added on switch ON and removed on OFF and
+  `stop()`. So it runs before the game's own listener on the canvas.
+- It counts a press only if `event.isTrusted`, the setting is on, `event.target` is the canvas
+  itself (not the toolbar or the chat) and the turn is still working. "Working" covers every
+  active state of spec 01 ("userDrew (from any active state)"): fetching, the start delay and
+  drawing. Not after `done`, `no-match`, `no-time` or `late-start`, and not outside our turn.
+- It aborts with reason `user-drew` and reports `aborted: user-drew` (spec 01).
+- The driver sends our `pointerup` inside the `abort()` call (spec 03 §5). So by the time the
+  game sees the user's `pointerdown`, our pointer is released and the game takes the user's. The
+  user's press is not stopped or changed.
+
 ## 8. Self-check
 The page counts as changed, and the status becomes
 `{kind:"error", message:"skribbl.io changed — AutoSketch needs an update"}`, when either holds:
@@ -233,6 +245,10 @@ Observed on 2026-12-22 (the extension's live run):
 - **Custom words:** the creator filled `customWords` with 10 Quick, Draw! categories (comma-separated)
   and ticked `customWordsOnly`. Every word offered came from that list. The game reads the textarea
   on `change`, so the test tabs out of it.
+  *(T5.2–T5.5 run, 2026-12-22.)* With only 3 words ("cat, sun, tree") the game started anyway and
+  **silently ignored the list**: it offered its own words (push / detergent / invincible). The same
+  3 words repeated to 10 entries were accepted, and the game offered repeats ("tree / cat / tree"):
+  it counts entries, not distinct words.
 - **First drawer:** again the player who joined, so 3 games out of 3. The test still handles the
   creator drawing first: it picks a word, and the other player types it in `chatInput` to end that
   turn.

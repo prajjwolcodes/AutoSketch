@@ -146,6 +146,23 @@ Unit tests cover each rule with fixtures. Seed `aliases.json` with ~50 entries f
 - Headers: `Cache-Control: public, s-maxage=60` on every 200 (random pick, so keep CDN caching
   short); `no-store` on 400s.
 
+#### `all=1`: every drawing of the category *(2026-12-22; the extension uses this)*
+`GET /api/v1/drawing?word=<string>&lang=en&all=1` answers with all of the category's drawings (30),
+in the data file's order, instead of one at random. The extension picks among them itself
+(spec 03 §6). Type: `AllDrawingsResponse` in `packages/shared`.
+```json
+{ "matched": true, "word": "cat", "category": "cat", "via": "exact",
+  "drawings": [ { "id": "4567…", "strokes": [[[..],[..]]], "width": 256, "height": 256 }, … ],
+  "attribution": "Quick, Draw! by Google Creative Lab, CC BY 4.0" }
+```
+- **The value:** only `all=1` exactly. Any other value (`all=0`, `all=true`, `all=`) gives the
+  one-drawing response above.
+- **Unchanged:** the 400s (checked first), `lang`, and the no-match bodies are the same as
+  without `all=1`.
+- **Headers:** every 200 with `all=1` has `Cache-Control: public, s-maxage=86400`. The answer has
+  no random part and changes only with a deploy, as for `/api/v1/categories`.
+- **Size:** a category file is about 10 KB (3.4 MB for all 346 files), so one answer is about that.
+
 ### `GET /api/health`
 - 200 `{ "ok": true, "categories": 345, "dataVersion": 1, "dataHash": "78865bc4bfeea77b" }`:
   `categories` is the number of categories in `index.json`; `dataVersion` and `dataHash` are

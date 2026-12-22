@@ -576,6 +576,131 @@ describe("self-check", () => {
   });
 });
 
+describe("stop when I draw (T5.4)", () => {
+  /** A real press somewhere else than the canvas. */
+  function trustedPointerDown(target: Element): void {
+    const event = new PointerEvent("pointerdown", {
+      bubbles: true,
+      button: 0,
+      buttons: 1,
+      pointerId: 1,
+    });
+    Object.defineProperty(event, "isTrusted", { value: true });
+    target.dispatchEvent(event);
+  }
+
+  it("a press mid-stroke: our pointer released first, then the game draws the user's stroke", async () => {
+    stored = { ...ON };
+    await controller.start();
+    await startTurn("cat");
+    await wait(DELAY_MS + 100); // into the circle
+    expect(game.activePointer()).toBe(SYNTHETIC_POINTER_ID);
+
+    game.userPointerDown(400, 300);
+    expect(statuses.at(-1)).toEqual({ kind: "aborted", reason: "user-drew" });
+    expect(game.activePointer()).toBe(1); // the game took the user's press
+    // Our last event is the release (the fake logs the user's press first: it logs at window capture).
+    expect(canvasEvents().at(-1)).toMatchObject({
+      type: "pointerup",
+      pointerId: SYNTHETIC_POINTER_ID,
+    });
+    expect(game.getSegments().at(-1)).toMatchObject({
+      from: { x: 400, y: 300 },
+      to: { x: 400, y: 300 },
+    });
+
+    const sent = canvasEvents().length;
+    game.userPointerUp();
+    await wait(10_000);
+    expect(canvasEvents()).toHaveLength(sent); // nothing more from us this turn
+    game.endTurn();
+    await wait(0);
+    expect(statuses.at(-1)).toEqual({ kind: "aborted", reason: "user-drew" }); // until the next turn
+    await startTurn("dog");
+    await waitFor("done");
+  });
+
+  it("a press during the start delay: nothing is drawn", async () => {
+    stored = { ...ON };
+    await controller.start();
+    await startTurn("cat");
+    await wait(DELAY_MS / 2);
+    game.userPointerDown(10, 10);
+    game.userPointerUp();
+    await wait(10_000);
+    expect(statuses.at(-1)).toEqual({ kind: "aborted", reason: "user-drew" });
+    expect(canvasEvents()).toEqual([]);
+  });
+
+  it("a press while fetching: the late reply is ignored", async () => {
+    stored = { ...ON };
+    let answer!: (reply: GetDrawingReply) => void;
+    getDrawing.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    await controller.start();
+    await startTurn("cat");
+    game.userPointerDown(10, 10);
+    answer(matched("cat"));
+    await wait(10_000);
+    expect(statuses.at(-1)).toEqual({ kind: "aborted", reason: "user-drew" });
+    expect(pageEvents()).toEqual([]);
+  });
+
+  it("with stopWhenUserDraws off, the drawing goes on", async () => {
+    stored = { ...ON, stopWhenUserDraws: false };
+    await controller.start();
+    await startTurn("cat");
+    await wait(DELAY_MS + 100);
+    game.userPointerDown(400, 300);
+    game.userPointerUp();
+    await waitFor("done");
+    expect(kinds()).not.toContain("aborted");
+  });
+
+  it("presses that don't count: our own events, other elements, outside the turn's work", async () => {
+    stored = { ...ON };
+    await controller.start();
+    game.userPointerDown(10, 10); // no turn
+    game.userPointerUp();
+    await startTurn("cat");
+    trustedPointerDown(document.querySelector("#game-toolbar")!); // not the canvas
+    await waitFor("done"); // our own pointerdowns didn't count either
+    game.userPointerDown(10, 10); // after the drawing
+    game.userPointerUp();
+    expect(statuses.at(-1)).toEqual({ kind: "done", word: "cat" });
+    expect(kinds()).not.toContain("aborted");
+  });
+
+  it("listens for presses only while ON", async () => {
+    const added = vi.spyOn(document, "addEventListener");
+    const removed = vi.spyOn(document, "removeEventListener");
+    const pointerdown = (spy: typeof added) =>
+      spy.mock.calls.filter(([type]) => type === "pointerdown").map(([, listener]) => listener);
+    await controller.start();
+    expect(pointerdown(added)).toEqual([]);
+    change({ enabled: true });
+    expect(pointerdown(added)).toHaveLength(1);
+    change({ enabled: false });
+    expect(pointerdown(removed)).toEqual(pointerdown(added));
+    change({ enabled: true });
+    controller.stop();
+    expect(pointerdown(removed)).toEqual(pointerdown(added));
+  });
+});
+
+describe("an unexpected error in a turn (PRD NFR2)", () => {
+  it("ends the turn with an error status instead of an unhandled rejection", async () => {
+    stored = { ...ON };
+    getDrawing.mockResolvedValueOnce(undefined as unknown as GetDrawingReply); // a broken reply
+    await controller.start();
+    await startTurn("cat");
+    expect(statuses.at(-1)).toMatchObject({ kind: "error" });
+    expect((statuses.at(-1) as { message: string }).message).toMatch(/^AutoSketch hit an error: /);
+    game.endTurn();
+    await wait(0);
+    expect(statuses.at(-1)).toEqual({ kind: "idle" });
+  });
+});
+
 describe("settings", () => {
   it("a change made while the settings are being read wins over the read", async () => {
     stored = { ...ON };

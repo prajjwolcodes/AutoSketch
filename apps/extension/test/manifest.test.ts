@@ -33,6 +33,49 @@ describe("manifest", () => {
   });
 });
 
+describe("manifest: switch (spec 05 §1, T5.3)", () => {
+  it("has the toggle-bot command on Alt+Shift+D", async () => {
+    expect((await manifest()).commands).toEqual({
+      "toggle-bot": {
+        suggested_key: { default: "Alt+Shift+D" },
+        description: "Turn AutoSketch on or off",
+      },
+    });
+  });
+
+  it("titles the action and starts it grey, because the switch starts OFF", async () => {
+    expect((await manifest()).action).toEqual({
+      default_title: "AutoSketch",
+      default_icon: {
+        16: "icon-off/16.png",
+        32: "icon-off/32.png",
+        48: "icon-off/48.png",
+        128: "icon-off/128.png",
+      },
+    });
+  });
+
+  it("the command name matches the one the background listens for", async () => {
+    const { TOGGLE_COMMAND } = await import("../src/background/switch");
+    expect(Object.keys((await manifest()).commands ?? {})).toEqual([TOGGLE_COMMAND]);
+  });
+});
+
+describe("icons", () => {
+  it("public/icon/ and public/icon-off/ have a PNG for every size", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    for (const folder of ["icon", "icon-off"]) {
+      for (const size of [16, 32, 48, 128]) {
+        const png = readFileSync(resolve(__dirname, `../public/${folder}/${size}.png`));
+        expect(png.subarray(1, 4).toString("ascii")).toBe("PNG");
+        // IHDR width and height
+        expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([size, size]);
+      }
+    }
+  });
+});
+
 describe("skribbl.content.ts", () => {
   it("runs in the isolated world at document_idle on skribbl.io (spec 05 §1)", () => {
     expect(skribbl).toMatchObject({ matches: ["https://skribbl.io/*"], runAt: "document_idle" });

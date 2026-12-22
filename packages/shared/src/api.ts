@@ -18,6 +18,21 @@ export type DrawingResponse =
   | { matched: false; word: string; reason: "no-category" }
   | { matched: false; reason: "unsupported-language" };
 
+/**
+ * 200 body of `GET /api/v1/drawing?all=1` (spec 04 §4): every drawing the category has (30), in
+ * the data file's order, instead of one picked at random. The no-match bodies are the same.
+ */
+export type AllDrawingsResponse =
+  | {
+      matched: true;
+      word: string;
+      category: string;
+      via: MatchVia;
+      drawings: QDDrawing[];
+      attribution: string;
+    }
+  | Extract<DrawingResponse, { matched: false }>;
+
 /** 200 body of `GET /api/v1/categories` (spec 04 §4): index.json plus the alias keys. */
 export type CategoriesResponse = DataIndex & {
   /** Words the alias table maps to a category, sorted. */

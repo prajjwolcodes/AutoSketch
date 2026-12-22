@@ -48,7 +48,9 @@ Settings live in `chrome.storage.sync` under key `settings`. Every context liste
 `chrome.storage.onChanged`; nothing caches settings without listening for changes.
 *(T5.1, 2026-12-22.)* The code is `apps/extension/src/settings.ts`:
 - `readSettings()`;
-- `writeSettings(patch)`, which merges the patch into the stored settings;
+- `writeSettings(patch)`, which merges the patch into the stored settings. Writes from one context
+  run one after another *(T5.2)*, so two changes made at once (two popup controls, a double click)
+  both land;
 - `watchSettings(listener)`, which returns a function that stops it.
 
 Every value read goes through `sanitizeSettings` (`packages/shared`). It fills each missing or
@@ -84,7 +86,7 @@ Otherwise go to LATE_START with status `{ kind: "late-start" }` ("Turned on mid-
 next turn") and draw nothing until the turn ends; then IDLE as usual. A turn with `lateStart: false`
 never gets this check.
 
-### Implementation (T4.6, 2026-12-22; to confirm)
+### Implementation (T4.6, 2026-12-22; approved)
 `apps/extension/src/content/controller.ts`, `createController(...)`, started by
 `entrypoints/skribbl.content.ts`.
 - **Start-up:** it subscribes to settings changes first, then reads the settings. A change that
@@ -114,42 +116,72 @@ never gets this check.
     the turn ends.
   - The driver finding the turn over between strokes, before the detector reports it, also gives
     `aborted: turn-ended`.
+  - *(T5.4)* The user pressing on the canvas (`stopWhenUserDraws`, spec 02 §7) gives
+    `aborted: user-drew`, which stays until the next turn.
   - Once a turn's signal has aborted, nothing more is reported for that turn.
 - **Errors:**
   - `GET_DRAWING` answers `{ error }` when the server can't be reached, answers HTTP 429/5xx, or
     sends something unexpected. The status is `{ kind: "error", message }` until the turn ends.
   - A missing canvas when the delay ends, or a missing toolbar control, gives the self-check's
     "skribbl.io changed" error.
+  - *(T5.4)* Anything else that throws during a turn (a bug) gives
+    `{ kind: "error", message: "AutoSketch hit an error: <reason>" }` until the turn ends, instead
+    of an unhandled rejection (PRD NFR2).
 - **Self-check:** while it reports the page changed, that error stays shown. Other statuses are
   kept, not sent; on recovery the newest one is sent (`idle` if there was none).
-- **Not shown yet:** the driver's `wasHidden` (spec 03 §5). It has no `Status` field; the popup task
-  (T5.2) can add one.
-- **Several skribbl.io tabs:** each tab reports its own status, and the newest report wins.
+- **Moved to the v2 backlog (2026-12-22):** showing the driver's `wasHidden` (spec 03 §5), and a
+  status per tab when several skribbl.io tabs are open (today the newest report wins).
 
 ## Background worker
 - On `chrome.commands` `toggle-bot`: flip `settings.enabled`.
 - Badge: `ON` with green background when enabled, empty when disabled.
-- Session cache: `Map<normalizedWord, DrawingResponse>`, also mirrored to `chrome.storage.session`
-  because MV3 workers are killed when idle.
+- Session cache *(changed 2026-12-22)*: every drawing of each category seen, fetched once with
+  `all=1` (spec 04 §4), and each word's category. Each turn picks a drawing not used yet (spec 03
+  §6). Mirrored to `chrome.storage.session` because MV3 workers are killed when idle.
 
-Implementation (T4.6, 2026-12-22; to confirm): `apps/extension/src/background/`.
+Implementation (T4.6, 2026-12-22; approved; cache changed the same day): `apps/extension/src/background/`.
 - **`drawings.ts`, `GET_DRAWING`:**
-  - It fetches `${WXT_API_BASE}/api/v1/drawing?word=<encoded>`, with a 10 s timeout and no `lang`
-    (the API defaults to English).
+  - It fetches `${WXT_API_BASE}/api/v1/drawing?word=<encoded>&all=1` for a word it hasn't seen,
+    with a 10 s timeout and no `lang` (the API defaults to English). It answers the content script
+    with one drawing, in the `DrawingResponse` shape.
   - Replies:
     - 400 → `{ matched: false, word, reason: "no-category" }` (the word is empty or too long, so no
       category can match);
     - 429 → `{ error: "The AutoSketch server is busy; try again in a minute" }`;
     - any other non-OK status → `{ error: "The AutoSketch server answered HTTP <status>" }`;
     - a network failure or timeout → `{ error: "Couldn't reach the AutoSketch server" }`;
-    - a body that isn't a `DrawingResponse` → `{ error: "The AutoSketch server sent an unexpected answer" }`.
-  - **Cache:** API answers (matches and no-matches) are cached; errors aren't, so the next turn asks
-    again. It keeps 100 words and drops the oldest. Session storage is read once per worker start.
-    If it can't be read or written, the cache works from memory.
-  - **Conflict with spec 03 §6:** spec 03 §6 says repeat turns with the same word look different,
-    but the cache answers a repeated word with the same drawing for the rest of the session.
-    **To decide:** keep the cache, or cache per turn only.
+    - a body that isn't an `AllDrawingsResponse` (including one without drawings) → `{ error: "The AutoSketch server sent an unexpected answer" }`.
+  - **What is cached:**
+    - Every word gets its own entry: its category and `via`, or its no-match reason. A word is
+      looked up by `normalizeWord`. A no-match echoes the word as asked each time.
+    - Each category's drawings and attribution are kept, with which drawings are unused in the
+      current round (spec 03 §6).
+    - Errors aren't cached, so the next turn asks again.
+  - **When a new word comes up:** it is fetched once with `all=1`, even if its category is already
+    cached (only the API can resolve a word). The cached category keeps its drawings and its round.
+  - **Limits:** 100 categories (about 10 KB each) and 500 words, the oldest dropped first.
+    Dropping a category drops its words.
+  - **Session mirror:** two keys.
+    - `drawing-categories` holds the drawings and is written only when a category is added.
+    - `drawing-picks` holds the words and each category's unused list and last pick, and is
+      written on every turn.
+    - It is read once per worker start, and checked entry by entry: invalid entries are left out,
+      and invalid picks start the round over.
+    - If storage fails, the cache works from memory.
 - **`status.ts`:** the latest `STATUS` is kept in memory and mirrored to session storage under
   `status`. `GET_STATUS` answers `off` if nothing was reported since the browser started.
 - **`handler.ts`:** it answers only our three message types and leaves any other message to other
   listeners. Replies use `sendResponse` and return `true`.
+
+Implementation of the switch (T5.3, T5.5, 2026-12-22): `src/background/switch.ts`, wired in
+`entrypoints/background.ts`.
+- **Badge and icon** follow `settings.enabled` through `watchSettings`, and are set again on every
+  worker start from the stored settings (a change during that read wins). Icons are
+  `icon/<size>.png` (green) and `icon-off/<size>.png` (grey) at 16/32/48/128 px, drawn by
+  `apps/extension/scripts/make-icons.ts` (`pnpm --filter extension icons`). Failures of the
+  `action` calls are dropped; the next change sets them again.
+- **OFF also sets the status to `off`.** With no skribbl.io tab open, no content script reports
+  it, and the popup would otherwise keep showing the last turn.
+- **`toggle-bot`** reads the settings and writes `enabled: !enabled`. Other commands are ignored.
+- **On install** (`runtime.onInstalled`, reason `install` only, not updates) it opens
+  `welcome.html` in a new tab. The switch stays at its default, OFF.

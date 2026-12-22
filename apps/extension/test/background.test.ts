@@ -1,61 +1,84 @@
-// T4.6: the background worker's GET_DRAWING with its session cache, the status store and the
-// message handler (docs/specs/01-architecture.md, spec 04 §4), with a fake fetch.
-import type { DrawingResponse, Status } from "@autosketch/shared";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+// T4.6: the background worker's GET_DRAWING with its per-category cache (spec 03 §6), the status
+// store and the message handler (docs/specs/01-architecture.md, spec 04 §4), with a fake fetch.
+import type { AllDrawingsResponse, DrawingResponse, QDDrawing, Status } from "@autosketch/shared";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { DEFAULT_API_BASE, resolveApiBase } from "../src/api-base";
 import {
+  CATEGORIES_KEY,
+  CATEGORY_CACHE_LIMIT,
   createDrawingSource,
-  DRAWING_CACHE_KEY,
-  DRAWING_CACHE_LIMIT,
   FETCH_TIMEOUT_MS,
+  PICKS_KEY,
+  WORD_CACHE_LIMIT,
   type SessionArea,
 } from "../src/background/drawings";
 import { createMessageHandler } from "../src/background/handler";
 import { createStatusStore, STATUS_KEY } from "../src/background/status";
-import background from "../src/entrypoints/background";
+import { iconPaths, TOGGLE_COMMAND } from "../src/background/switch";
+import background, { WELCOME_PATH } from "../src/entrypoints/background";
 import { sendMessage } from "../src/messaging";
+import { readSettings, SETTINGS_KEY, writeSettings } from "../src/settings";
+import { stubSetIcon } from "./fixtures/browser-stubs";
 
 const BASE = "https://api.test";
+const ATTRIBUTION = "Quick, Draw! by Google Creative Lab, CC BY 4.0";
 
-function cat(word = "cat"): DrawingResponse {
+/** `count` drawings with ids "<category>-0", "<category>-1", … */
+function drawingsOf(category: string, count = 30): QDDrawing[] {
+  return Array.from({ length: count }, (_, i) => ({
+    id: `${category}-${i}`,
+    strokes: [
+      [
+        [0, i],
+        [0, i],
+      ],
+    ],
+    width: 256,
+    height: 256,
+  }));
+}
+
+/** The fake API's word → category rule: "cats" and "kitten" are cats, anything else is itself. */
+const categoryOf = (word: string) => {
+  const normal = word.trim().toLowerCase();
+  return normal === "cats" || normal === "kitten" ? "cat" : normal;
+};
+
+function allReply(word: string, count = 30): AllDrawingsResponse {
+  const category = categoryOf(word);
   return {
     matched: true,
     word,
-    category: "cat",
-    via: "exact",
-    drawing: {
-      id: "1",
-      strokes: [
-        [
-          [0, 255],
-          [0, 255],
-        ],
-      ],
-      width: 256,
-      height: 256,
-    },
-    attribution: "Quick, Draw! by Google, CC BY 4.0",
+    category,
+    via: category === word ? "exact" : "plural",
+    drawings: drawingsOf(category, count),
+    attribution: ATTRIBUTION,
   };
 }
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-/** An in-memory session area that can be made to fail. */
+/** An in-memory session area that can be made to fail; counts reads and writes per key. */
 function memorySession(initial: Record<string, unknown> = {}) {
   const items: Record<string, unknown> = structuredClone(initial);
   const area = {
     items,
     failing: false,
     reads: 0,
-    async get(key: string) {
+    writes: {} as Record<string, number>,
+    async get(keys: string | string[]) {
       area.reads += 1;
       if (area.failing) throw new Error("storage unavailable");
-      return key in items ? { [key]: structuredClone(items[key]) } : {};
+      const wanted = typeof keys === "string" ? [keys] : keys;
+      return Object.fromEntries(
+        wanted.filter((key) => key in items).map((key) => [key, structuredClone(items[key])]),
+      );
     },
     async set(next: Record<string, unknown>) {
       if (area.failing) throw new Error("storage unavailable");
+      for (const key of Object.keys(next)) area.writes[key] = (area.writes[key] ?? 0) + 1;
       Object.assign(items, structuredClone(next));
     },
   } satisfies SessionArea & Record<string, unknown>;
@@ -75,23 +98,43 @@ describe("resolveApiBase", () => {
 describe("createDrawingSource", () => {
   let session: ReturnType<typeof memorySession>;
   let fetch: ReturnType<typeof vi.fn<typeof globalThis.fetch>>;
+  /** The pick's random value; tests change it between picks. */
+  let r: number;
 
   beforeEach(() => {
     session = memorySession();
+    r = 0.5;
     fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
-      const word = new URL(String(input)).searchParams.get("word") ?? "";
-      return json(cat(word));
+      return json(allReply(new URL(String(input)).searchParams.get("word") ?? ""));
     });
   });
 
-  const source = () => createDrawingSource({ base: BASE, session, fetch });
+  const source = () => createDrawingSource({ base: BASE, session, fetch, random: () => r });
+  const ids = async (drawings: ReturnType<typeof source>, word: string, picks: number) => {
+    const result: string[] = [];
+    for (let i = 0; i < picks; i++) {
+      const reply = await drawings.get(word);
+      if (!("matched" in reply) || !reply.matched)
+        throw new Error(`no drawing: ${JSON.stringify(reply)}`);
+      result.push(reply.drawing.id);
+    }
+    return result;
+  };
 
-  it("asks spec 04's endpoint with the word URL-encoded, and a timeout", async () => {
+  it("asks for every drawing of the category (all=1), the word URL-encoded, with a timeout", async () => {
     const reply = await source().get("ice cream & cone");
-    expect(reply).toEqual(cat("ice cream & cone"));
     const [url, init] = fetch.mock.calls[0]!;
-    expect(url).toBe(`${BASE}/api/v1/drawing?word=ice%20cream%20%26%20cone`);
+    expect(url).toBe(`${BASE}/api/v1/drawing?word=ice%20cream%20%26%20cone&all=1`);
     expect(init?.signal).toBeInstanceOf(AbortSignal);
+    // One of them, in spec 04's single-drawing shape, for the content script.
+    expect(reply).toEqual({
+      matched: true,
+      word: "ice cream & cone",
+      category: "ice cream & cone",
+      via: "exact",
+      drawing: drawingsOf("ice cream & cone")[15]!, // r = 0.5 of 30
+      attribution: ATTRIBUTION,
+    } satisfies DrawingResponse);
   });
 
   it("gives up after timeoutMs (default FETCH_TIMEOUT_MS, 10 s)", async () => {
@@ -104,26 +147,74 @@ describe("createDrawingSource", () => {
         }),
     );
     const started = Date.now();
-    const reply = await createDrawingSource({ base: BASE, session, fetch, timeoutMs: 50 }).get(
-      "cat",
-    );
-    expect(reply).toEqual({ error: "Couldn't reach the AutoSketch server" });
+    const drawings = createDrawingSource({ base: BASE, session, fetch, timeoutMs: 50 });
+    expect(await drawings.get("cat")).toEqual({ error: "Couldn't reach the AutoSketch server" });
     expect(Date.now() - started).toBeGreaterThanOrEqual(45);
   });
 
-  it("answers a word seen before from the cache, by its normalized form", async () => {
+  it("spec 03 §6: all 30 drawings come up once before any repeats, at random", async () => {
     const drawings = source();
-    const first = await drawings.get("Cat");
-    expect(await drawings.get("  cat ")).toEqual(first);
+    const picked: string[] = [];
+    for (const value of [0.9, 0.1, 0.5, 0.99, 0]) {
+      r = value;
+      picked.push(...(await ids(drawings, "cat", 6)));
+    }
+    expect(new Set(picked)).toEqual(new Set(drawingsOf("cat").map((d) => d.id)));
+    expect(picked).not.toEqual([...picked].sort()); // not in order
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    // The next round: all 30 again.
+    const next = await ids(drawings, "cat", 30);
+    expect(new Set(next).size).toBe(30);
+  });
+
+  it("a new round doesn't start with the drawing just drawn", async () => {
+    const drawings = source();
+    r = 0; // picks 0, 1, …, 29
+    expect((await ids(drawings, "cat", 30)).at(-1)).toBe("cat-29");
+    r = 0.9999; // the highest unused: 29, just drawn, would come again
+    const round2 = await ids(drawings, "cat", 30);
+    expect(round2[0]).toBe("cat-0");
+    expect(new Set(round2).size).toBe(30); // 29 still comes up later in the round
+  });
+
+  it("a category with one drawing gives it every time", async () => {
+    fetch.mockImplementationOnce(async () => json(allReply("dot", 1)));
+    expect(await ids(source(), "dot", 3)).toEqual(["dot-0", "dot-0", "dot-0"]);
+  });
+
+  it("knows a word again by its normalized form, without fetching", async () => {
+    const drawings = source();
+    await drawings.get("Cat");
+    const reply = await drawings.get("  cat ");
+    expect(reply).toMatchObject({ matched: true, word: "  cat ", category: "cat" });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the cache in session storage, for a restarted worker", async () => {
-    await source().get("cat");
-    expect(Object.keys(session.items[DRAWING_CACHE_KEY] as object)).toEqual(["cat"]);
+  it("another word for a cached category keeps its round going", async () => {
+    const drawings = source();
+    r = 0;
+    const first = await ids(drawings, "cat", 10);
+    const viaPlural = await drawings.get("cats"); // a new word: asked once, to learn its category
+    expect(viaPlural).toMatchObject({
+      matched: true,
+      word: "cats",
+      category: "cat",
+      via: "plural",
+    });
+    const rest = await ids(drawings, "kitten", 19);
+    const all = [...first, (viaPlural as { drawing: QDDrawing }).drawing.id, ...rest];
+    expect(new Set(all).size).toBe(30);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(session.writes[CATEGORIES_KEY]).toBe(1); // the drawings are stored once
+  });
 
-    const restarted = source();
-    expect(await restarted.get("cat")).toEqual(cat("cat"));
+  it("a restarted worker continues the round from session storage, without fetching", async () => {
+    const before = await ids(source(), "cat", 12);
+    expect(Object.keys(session.items[CATEGORIES_KEY] as object)).toEqual(["cat"]);
+
+    const after = await ids(source(), "cat", 18);
+    expect(new Set([...before, ...after]).size).toBe(30);
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
@@ -132,40 +223,114 @@ describe("createDrawingSource", () => {
     await Promise.all([drawings.get("cat"), drawings.get("dog")]);
     await drawings.get("sun");
     expect(session.reads).toBe(1);
-    expect(Object.keys(session.items[DRAWING_CACHE_KEY] as object).sort()).toEqual([
+    expect(Object.keys(session.items[CATEGORIES_KEY] as object).sort()).toEqual([
       "cat",
       "dog",
       "sun",
     ]);
   });
 
-  it("ignores entries in session storage that aren't drawings", async () => {
-    session = memorySession({ [DRAWING_CACHE_KEY]: { cat: { matched: true }, dog: cat("dog") } });
+  it("leaves out what isn't valid in session storage", async () => {
+    session = memorySession({
+      [CATEGORIES_KEY]: {
+        cat: { drawings: [{ strokes: [[[1, 2]]] }], attribution: ATTRIBUTION }, // one axis
+        dog: { drawings: drawingsOf("dog"), attribution: ATTRIBUTION },
+        sun: { drawings: drawingsOf("sun"), attribution: ATTRIBUTION },
+        empty: { drawings: [], attribution: ATTRIBUTION },
+      },
+      [PICKS_KEY]: {
+        words: {
+          cat: { category: "cat", via: "exact" },
+          dog: { category: "dog", via: "exact" },
+          sun: { category: "sun", via: "exact" },
+          moon: { category: "moon", via: "exact" }, // no such category
+          empty: { category: "empty", via: "exact" },
+          xylophone: { reason: "no-category" },
+          bad: { reason: "maybe" },
+        },
+        picks: {
+          dog: { unused: [3], last: 7 },
+          sun: { unused: [3, 99], last: "x" }, // 99 is out of range: start over
+        },
+      },
+    });
     const drawings = source();
-    expect(await drawings.get("dog")).toEqual(cat("dog"));
-    expect(await drawings.get("cat")).toEqual(cat("cat"));
-    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
-      `${BASE}/api/v1/drawing?word=cat`,
+    expect(await ids(drawings, "dog", 1)).toEqual(["dog-3"]);
+    expect(await drawings.get("xylophone")).toEqual({
+      matched: false,
+      word: "xylophone",
+      reason: "no-category",
+    });
+    expect(fetch).not.toHaveBeenCalled();
+    r = 0.9999;
+    expect(await ids(drawings, "sun", 1)).toEqual(["sun-29"]);
+    for (const word of ["cat", "moon", "empty", "bad"]) {
+      expect(await drawings.get(word)).toMatchObject({ matched: true, category: word });
+    }
+    expect(fetch.mock.calls.map(([url]) => new URL(String(url)).searchParams.get("word"))).toEqual([
+      "cat",
+      "moon",
+      "empty",
+      "bad",
     ]);
   });
 
-  it(`keeps the newest ${DRAWING_CACHE_LIMIT} words`, async () => {
+  it(`keeps the newest ${CATEGORY_CACHE_LIMIT} categories, and drops the words of the oldest`, async () => {
     const drawings = source();
-    for (let i = 0; i <= DRAWING_CACHE_LIMIT; i++) await drawings.get(`word ${i}`);
-    const kept = Object.keys(session.items[DRAWING_CACHE_KEY] as object);
-    expect(kept).toHaveLength(DRAWING_CACHE_LIMIT);
-    expect(kept).not.toContain("word 0");
-    expect(kept).toContain(`word ${DRAWING_CACHE_LIMIT}`);
-    await drawings.get("word 0");
-    expect(fetch).toHaveBeenCalledTimes(DRAWING_CACHE_LIMIT + 2);
+    for (let i = 0; i <= CATEGORY_CACHE_LIMIT; i++) await drawings.get(`thing ${i}`);
+    const kept = Object.keys(session.items[CATEGORIES_KEY] as object);
+    expect(kept).toHaveLength(CATEGORY_CACHE_LIMIT);
+    expect(kept).not.toContain("thing 0");
+    expect(kept).toContain(`thing ${CATEGORY_CACHE_LIMIT}`);
+    const words = Object.keys((session.items[PICKS_KEY] as { words: object }).words);
+    expect(words).not.toContain("thing 0");
+    await drawings.get("thing 0");
+    expect(fetch).toHaveBeenCalledTimes(CATEGORY_CACHE_LIMIT + 2);
   });
 
-  it("caches a no-match too", async () => {
-    const noMatch: DrawingResponse = { matched: false, word: "xylophone", reason: "no-category" };
-    fetch.mockResolvedValueOnce(json(noMatch));
+  it(`keeps the newest ${WORD_CACHE_LIMIT} words`, async () => {
+    fetch.mockImplementation(async (input) =>
+      json({
+        matched: false,
+        word: new URL(String(input)).searchParams.get("word"),
+        reason: "no-category",
+      }),
+    );
     const drawings = source();
-    expect(await drawings.get("xylophone")).toEqual(noMatch);
-    expect(await drawings.get("xylophone")).toEqual(noMatch);
+    for (let i = 0; i <= WORD_CACHE_LIMIT; i++) await drawings.get(`word ${i}`);
+    const words = Object.keys((session.items[PICKS_KEY] as { words: object }).words);
+    expect(words).toHaveLength(WORD_CACHE_LIMIT);
+    expect(words).not.toContain("word 0");
+    await drawings.get(`word ${WORD_CACHE_LIMIT}`);
+    await drawings.get("word 0");
+    expect(fetch).toHaveBeenCalledTimes(WORD_CACHE_LIMIT + 2);
+  });
+
+  it("caches a no-match, and echoes the word as asked each time", async () => {
+    fetch.mockResolvedValueOnce(json({ matched: false, word: "xylophone", reason: "no-category" }));
+    const drawings = source();
+    expect(await drawings.get("xylophone")).toEqual({
+      matched: false,
+      word: "xylophone",
+      reason: "no-category",
+    });
+    expect(await drawings.get(" Xylophone")).toEqual({
+      matched: false,
+      word: " Xylophone",
+      reason: "no-category",
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("caches unsupported-language too", async () => {
+    fetch.mockResolvedValueOnce(json({ matched: false, reason: "unsupported-language" }));
+    const drawings = source();
+    for (let i = 0; i < 2; i++) {
+      expect(await drawings.get("chat")).toEqual({
+        matched: false,
+        reason: "unsupported-language",
+      });
+    }
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
@@ -173,46 +338,60 @@ describe("createDrawingSource", () => {
     [
       "HTTP 400 (word empty or too long)",
       () => json({ error: "word-too-long" }, 400),
-      {
-        matched: false,
-        word: "w",
-        reason: "no-category",
-      },
+      { matched: false, word: "w", reason: "no-category" },
     ],
     [
       "HTTP 429",
       () => json({ error: "rate-limited" }, 429),
-      {
-        error: "The AutoSketch server is busy; try again in a minute",
-      },
+      { error: "The AutoSketch server is busy; try again in a minute" },
     ],
     [
       "HTTP 503",
       () => new Response("down", { status: 503 }),
-      {
-        error: "The AutoSketch server answered HTTP 503",
-      },
+      { error: "The AutoSketch server answered HTTP 503" },
     ],
     [
       "a body that isn't JSON",
       () => new Response("<html>", { status: 200 }),
-      {
-        error: "The AutoSketch server sent an unexpected answer",
-      },
+      { error: "The AutoSketch server sent an unexpected answer" },
     ],
     [
-      "JSON of the wrong shape",
-      () => json({ matched: true, word: "w", drawing: { strokes: [[[1, 2]]] } }), // one axis
-      {
-        error: "The AutoSketch server sent an unexpected answer",
-      },
+      "one drawing (the reply without all=1)",
+      () =>
+        json({
+          matched: true,
+          word: "w",
+          category: "w",
+          via: "exact",
+          drawing: drawingsOf("w")[0],
+          attribution: ATTRIBUTION,
+        }),
+      { error: "The AutoSketch server sent an unexpected answer" },
+    ],
+    [
+      "a drawing with one axis",
+      () => json({ ...allReply("w"), drawings: [{ id: "1", strokes: [[[1, 2]]] }] }),
+      { error: "The AutoSketch server sent an unexpected answer" },
+    ],
+    [
+      "no drawings",
+      () => json({ ...allReply("w"), drawings: [] }),
+      { error: "The AutoSketch server sent an unexpected answer" },
+    ],
+    [
+      "no attribution",
+      () => json({ ...allReply("w"), attribution: undefined }),
+      { error: "The AutoSketch server sent an unexpected answer" },
+    ],
+    [
+      "an unknown no-match reason",
+      () => json({ matched: false, word: "w", reason: "maybe" }),
+      { error: "The AutoSketch server sent an unexpected answer" },
     ],
     [
       "a network error",
       () => Promise.reject(new TypeError("Failed to fetch")),
-      {
-        error: "Couldn't reach the AutoSketch server",
-      },
+      { error: "Couldn't reach the AutoSketch server" },
     ],
   ])("%s", async (_, respond, expected) => {
     fetch.mockImplementationOnce(async () => respond());
@@ -220,15 +399,14 @@ describe("createDrawingSource", () => {
     expect(await drawings.get("w")).toEqual(expected);
     // Errors aren't cached, so the next turn asks again; a no-match is.
     const cached = !("error" in expected);
-    expect(await drawings.get("w")).toEqual(cached ? expected : cat("w"));
+    expect(await drawings.get("w")).toMatchObject(cached ? expected : { matched: true });
     expect(fetch).toHaveBeenCalledTimes(cached ? 1 : 2);
   });
 
-  it("still answers when session storage fails", async () => {
+  it("still answers when session storage fails, without repeats", async () => {
     session.failing = true;
     const drawings = source();
-    expect(await drawings.get("cat")).toEqual(cat("cat"));
-    expect(await drawings.get("cat")).toEqual(cat("cat")); // from memory
+    expect(new Set(await ids(drawings, "cat", 30)).size).toBe(30); // from memory
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
@@ -267,10 +445,18 @@ describe("createStatusStore", () => {
 describe("createMessageHandler", () => {
   const status = createStatusStore(memorySession());
   it("answers our three messages and leaves anything else alone", async () => {
-    const drawings = { get: vi.fn(async (word: string) => cat(word)) };
+    const one = (word: string): DrawingResponse => ({
+      matched: true,
+      word,
+      category: "cat",
+      via: "exact",
+      drawing: drawingsOf("cat")[0]!,
+      attribution: ATTRIBUTION,
+    });
+    const drawings = { get: vi.fn(async (word: string) => one(word)) };
     const handle = createMessageHandler({ drawings, status });
 
-    expect(await handle({ type: "GET_DRAWING", word: "cat" })).toEqual(cat("cat"));
+    expect(await handle({ type: "GET_DRAWING", word: "cat" })).toEqual(one("cat"));
     expect(await handle({ type: "STATUS", status: { kind: "idle" } })).toBeUndefined();
     expect(await handle({ type: "GET_STATUS" })).toEqual({ kind: "idle" });
     for (const other of [
@@ -301,23 +487,126 @@ describe("createMessageHandler", () => {
 });
 
 describe("background entrypoint", () => {
+  // The fake browser has no action.setIcon or commands (they throw "not implemented").
+  let setIcon: ReturnType<typeof stubSetIcon>;
+  let commandListeners: ((command: string) => void)[];
   beforeEach(() => {
     fakeBrowser.reset();
     vi.unstubAllGlobals();
+    setIcon = stubSetIcon();
+    commandListeners = [];
+    vi.spyOn(fakeBrowser.commands.onCommand, "addListener").mockImplementation((listener) => {
+      commandListeners.push(listener as (command: string) => void);
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const badge = () => fakeBrowser.action.getBadgeText({});
+  const lastIcon = () => setIcon.mock.calls.at(-1)?.[0];
+
   it("answers GET_DRAWING through the API and STATUS / GET_STATUS through session storage", async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>(async () => json(cat()));
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => json(allReply("cat")));
     vi.stubGlobal("fetch", fetch);
     background.main();
 
-    expect(await sendMessage({ type: "GET_DRAWING", word: "cat" })).toEqual(cat());
-    expect(String(fetch.mock.calls[0]![0])).toBe(`${DEFAULT_API_BASE}/api/v1/drawing?word=cat`);
+    expect(await sendMessage({ type: "GET_DRAWING", word: "cat" })).toMatchObject({
+      matched: true,
+      category: "cat",
+      drawing: { width: 256 },
+    });
+    expect(String(fetch.mock.calls[0]![0])).toBe(
+      `${DEFAULT_API_BASE}/api/v1/drawing?word=cat&all=1`,
+    );
 
     const drawing: Status = { kind: "drawing", word: "cat", progress: 0.25 };
     await sendMessage({ type: "STATUS", status: drawing });
     expect(await sendMessage({ type: "GET_STATUS" })).toEqual(drawing);
     expect(await fakeBrowser.storage.session.get(STATUS_KEY)).toEqual({ [STATUS_KEY]: drawing });
     vi.unstubAllGlobals();
+  });
+
+  it("on start, the badge and icon show the stored switch: OFF", async () => {
+    background.main();
+    await flush();
+    expect(await badge()).toBe("");
+    expect(lastIcon()).toEqual({ path: iconPaths(false) });
+  });
+
+  it("on start, the badge and icon show the stored switch: ON", async () => {
+    await writeSettings({ enabled: true });
+    background.main();
+    await flush();
+    expect(await badge()).toBe("ON");
+    expect(await fakeBrowser.action.getBadgeBackgroundColor({})).toEqual([34, 197, 94, 255]);
+    expect(lastIcon()).toEqual({ path: iconPaths(true) });
+  });
+
+  it("the badge follows the switch; OFF also sets the status to off", async () => {
+    background.main();
+    await flush();
+    await sendMessage({ type: "STATUS", status: { kind: "idle" } });
+    await writeSettings({ enabled: true });
+    await flush();
+    expect(await badge()).toBe("ON");
+    expect(lastIcon()).toEqual({ path: iconPaths(true) });
+    expect(await sendMessage({ type: "GET_STATUS" })).toEqual({ kind: "idle" });
+
+    await writeSettings({ enabled: false });
+    await flush();
+    expect(await badge()).toBe("");
+    expect(lastIcon()).toEqual({ path: iconPaths(false) });
+    expect(await sendMessage({ type: "GET_STATUS" })).toEqual({ kind: "off" });
+  });
+
+  it("a change while the start-up read is slow wins over that read", async () => {
+    const get = vi.spyOn(fakeBrowser.storage.sync, "get");
+    let release!: () => void;
+    get.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => (release = resolve));
+      return { [SETTINGS_KEY]: { enabled: false } }; // what was stored when the worker started
+    });
+    background.main();
+    await writeSettings({ enabled: true });
+    await flush();
+    expect(await badge()).toBe("ON");
+    release();
+    await flush();
+    expect(await badge()).toBe("ON");
+    expect(lastIcon()).toEqual({ path: iconPaths(true) });
+  });
+
+  it("the keyboard command flips the switch; other commands do nothing", async () => {
+    background.main();
+    expect(commandListeners).toHaveLength(1);
+    const [onCommand] = commandListeners;
+    onCommand!(TOGGLE_COMMAND);
+    await flush();
+    expect((await readSettings()).enabled).toBe(true);
+    expect(await badge()).toBe("ON");
+    onCommand!("_execute_action");
+    await flush();
+    expect((await readSettings()).enabled).toBe(true);
+    onCommand!(TOGGLE_COMMAND);
+    await flush();
+    expect((await readSettings()).enabled).toBe(false);
+    expect(await badge()).toBe("");
+  });
+
+  it("opens the welcome page on install, not on update or a browser update", async () => {
+    const create = vi.spyOn(fakeBrowser.tabs, "create");
+    background.main();
+    await fakeBrowser.runtime.onInstalled.trigger({ reason: "update", previousVersion: "0.0.9" });
+    await fakeBrowser.runtime.onInstalled.trigger({ reason: "chrome_update" });
+    expect(create).not.toHaveBeenCalled();
+    await fakeBrowser.runtime.onInstalled.trigger({ reason: "install" });
+    expect(create.mock.calls).toEqual([
+      [{ url: "chrome-extension://test-extension-id/welcome.html" }],
+    ]);
+    expect(WELCOME_PATH).toBe("/welcome.html");
+    // Installing leaves the switch OFF (spec 05 §4).
+    expect((await readSettings()).enabled).toBe(false);
   });
 });

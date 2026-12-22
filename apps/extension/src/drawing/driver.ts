@@ -85,19 +85,33 @@ export async function drawPlan(plan: DrawPlan, options: DrawOptions): Promise<Dr
       send("pointerdown", first);
       pointsDrawn += 1;
       let last = first;
-      for (const [j, point] of rest.entries()) {
-        target += plan.gapMs[i]?.[j] ?? MIN_MOVE_GAP_MS;
-        await waitUntil(Math.max(target, lastMoveAt + MIN_MOVE_GAP_MS), now, signal);
-        if (signal.aborted) {
-          send("pointerup", last);
-          return aborted();
+      let down = true;
+      const release = () => {
+        if (!down) return;
+        down = false;
+        send("pointerup", last);
+      };
+      // An abort releases our pointer inside abort() itself, not a microtask later. The game tracks
+      // one pointer at a time, so when the user's own press aborts the drawing (spec 02 §7), the
+      // game is free again before that press reaches it, and it starts the user's stroke.
+      signal.addEventListener("abort", release, { once: true });
+      try {
+        for (const [j, point] of rest.entries()) {
+          target += plan.gapMs[i]?.[j] ?? MIN_MOVE_GAP_MS;
+          await waitUntil(Math.max(target, lastMoveAt + MIN_MOVE_GAP_MS), now, signal);
+          if (signal.aborted) {
+            release(); // in case it aborted before the listener was added
+            return aborted();
+          }
+          send("pointermove", point);
+          lastMoveAt = now();
+          pointsDrawn += 1;
+          last = point;
         }
-        send("pointermove", point);
-        lastMoveAt = now();
-        pointsDrawn += 1;
-        last = point;
+      } finally {
+        signal.removeEventListener("abort", release);
       }
-      send("pointerup", last);
+      release();
       onProgress?.(pointsDrawn / totalPoints);
 
       if (i < plan.strokes.length - 1) {

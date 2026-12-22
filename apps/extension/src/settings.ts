@@ -11,11 +11,19 @@ export async function readSettings(): Promise<Settings> {
   return sanitizeSettings(stored[SETTINGS_KEY]);
 }
 
+// Writes in this context, one after another: each reads what the last one stored, so two changes
+// made at once (two popup controls, a double click) both land.
+let lastWrite: Promise<unknown> = Promise.resolve();
+
 /** Merges `patch` into the stored settings and returns the result. */
-export async function writeSettings(patch: Partial<Settings>): Promise<Settings> {
-  const next = sanitizeSettings({ ...(await readSettings()), ...patch });
-  await browser.storage.sync.set({ [SETTINGS_KEY]: next });
-  return next;
+export function writeSettings(patch: Partial<Settings>): Promise<Settings> {
+  const write = lastWrite.then(async () => {
+    const next = sanitizeSettings({ ...(await readSettings()), ...patch });
+    await browser.storage.sync.set({ [SETTINGS_KEY]: next });
+    return next;
+  });
+  lastWrite = write.catch(() => {}); // a failed write doesn't stop the next
+  return write;
 }
 
 /** Calls `listener` with the new settings whenever they change. Returns a function that stops it. */

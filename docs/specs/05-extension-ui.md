@@ -13,13 +13,22 @@ manifest: {
       description: "Turn AutoSketch on or off",
     },
   },
-  action: { default_title: "AutoSketch" },
+  action: { default_title: "AutoSketch", default_icon: <grey icons> },
   key: EXTENSION_PUBLIC_KEY,   // base64 DER public key, in wxt.config.ts
 }
 ```
 *(T4.6, 2026-12-22.)* `permissions` and `host_permissions` are in `wxt.config.ts`. The manifest is a
 function there, because WXT loads `apps/extension/.env` after reading the config; the API host is
-`resolveApiBase(WXT_API_BASE)` (spec 04 §5). `commands` and `action` come with T5.3.
+`resolveApiBase(WXT_API_BASE)` (spec 04 §5).
+
+*(T5.3, 2026-12-22.)* `commands` and `action` are in `wxt.config.ts` too. `action.default_icon` is
+the grey set, because the switch starts OFF; the background sets the right one when it starts.
+WXT adds `icons` (from `public/icon/`) and `action.default_popup` (from `entrypoints/popup/`) itself.
+No permission was added for T5.2–T5.5:
+- `tabs.create` (welcome page, shortcut settings) needs none;
+- `tabs.query({ url: "https://skribbl.io/*" })` (the popup's "is a skribbl.io tab open") matches tab
+  URLs under the skribbl.io host permission, without `tabs`;
+- `commands.getAll` and `action.*` need none.
 
 `key` fixes the extension ID of every unpacked and dev build, in Chrome and Edge alike:
 **`kjeiofaemfnadmmfhlechlebgalpfkgc`** (origin `chrome-extension://kjeiofaemfnadmmfhlechlebgalpfkgc`
@@ -65,6 +74,25 @@ Status texts:
 Plain TypeScript + CSS is enough; no UI framework needed. Must be keyboard-accessible
 (switch is a `<button role="switch" aria-checked>`).
 
+*(T5.2, 2026-12-22.)* Markup in `entrypoints/popup/index.html`, logic in `src/popup/popup.ts`
+(`mountPopup(document, deps)`, tested on that markup) and `src/popup/status-text.ts`
+(`describeStatus`).
+- **Status line:**
+  - The switch wins: OFF always reads "AutoSketch is off", whatever status is stored.
+  - ON with status `off` (nothing reported yet, e.g. just switched on) reads like `idle`.
+  - The "no skribbl tab" check is `tabs.query` when the popup opens. Any status other than `off`
+    arriving later means a tab is open.
+  - Progress shows only while `drawing`, clamped to 0–100 %, rounded.
+- **Controls** write only their own field. A change shows at once and is then replaced by what was
+  stored (or, if the write failed, by what is still stored). The popup also follows changes made
+  elsewhere: the keyboard command, another popup.
+- **Start delay** is typed in seconds and stored in ms, rounded to 100 ms and kept within 0–60 s.
+  Changing one end past the other moves the other to match, so min ≤ max. An empty box writes
+  nothing and gets the stored value back.
+- **Shortcut** shows what `commands.getAll` has for `toggle-bot`, or "not set" (the user removed
+  it, or another extension holds Alt+Shift+D). "(change)" opens `chrome://extensions/shortcuts`, or
+  `edge://extensions/shortcuts` in Edge.
+
 ## 3. Switch behavior
 - Popup toggle and keyboard command both write `settings.enabled` to `chrome.storage.sync`.
 - Content script reacts in `storage.onChanged`:
@@ -74,8 +102,14 @@ Plain TypeScript + CSS is enough; no UI framework needed. Must be keyboard-acces
     turn", until that turn ends.
   - OFF: abort the current turn (spec 03 §5), disconnect observers, set status `off`.
 - Badge: `ON`, green `#22c55e`; OFF → empty text, grey icon.
+  *(T5.3, 2026-12-22.)* How the background keeps the badge, the icon and the `off` status in step is
+  in spec 01, "Background worker".
 
 ## 4. First run
 On install, open a small onboarding page (`entrypoints/welcome/`): what it does, the switch,
 the shortcut, a warning that other players can report bots and that the user should check
 skribbl.io's rules, and the Quick, Draw! attribution. Switch defaults to OFF.
+
+*(T5.5, 2026-12-22.)* `entrypoints/welcome/index.html` (WXT builds it as `welcome.html`, not listed in
+the manifest). The background opens it on `runtime.onInstalled` with reason `install` only. The
+shortcut on the page is read from `commands.getAll` like the popup's (`src/shortcut.ts`).

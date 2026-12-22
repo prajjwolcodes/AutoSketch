@@ -1,28 +1,36 @@
-// Live smoke test (T3.1, extended for T4.4–T4.6 in docs/TASKS.md). Plays one turn on the real
-// skribbl.io with the built extension: player A creates a private room with custom words only
-// (Quick, Draw! categories, so the word is known to the API), player B runs AutoSketch with the
-// switch ON and draws its turn with nothing but the extension.
+// Live smoke test (T3.1, extended for T4.4–T4.6 and T5.2–T5.5 in docs/TASKS.md). Plays one turn on
+// the real skribbl.io with the built extension: player A creates a private room with custom words
+// only (Quick, Draw! categories, so the word is known to the API), player B runs AutoSketch with the
+// switch ON and the brush on "auto", and draws its turn with nothing but the extension.
 //
-// Before the extension's start delay ends, the script selects the fill tool, a red swatch and the
-// smallest size on B's toolbar, so the drawing shows whether the extension's own selection
-// (brush, black, size 32) took effect: black ink, ~32 px lines, no flood fill.
+// Before the extension's start delay ends, the script selects the fill tool, a red swatch and a
+// size other than the expected one on B's toolbar, so the drawing shows whether the extension's own
+// selection (brush, black, the auto size of spec 03 §4: 10 on an 800 px canvas) took effect: black
+// ink, lines about that wide, that preset selected, no flood fill.
+//
+// It also checks the switch's badge and icons, the welcome tab opened on install (T5.5) and the
+// popup page after the turn (T5.2).
 //
 // Not part of `pnpm test`: it needs the network, opens two visible browser windows and takes about
-// a minute. Run it with `pnpm --filter extension e2e:live` (builds the extension first). Output goes
-// to e2e/out/ (gitignored): canvas-A.png, canvas-B.png, page-A.png, page-B.png and results.json.
-// Exit code 1 if B's turn didn't end "done" with black ~32 px ink on both canvases.
+// a minute. Run it with `pnpm --filter extension e2e:live` (builds the extension first; set
+// WXT_API_BASE for an API other than production). Output goes to e2e/out/ (gitignored):
+// canvas-A.png, canvas-B.png, page-A.png, page-B.png, welcome.png, popup.png and results.json.
+// Exit code 1 if any verdict in results.json is false.
 // E2E_CHANNEL=msedge runs it in Edge instead of Chrome.
+// E2E_WORDS="cat,sun,tree" sets the custom words. The game asks for at least 10; E2E_PAD_WORDS=1
+// repeats the list up to 10 entries.
 //
 // It runs on Node's built-in type stripping, which keeps each function's source as written.
 // Playwright sends the page and worker functions at the bottom to the browser as text, so each must
 // be self-contained: no imports, no calls to other functions in this file.
 
 import type { Settings, Status } from "@autosketch/shared";
-import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, type BrowserContext, type Page, type Worker } from "playwright";
+import { BADGE_ON_TEXT, iconPaths } from "../src/background/switch.ts";
 import {
   BRUSH_SIZES,
   LOBBY_SELECTORS,
@@ -36,25 +44,30 @@ const OUT_DIR = fileURLToPath(new URL("./out/", import.meta.url));
 const EXTENSION_DIR = fileURLToPath(new URL("../.output/chrome-mv3/", import.meta.url));
 const CHANNEL = process.env.E2E_CHANNEL ?? "chrome";
 /** Quick, Draw! categories: whichever the game offers, the API has a drawing for it. */
-const CUSTOM_WORDS = [
-  "cat",
-  "house",
-  "tree",
-  "fish",
-  "apple",
-  "sun",
-  "star",
-  "car",
-  "bicycle",
-  "dog",
-];
-const BRUSH = 32;
-/** Long enough for the script's toolbar clicks to land before the extension's. */
+const CUSTOM_WORDS = (process.env.E2E_WORDS ?? "cat,sun,tree")
+  .split(",")
+  .map((word) => word.trim())
+  .filter((word) => word !== "");
+/** The game's lobby asks for at least this many custom words (spec 02 §9). */
+const GAME_MIN_WORDS = 10;
+const PAD_WORDS = process.env.E2E_PAD_WORDS === "1";
+const WORDS_FIELD = (
+  PAD_WORDS
+    ? Array.from(
+        { length: Math.max(GAME_MIN_WORDS, CUSTOM_WORDS.length) },
+        (_, i) => CUSTOM_WORDS[i % CUSTOM_WORDS.length],
+      )
+    : CUSTOM_WORDS
+).join(", ");
+/**
+ * On purpose, not the extension's default (1–2.5 s): long enough for the script's toolbar clicks
+ * (trusted ones wait for the toolbar to slide in) to land before the extension's own selection.
+ */
 const START_DELAY_MS = 8_000;
 const B_SETTINGS: Settings = {
   enabled: true,
   speed: "fast",
-  brush: BRUSH,
+  brush: "auto",
   startDelayMs: [START_DELAY_MS, START_DELAY_MS],
   stopWhenUserDraws: true,
 };
@@ -85,9 +98,17 @@ type TimedStatus = { atMs: number; status: Status | null };
 type Results = {
   date: string;
   browser: string;
-  extension: { id: string; shimInstalled: boolean; settings: Settings };
+  extension: { id: string; apiBase: string; shimInstalled: boolean; settings: Settings };
+  /** The tab opened on install (T5.5), or null. */
+  welcome: { url: string; shortcut: string | null } | null;
+  /** Badge after switching ON; setIcon with our paths in real Chrome ("ok" or the error). */
+  toolbarButton: { badge: string; setIconOn: string; setIconOff: string };
   inviteUrl: string;
   customWords: string[];
+  /** What was typed in the lobby's custom words box. */
+  customWordsField: string;
+  /** The words offered to the drawers all came from customWords. */
+  offeredFromList: boolean;
   firstDrawer: PlayerName;
   /** How A's turn was ended when A drew first: B guessed the word in the chat. */
   aTurn: { word: string; guessedByB: boolean } | null;
@@ -102,13 +123,31 @@ type Results = {
   preselect: Preselect;
   /** Untrusted events on B's toolbar and canvas (the extension's), from B's turn start. */
   extensionEvents: EventSummary;
+  /** Spec 03 §4 for the canvas's width attribute, and the presets' icon scales, smallest first. */
+  brush: {
+    canvasWidth: number;
+    expectedSize: number;
+    expectedPreset: number;
+    selectedPresets: number[];
+    presetIconScales: (number | null)[];
+  };
+  /** The popup page, opened in a tab after the turn. */
+  popup: { status: string; switchChecked: string | null; shortcut: string } | null;
   toolbar: { atTurnStart: Toolbar; afterPreselect: Toolbar; afterDrawing: Toolbar };
   inkAfter5s: Record<PlayerName, Ink>;
   verdict: {
     done: boolean;
     colorSelected: boolean;
+    /** Exactly the expected preset has the game's `selected` class after drawing. */
     sizeSelected: boolean;
+    /** The line width on both canvases is about the expected size. */
+    lineWidth: boolean;
+    /** The preset icons grow left to right, so preset index i is BRUSH_SIZES[i]. */
+    presetsInOrder: boolean;
     brushNotFill: boolean;
+    badgeOn: boolean;
+    iconsLoad: boolean;
+    welcomeOpened: boolean;
   };
   consoleErrors: ConsoleError[];
 };
@@ -140,7 +179,10 @@ async function main(): Promise<number> {
     const { id: extensionId } = (await cdp.send("Extensions.loadUnpacked", {
       path: EXTENSION_DIR,
     })) as { id: string };
+    const apiBase = await readApiBase();
     const worker = await serviceWorker(contextB, extensionId);
+    const welcome = await checkWelcomeTab(contextB, extensionId);
+    step(`welcome tab on install: ${welcome ? welcome.url : "none"}`);
     worker.on("console", (message) => {
       if (message.type() === "error") {
         errors.push({
@@ -153,9 +195,17 @@ async function main(): Promise<number> {
       }
     });
     step(
-      `B loaded the extension ${extensionId}; switch ON, brush ${BRUSH}, delay ${START_DELAY_MS} ms`,
+      `B loaded the extension ${extensionId} (API ${apiBase}); switch ON, brush auto, delay ${START_DELAY_MS} ms`,
     );
     await worker.evaluate(writeSettings, B_SETTINGS);
+    await sleep(500); // the badge follows the settings change
+    const toolbarButton = {
+      badge: await worker.evaluate(readBadge),
+      setIconOn: await worker.evaluate(trySetIcon, iconPaths(true)),
+      setIconOff: await worker.evaluate(trySetIcon, iconPaths(false)),
+    };
+    await worker.evaluate(trySetIcon, iconPaths(true)); // back to what ON shows
+    step(`toolbar button: ${JSON.stringify(toolbarButton)}`);
 
     const a = await openPlayer(
       await browserA.newContext({ viewport: { width: 1200, height: 800 } }),
@@ -175,7 +225,8 @@ async function main(): Promise<number> {
       LOBBY_SELECTORS.inviteLink,
     );
     const inviteUrl = await a.page.inputValue(LOBBY_SELECTORS.inviteLink);
-    await a.page.fill(LOBBY_SELECTORS.customWords, CUSTOM_WORDS.join(", "));
+    step(`custom words: "${WORDS_FIELD}"`);
+    await a.page.fill(LOBBY_SELECTORS.customWords, WORDS_FIELD);
     await a.page.press(LOBBY_SELECTORS.customWords, "Tab"); // the game reads it on change
     await a.page.check(LOBBY_SELECTORS.customWordsOnly);
 
@@ -194,9 +245,28 @@ async function main(): Promise<number> {
 
     step("A starts the game");
     await a.page.click(LOBBY_SELECTORS.startGame);
-    const firstDrawer = (await waitForWordChoice([a, b], 30_000)).name;
+    let firstDrawer: PlayerName;
+    try {
+      firstDrawer = (await waitForWordChoice([a, b], 30_000)).name;
+    } catch (error) {
+      await a.page.screenshot({ path: `${OUT_DIR}page-A-no-start.png` });
+      const said = await a.page.evaluate(() =>
+        document.body.innerText
+          .split("\n")
+          .filter((line) => /word/i.test(line))
+          .slice(0, 10),
+      );
+      step(`the game didn't start; lines on A's page about words: ${JSON.stringify(said)}`);
+      throw error;
+    }
+    const offeredAll: string[] = [];
     let aTurn: Results["aTurn"] = null;
     if (firstDrawer === "A") {
+      offeredAll.push(
+        ...(await a.page.locator(LOBBY_SELECTORS.wordChoice).allTextContents()).map((w) =>
+          w.trim(),
+        ),
+      );
       const word =
         (await a.page.locator(LOBBY_SELECTORS.wordChoice).first().textContent())?.trim() ?? "";
       step(`A is offered words first: A picks "${word}", B guesses it to end A's turn`);
@@ -210,6 +280,7 @@ async function main(): Promise<number> {
 
     const choices = b.page.locator(LOBBY_SELECTORS.wordChoice);
     const offered = (await choices.allTextContents()).map((word) => word.trim());
+    offeredAll.push(...offered);
     step(`B is offered ${offered.join(" / ")} and picks the first`);
     await choices.first().click();
     const turnState = await waitForTurn(b, 10_000);
@@ -233,8 +304,15 @@ async function main(): Promise<number> {
         `(shown at ${canvas.cssWidth}×${canvas.cssHeight}), blank white: ${before.nonWhite === 0}`,
     );
 
-    step("during the start delay: select fill, red and the smallest size on B's toolbar");
-    const preselect = await preselectWrongControls(b.page);
+    // Spec 03 §4, worked out here on its own: "auto" is 4 below a 600 px wide canvas, else 10.
+    const expectedSize = canvas.width < 600 ? 4 : 10;
+    const expectedPreset = BRUSH_SIZES.indexOf(expectedSize as (typeof BRUSH_SIZES)[number]);
+    const wrongPreset = expectedPreset === 0 ? BRUSH_SIZES.length - 1 : 0;
+    step(
+      `during the start delay: select fill, red and size ${BRUSH_SIZES[wrongPreset]} on B's toolbar ` +
+        `(expecting the extension to pick ${expectedSize})`,
+    );
+    const preselect = await preselectWrongControls(b.page, wrongPreset);
     const afterPreselect = await b.page.evaluate(readToolbar, SELECTORS);
     step(
       `preselected in ${Date.now() - turnSeenAt} ms after the turn: ${JSON.stringify(preselect)}`,
@@ -258,36 +336,66 @@ async function main(): Promise<number> {
     };
     const afterDrawing = await b.page.evaluate(readToolbar, SELECTORS);
     const extensionEvents = await b.page.evaluate(readUntrustedEvents);
+    const popup = await checkPopup(contextB, extensionId);
+    step(`popup: ${JSON.stringify(popup)}`);
+    const selectedPresets = afterDrawing.sizes.flatMap((size, index) =>
+      size.className.split(/\s+/).includes("selected") ? [index] : [],
+    );
+    const presetIconScales = afterDrawing.sizes.map((size) => size.iconScale);
+    const lowered = CUSTOM_WORDS.map((w) => w.toLowerCase());
 
     const inkOk = (check: (value: Ink) => boolean) => check(ink.A) && check(ink.B);
     const results: Results = {
       date: new Date().toISOString(),
       browser: `${CHANNEL} ${contextB.browser()!.version()}`,
-      extension: { id: extensionId, shimInstalled, settings: B_SETTINGS },
+      extension: { id: extensionId, apiBase, shimInstalled, settings: B_SETTINGS },
+      welcome,
+      toolbarButton,
       inviteUrl,
       customWords: CUSTOM_WORDS,
+      customWordsField: WORDS_FIELD,
+      offeredFromList: offeredAll.every((w) => lowered.includes(w.toLowerCase())),
       firstDrawer,
       aTurn,
       wordsOfferedToB: offered,
       word,
-      forced: CUSTOM_WORDS.includes(word.toLowerCase()),
+      forced: lowered.includes(word.toLowerCase()),
       turnState,
       canvasBeforeDrawing: { ...before, blankWhite: before.nonWhite === 0 },
       statusTimeline: statuses.timeline,
       preselect,
       extensionEvents,
+      brush: {
+        canvasWidth: canvas.width,
+        expectedSize,
+        expectedPreset,
+        selectedPresets,
+        presetIconScales,
+      },
+      popup,
       toolbar: { atTurnStart, afterPreselect, afterDrawing },
       inkAfter5s: ink,
       verdict: {
         done: final?.kind === "done",
         // Black ink and none of the red that was selected.
         colorSelected: inkOk((i) => i.black > 0 && i.red === 0),
-        // Lines about 32 px wide, not the 4 px preset selected before.
-        sizeSelected: inkOk(
-          (i) => i.thicknessMedian >= BRUSH * 0.75 && i.thicknessMedian <= BRUSH * 1.5,
+        sizeSelected: selectedPresets.length === 1 && selectedPresets[0] === expectedPreset,
+        // Lines about the expected width, not the preset selected before.
+        lineWidth: inkOk(
+          (i) =>
+            i.thicknessMedian >= expectedSize * 0.75 && i.thicknessMedian <= expectedSize * 1.5,
         ),
+        presetsInOrder:
+          presetIconScales.length === BRUSH_SIZES.length &&
+          presetIconScales.every(
+            (scale, i) =>
+              scale !== null && (i === 0 || scale > (presetIconScales[i - 1] ?? Infinity)),
+          ),
         // A flood fill would cover most of the canvas.
         brushNotFill: inkOk((i) => i.inkFraction > 0 && i.inkFraction < 0.5),
+        badgeOn: toolbarButton.badge === BADGE_ON_TEXT,
+        iconsLoad: toolbarButton.setIconOn === "ok" && toolbarButton.setIconOff === "ok",
+        welcomeOpened: welcome !== null,
       },
       consoleErrors: errors,
     };
@@ -307,6 +415,59 @@ async function serviceWorker(context: BrowserContext, extensionId: string): Prom
     context.serviceWorkers().find(ours) ??
     (await context.waitForEvent("serviceworker", { predicate: ours, timeout: 10_000 }))
   );
+}
+
+/** The API origin the build asks permission for: the one its background fetches. */
+async function readApiBase(): Promise<string> {
+  const manifest = JSON.parse(await readFile(join(EXTENSION_DIR, "manifest.json"), "utf8")) as {
+    host_permissions: string[];
+  };
+  return (
+    manifest.host_permissions
+      .find((origin) => !origin.includes("skribbl.io"))
+      ?.replace(/\/\*$/, "") ?? "?"
+  );
+}
+
+/** T5.5: installing opens welcome.html. Screenshots it, then closes it so B's game tab is in front. */
+async function checkWelcomeTab(
+  context: BrowserContext,
+  extensionId: string,
+): Promise<Results["welcome"]> {
+  const url = `chrome-extension://${extensionId}/welcome.html`;
+  const page =
+    context.pages().find((p) => p.url() === url) ??
+    (await context
+      .waitForEvent("page", { predicate: (p) => p.url() === url, timeout: 5_000 })
+      .catch(() => null));
+  if (page === null) return null;
+  await page.waitForLoadState();
+  await sleep(300); // the shortcut is filled in from commands.getAll
+  const shortcut = await page.locator("#shortcut").textContent();
+  await page.screenshot({ path: `${OUT_DIR}welcome.png`, fullPage: true });
+  await page.close();
+  return { url, shortcut };
+}
+
+/** T5.2: the popup page, in a tab of its own, after the turn. */
+async function checkPopup(context: BrowserContext, extensionId: string): Promise<Results["popup"]> {
+  const page = await context.newPage();
+  try {
+    await page.setViewportSize({ width: 360, height: 520 });
+    await page.goto(`chrome-extension://${extensionId}/popup.html`);
+    await page.waitForFunction(() => document.querySelector("#status")?.textContent !== "…");
+    await sleep(300);
+    await page.screenshot({ path: `${OUT_DIR}popup.png`, fullPage: true });
+    return {
+      status: (await page.locator("#status").textContent()) ?? "",
+      switchChecked: await page.locator("#switch").getAttribute("aria-checked"),
+      shortcut: (await page.locator("#shortcut").textContent()) ?? "",
+    };
+  } catch {
+    return null;
+  } finally {
+    await page.close();
+  }
 }
 
 async function openPlayer(
@@ -381,7 +542,7 @@ type Preselect = {
  * Fill tool, the reddest swatch, the smallest size. A trusted click (as a user would) when the
  * control can take one within 2 s; otherwise the event the game reacts to, dispatched.
  */
-async function preselectWrongControls(page: Page): Promise<Preselect> {
+async function preselectWrongControls(page: Page, sizeIndex: number): Promise<Preselect> {
   const press = async (
     selector: string,
     index: number,
@@ -404,13 +565,15 @@ async function preselectWrongControls(page: Page): Promise<Preselect> {
     type: "pointerdown",
     init: { button: 0, buttons: 1, isPrimary: true },
   });
-  // The size presets may sit in a menu: open it first if the smallest preset isn't showing.
-  const smallest = page.locator(SELECTORS.sizes).first();
-  if (!(await smallest.isVisible())) {
+  // The size presets may sit in a menu: open it first if the preset isn't showing.
+  const preset = page.locator(SELECTORS.sizes).nth(sizeIndex);
+  if (!(await preset.isVisible())) {
     const shown = page.locator(SELECTORS.sizes).filter({ visible: true }).first();
     if (await shown.isVisible()) await shown.click({ timeout: 2_000 }).catch(() => {});
   }
-  const size = await press(SELECTORS.sizes, 0, `size ${BRUSH_SIZES[0]}`, { type: "click" });
+  const size = await press(SELECTORS.sizes, sizeIndex, `size ${BRUSH_SIZES[sizeIndex]}`, {
+    type: "click",
+  });
   return { tool, color, size };
 }
 
@@ -469,6 +632,19 @@ function printSummary(results: Results): void {
         `other ${ink.other}), line width ~${ink.thicknessMedian} px`,
     );
   }
+  const { brush } = results;
+  console.log(
+    `brush: canvas width ${brush.canvasWidth} → auto ${brush.expectedSize} (preset ${brush.expectedPreset}); ` +
+      `selected preset(s) ${JSON.stringify(brush.selectedPresets)} = ` +
+      `${brush.selectedPresets.map((i) => BRUSH_SIZES[i]).join(", ")}; preset icon scales ${JSON.stringify(brush.presetIconScales)}`,
+  );
+  console.log(
+    `custom words "${results.customWordsField}"; offered ${JSON.stringify(results.wordsOfferedToB)}, all from the list: ${results.offeredFromList}`,
+  );
+  console.log(
+    `toolbar button ${JSON.stringify(results.toolbarButton)}; welcome ${JSON.stringify(results.welcome)}`,
+  );
+  console.log(`popup ${JSON.stringify(results.popup)}`);
   console.log(`verdict: ${JSON.stringify(results.verdict)}`);
   const fromUs = results.consoleErrors.filter((e) =>
     /chrome-extension:\/\/|^B service worker$/.test(`${e.source} ${e.player}`),
@@ -489,7 +665,25 @@ declare const chrome: {
     sync: { set(items: Record<string, unknown>): Promise<void> };
     session: { get(key: string): Promise<Record<string, unknown>> };
   };
+  action: {
+    getBadgeText(details: object): Promise<string>;
+    setIcon(details: { path: Record<string, string> }): Promise<void>;
+  };
 };
+
+function readBadge(): Promise<string> {
+  return chrome.action.getBadgeText({});
+}
+
+/** "ok", or the error: showSwitch drops failures, so a wrong path would go unseen otherwise. */
+async function trySetIcon(path: Record<string, string>): Promise<string> {
+  try {
+    await chrome.action.setIcon({ path });
+    return "ok";
+  } catch (error) {
+    return String(error);
+  }
+}
 
 function writeSettings(settings: Settings): Promise<void> {
   return chrome.storage.sync.set({ settings });
@@ -569,7 +763,8 @@ function findReddestSwatch(selector: string): { index: number; color: string } {
 
 type Toolbar = {
   tools: { className: string; visible: boolean }[];
-  sizes: { className: string; visible: boolean; html: string }[];
+  /** `iconScale`: the preset icon's background-size in %, which grows with the size. */
+  sizes: { className: string; visible: boolean; html: string; iconScale: number | null }[];
   /** Background colors of elements in the toolbar whose id or class says "preview". */
   previews: { id: string; className: string; backgroundColor: string }[];
 };
@@ -585,11 +780,18 @@ function readToolbar(selectors: typeof SELECTORS): Toolbar {
       className: element.className,
       visible: visible(element),
     })),
-    sizes: [...document.querySelectorAll(selectors.sizes)].map((element) => ({
-      className: element.className,
-      visible: visible(element),
-      html: element.outerHTML.slice(0, 200),
-    })),
+    sizes: [...document.querySelectorAll(selectors.sizes)].map((element) => {
+      const icon = element.querySelector<HTMLElement>("*");
+      const scale = icon
+        ? parseFloat(icon.style.backgroundSize || getComputedStyle(icon).backgroundSize)
+        : NaN;
+      return {
+        className: element.className,
+        visible: visible(element),
+        html: element.outerHTML.slice(0, 200),
+        iconScale: Number.isFinite(scale) ? scale : null,
+      };
+    }),
     previews: [...(toolbar?.querySelectorAll("[id*='preview'], [class*='preview']") ?? [])].map(
       (element) => ({
         id: element.id,

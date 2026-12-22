@@ -1,6 +1,12 @@
 // GET /api/v1/drawing (spec 04 §4), against the committed data and alias file.
 import { readFileSync } from "node:fs";
-import type { ApiError, CategoryData, DataIndex, DrawingResponse } from "@autosketch/shared";
+import type {
+  AllDrawingsResponse,
+  ApiError,
+  CategoryData,
+  DataIndex,
+  DrawingResponse,
+} from "@autosketch/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GET } from "../app/api/v1/drawing/route";
 import { loadCategory, pickDrawing } from "../lib/drawings";
@@ -138,5 +144,53 @@ describe("random pick and cache", () => {
   it("reads each category file once and caches it", async () => {
     expect(loadCategory("bicycle")).toBe(loadCategory("bicycle"));
     expect(await loadCategory("bicycle")).toBe(await loadCategory("bicycle"));
+  });
+});
+
+describe("all=1: every drawing of the category", () => {
+  const all = async (query: string) => {
+    const response = await get(`${query}&all=1`);
+    return { response, result: (await response.json()) as AllDrawingsResponse };
+  };
+
+  it("returns the category's 30 drawings in the file's order, with day-long CDN caching", async () => {
+    const random = vi.spyOn(Math, "random");
+    const { response, result } = await all(word("Kittens"));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("public, s-maxage=86400");
+    if (!result.matched) throw new Error("expected a match");
+    expect(result).toMatchObject({
+      word: "Kittens",
+      category: "cat",
+      via: "plural",
+      attribution: "Quick, Draw! by Google Creative Lab, CC BY 4.0",
+    });
+    expect(result).not.toHaveProperty("drawing");
+    const { drawings } = read<CategoryData>("cat.json");
+    expect(result.drawings).toHaveLength(30);
+    expect(result.drawings).toEqual(
+      drawings.map(({ id, strokes }) => ({ id, strokes, width: 256, height: 256 })),
+    );
+    expect(random).not.toHaveBeenCalled();
+  });
+
+  it("answers no-category and unsupported-language as without all=1", async () => {
+    const noMatch = await all(word("xyzzy"));
+    expect(noMatch.result).toEqual({ matched: false, word: "xyzzy", reason: "no-category" });
+    expect(noMatch.response.headers.get("cache-control")).toBe("public, s-maxage=86400");
+    const german = await all(`${word("cat")}&lang=de`);
+    expect(german.result).toEqual({ matched: false, reason: "unsupported-language" });
+  });
+
+  it("still rejects a bad word with a 400", async () => {
+    const response = await get("?word=&all=1");
+    expect(response.status).toBe(400);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it.each(["0", "true", "", "yes"])("gives one drawing for all=%j", async (value) => {
+    const response = await get(`${word("cat")}&all=${value}`);
+    expect(response.headers.get("cache-control")).toBe("public, s-maxage=60");
+    expect(await body(response)).toHaveProperty("drawing");
   });
 });

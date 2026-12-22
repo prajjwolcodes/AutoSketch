@@ -1,0 +1,56 @@
+/* The welcome page (spec 05 §4). */
+:root {
+  color-scheme: light dark;
+}
+
+/* On body, not :root: Chrome gives extension pages its own `body { font-size: 75% }`. */
+body {
+  font:
+    16px/1.55 system-ui,
+    sans-serif;
+}
+
+.welcome {
+  max-width: 640px;
+  margin: 40px auto;
+  padding: 0 20px;
+}
+
+h1 {
+  font-size: 28px;
+}
+
+h2 {
+  margin-top: 28px;
+  font-size: 19px;
+}
+
+.lead {
+  font-size: 18px;
+}
+
+kbd {
+  font: inherit;
+  font-weight: 600;
+}
+
+.warning {
+  margin-top: 28px;
+  padding: 4px 16px;
+  border-left: 4px solid #f59e0b;
+  background: color-mix(in srgb, #f59e0b 12%, transparent);
+}
+
+.warning h2 {
+  margin-top: 12px;
+}
+
+.about {
+  margin-top: 36px;
+  font-size: 13px;
+  color: color-mix(in srgb, currentColor 70%, transparent);
+}
+
+a {
+  color: inherit;
+}

@@ -1,5 +1,6 @@
 import { defineConfig } from "wxt";
 import { resolveApiBase } from "./src/api-base";
+import { TOGGLE_COMMAND, iconPaths } from "./src/background/switch";
 import { SKRIBBL_MATCHES } from "./src/skribbl/selectors";
 
 /**
@@ -12,7 +13,6 @@ import { SKRIBBL_MATCHES } from "./src/skribbl/selectors";
 const EXTENSION_PUBLIC_KEY =
   "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApivJrZX8D0hHnrBgKKimzWntQECH+5eCvt2IGf+i7iERnJqcDVeRCelyRb7rQYbN0IDjmcEr18/Yo8HhOnnYt+c3WkxeL/tb5hobmO6I3jxIEL8ImT3rdzE7Sf0l+z+gzEu37wa1zKxLeyT2MU16o3715Gmzgc17kICng1yAeL3Ie2yBYCDXUKZ95GF7Iv0qyM5Sz5UUSFXx9mJgN8jtQg8adxkKYMfJnEARWO6lIzD7xGSzFoUDegNuNRr94X+QSv7syR/4NJYcoNTemmJ/C2nNptLJp89apZh9sDKsxlZ34DVODofUGyl2lJRRWfsHS3vlWMtmNHQDG42rZpbR5wIDAQAB";
 
-// The keyboard command and action (docs/specs/05-extension-ui.md §1) come with T5.3.
 export default defineConfig({
   srcDir: "src",
   // Keep WXT's dev server off :3000, which `pnpm --filter api dev` uses.
@@ -24,6 +24,15 @@ export default defineConfig({
     permissions: ["storage"],
     // The API origin must match what the background fetches (src/api-base.ts).
     host_permissions: [...SKRIBBL_MATCHES, `${resolveApiBase(process.env.WXT_API_BASE)}/*`],
+    commands: {
+      [TOGGLE_COMMAND]: {
+        suggested_key: { default: "Alt+Shift+D" },
+        description: "Turn AutoSketch on or off",
+      },
+    },
+    // Grey until the background has read the switch (it starts OFF). WXT adds `icons` from
+    // public/icon/ and the popup from entrypoints/popup/.
+    action: { default_title: "AutoSketch", default_icon: iconPaths(false) },
     key: EXTENSION_PUBLIC_KEY,
   }),
 });
