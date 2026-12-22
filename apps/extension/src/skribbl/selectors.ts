@@ -50,6 +50,8 @@ export const LOBBY_SELECTORS = {
   customWordsOnly: "#item-settings-customwordsonly",
   /** The chat box; a guess is typed here and sent with Enter. */
   chatInput: "#game-chat .chat-form input",
+  /** Store screenshots only (T7.3): the page's frames, where its third-party ads load. */
+  adFrames: "iframe",
 } as const;
 
 /** The pages our content scripts run on (spec 05 §1). */

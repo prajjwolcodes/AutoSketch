@@ -9,6 +9,7 @@
     "build": "wxt build",
     "zip": "wxt zip",
     "zip:edge": "wxt zip -b edge",
+    "zip:store": "node scripts/zip-store.ts",
     "check:build": "wxt build && wxt build -b edge && node scripts/check-build.ts",
     "test": "vitest run --passWithNoTests",
     "e2e:live": "wxt build && node e2e/live-smoke.ts",

@@ -235,6 +235,7 @@ room. They live in `LOBBY_SELECTORS` in `selectors.ts`.
 | `customWords` | `#item-settings-customwords` | Lobby textarea (creator only): "Minimum of 10 words. 1-32 characters per word! 20000 characters maximum. Separated by a , (comma)" |
 | `customWordsOnly` | `#item-settings-customwordsonly` | Lobby checkbox "Use custom words only" |
 | `chatInput` | `#game-chat .chat-form input` | The chat box ("Type your guess here..."); a guess is typed here and sent with Enter |
+| `adFrames` | `iframe` | *(T7.3, 2026-12-22)* The page's frames, where its third-party ads load (seen in the chat column and above the game). The store screenshots hide them (visibility only, so nothing moves) |
 
 Observed on 2026-12-21 (not relied on by the extension):
 - **Start** was enabled as soon as the room existed. The game then showed "Round 1" for about 3 s.

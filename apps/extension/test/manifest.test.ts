@@ -7,8 +7,7 @@ async function manifest() {
   const { manifest } = config;
   if (typeof manifest !== "function")
     throw new Error("wxt.config.ts: manifest should be a function");
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- ours ignores WXT's ConfigEnv argument
-  return manifest(undefined as any);
+  return manifest({ mode: "production", command: "build", browser: "chrome", manifestVersion: 3 });
 }
 
 afterEach(() => {
@@ -22,6 +21,15 @@ describe("manifest", () => {
       permissions: ["storage"],
       host_permissions: ["https://skribbl.io/*", "https://auto-sketch.vercel.app/*"],
     });
+  });
+
+  it("fixes the ID with our key, except in store builds (spec 06 §4)", async () => {
+    const usual = await manifest();
+    expect(usual.key).toMatch(/^MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA/);
+    vi.stubEnv("AUTOSKETCH_STORE", "1"); // as scripts/zip-store.ts sets it
+    const store = await manifest();
+    expect(store).not.toHaveProperty("key");
+    expect({ ...store, key: usual.key }).toEqual(usual);
   });
 
   it("uses WXT_API_BASE from apps/extension/.env for the API's host permission", async () => {

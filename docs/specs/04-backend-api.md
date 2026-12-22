@@ -176,6 +176,26 @@ Returns `index.json` plus the alias keys: `{ version, dataHash, generatedAt, cat
 `aliases` being the alias table's keys, sorted (not the deny list). Type `CategoriesResponse`.
 `Cache-Control: public, s-maxage=86400` (it changes only with a deploy).
 
+### `GET /privacy` *(T7.3, 2026-12-22)*
+The privacy statement, linked from the store listings and the README.
+- **Files:** `app/privacy/page.tsx`, with the root layout `app/layout.tsx` (pages need one; the API
+  routes don't use it).
+- **Serving:** static, prerendered at build time. It is outside the proxy's matcher (`/api/:path*`),
+  so it is never rate-limited.
+- **What it says:**
+  - Only the word leaves the browser, and only while the switch is on.
+  - The server uses the word to find a drawing and doesn't store it.
+  - The IP address is used for the rate limit (60 a minute) and deleted within 60 s. These numbers
+    come from `RATE_LIMIT` and `RATE_WINDOW_MS` in `lib/rate-limit.ts`.
+  - Vercel's own request logs hold the URL (so the word) and maybe the IP for a short time, under
+    Vercel's rules. Answers are cached in its network by word for up to a day.
+  - Upstash runs the rate-limit counter.
+  - Settings are in the browser's sync storage; status and drawings are in session storage.
+  - Quick, Draw! credit; not affiliated with skribbl.io or Google.
+- **Tests:** `test/privacy.test.tsx` renders the page and checks these statements against the
+  code's values.
+- **Date:** change the page's date whenever its content changes.
+
 CORS and the rate limit below apply to every `/api/*` route. They live in `apps/api/proxy.ts`
 (Next.js 16's name for middleware; logic in `lib/guard.ts`, `lib/cors.ts` and the rate-limit files below),
 which runs on Node before the route. On Vercel it also runs before the CDN cache, so it sees every
@@ -254,7 +274,7 @@ return {0, oldest[2] + window - now}                           -- rejected, ms u
   add up to 500 ms to every request. No retries: the next request tries again. Availability wins
   over the limit; the CDN and Vercel's own protections still apply.
 
-**Code:** `lib/rate-limit.ts` (the in-memory limiter, kept for "not configured"),
+**Code:** `lib/rate-limit.ts` (the limit's numbers, and the in-memory limiter kept for "not configured"),
 `lib/redis-rate-limit.ts` (the script and fail-open), `lib/limiter.ts` (picks one from the
 environment), `lib/guard.ts` (now async), `proxy.ts`.
 

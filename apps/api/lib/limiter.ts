@@ -1,11 +1,7 @@
 // Picks the rate limiter from the environment (docs/specs/04-backend-api.md §4 "Abuse limits"):
 // Upstash Redis when a REST URL and token are set, otherwise per-instance memory.
-import { RateLimiter, type RateLimitVerdict } from "./rate-limit";
+import { RATE_LIMIT, RATE_WINDOW_MS, RateLimiter, type RateLimitVerdict } from "./rate-limit";
 import { RedisRateLimiter, upstashRunner, type ScriptRunner } from "./redis-rate-limit";
-
-/** Requests per IP per rolling minute. */
-export const RATE_LIMIT = 60;
-export const RATE_WINDOW_MS = 60_000;
 
 export type Limiter = {
   check(key: string): RateLimitVerdict | Promise<RateLimitVerdict>;

@@ -36,6 +36,11 @@ for `ALLOWED_ORIGINS`, spec 04 §4). The matching private key is `apps/extension
 gitignored (`*.pem`) and never committed; it is only needed to pack a `.crx` with this ID. Store items
 get their IDs from the stores (spec 06 §4).
 
+*(T7.3, 2026-12-22)* **Store builds have no `key`.** `pnpm --filter extension zip:store` sets
+`AUTOSKETCH_STORE=1` (`scripts/zip-store.ts`). `wxt.config.ts` then leaves `key` out and writes
+`.output/<browser>-mv3-store/` and `…-<browser>-store.zip`. Everything else is the production build,
+byte for byte.
+
 Content scripts (WXT `defineContentScript`):
 - `skribbl.content.ts`: `matches: ["https://skribbl.io/*"]`, `runAt: "document_idle"`,
   `noScriptStartedPostMessage: true` *(T6.1, 2026-12-22)*. By default WXT announces each start of

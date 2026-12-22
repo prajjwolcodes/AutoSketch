@@ -20,6 +20,7 @@
   "devDependencies": {
     "@types/node": "catalog:",
     "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "ioredis": "^6.2.0",
     "ioredis-mock": "^9.0.0",
     "typescript": "catalog:",

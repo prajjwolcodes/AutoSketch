@@ -57,6 +57,14 @@ export function permissionProblems(
   return problems;
 }
 
+/**
+ * What is wrong with a store build's manifest (spec 06 §4): it must not carry our `key`, because
+ * the store gives the item its own key and ID.
+ */
+export function storeProblems(manifest: Record<string, unknown>): string[] {
+  return "key" in manifest ? ["has a key; a store zip must not (spec 06 §4)"] : [];
+}
+
 export type SizedFile = { path: string; bytes: number };
 
 /** Total bytes, and whether they are under the limit. */

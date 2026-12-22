@@ -2,16 +2,24 @@
 // builds Chrome and Edge first). Prints each file's size and the totals, and exits 1 if a build is
 // over PRD NFR3's 300 KB or its manifest asks for other access than spec 05 §1. Zips in .output/
 // (`pnpm --filter extension zip`) are listed too, for the record.
+// Store builds (`pnpm --filter extension zip:store`, spec 06 §4) are checked too, if present: no
+// `key`, and the production API whatever apps/extension/.env says.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolveApiBase } from "../src/api-base.ts";
-import { permissionProblems, sizeTotal, specPermissions, type SizedFile } from "./build-check.ts";
+import { DEFAULT_API_BASE, resolveApiBase } from "../src/api-base.ts";
+import {
+  permissionProblems,
+  sizeTotal,
+  specPermissions,
+  storeProblems,
+  type SizedFile,
+} from "./build-check.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const OUTPUT = join(ROOT, ".output");
 const SPEC = fileURLToPath(new URL("../../../docs/specs/05-extension-ui.md", import.meta.url));
-const TARGETS = ["chrome-mv3", "edge-mv3"];
+const TARGETS = ["chrome-mv3", "edge-mv3", "chrome-mv3-store", "edge-mv3-store"];
 
 /** WXT_API_BASE as the build saw it: the environment, else apps/extension/.env. */
 function apiBase(): string {
@@ -33,7 +41,7 @@ function walk(dir: string): SizedFile[] {
 }
 
 const kb = (bytes: number) => `${(bytes / 1000).toFixed(2)} KB`;
-const expected = specPermissions(readFileSync(SPEC, "utf8"), apiBase());
+const spec = readFileSync(SPEC, "utf8");
 let failed = false;
 let checked = 0;
 
@@ -50,7 +58,12 @@ for (const target of TARGETS) {
     string,
     unknown
   >;
-  const problems = permissionProblems(manifest, expected);
+  const store = target.endsWith("-store");
+  const expected = specPermissions(spec, store ? DEFAULT_API_BASE : apiBase());
+  const problems = [
+    ...permissionProblems(manifest, expected),
+    ...(store ? storeProblems(manifest) : []),
+  ];
   console.log(`\n${target}: ${files.length} files, ${kb(size.total)} of ${kb(size.limit)}`);
   for (const file of files) {
     console.log(
@@ -59,10 +72,13 @@ for (const target of TARGETS) {
   }
   console.log(`  permissions ${JSON.stringify(manifest.permissions ?? [])}`);
   console.log(`  host_permissions ${JSON.stringify(manifest.host_permissions ?? [])}`);
+  console.log(`  key ${"key" in manifest ? "present (fixed ID)" : "absent"}`);
   if (!size.ok) problems.push(`${kb(size.total)} is not under ${kb(size.limit)} (PRD NFR3)`);
   for (const problem of problems) console.log(`  PROBLEM: ${problem}`);
   if (problems.length === 0)
-    console.log("  OK: under the size limit, access exactly as spec 05 §1");
+    console.log(
+      `  OK: under the size limit, access exactly as spec 05 §1${store ? ", no key" : ""}`,
+    );
   failed ||= problems.length > 0;
 }
 

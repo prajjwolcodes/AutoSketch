@@ -34,7 +34,15 @@ Use two Chrome profiles in a **private** skribbl.io room you create.
 
 ## 4. Release
 1. Bump `version` in `apps/extension/package.json` (semver).
-2. `pnpm --filter extension zip` → `.output/autosketch-<version>-chrome.zip`.
+2. Zips (T7.3, 2026-12-22):
+   - **For the stores:** `pnpm --filter extension zip:store` →
+     `.output/autosketchextension-<version>-chrome-store.zip` and `-edge-store.zip`. These are the
+     production build with no `key` in the manifest (spec 05 §1), checked by `scripts/check-build.ts`
+     (permissions exactly as spec 05 §1, the production API, no `key`, under 300 KB). Use them for
+     every store upload, first or update: the store item has its own key and ID, not ours.
+   - **For a GitHub release:** `pnpm --filter extension zip` →
+     `.output/autosketchextension-<version>-chrome.zip`, with the `key`, so a "Load unpacked"
+     install has the fixed ID `kjeiofaemfnadmmfhlechlebgalpfkgc`.
 3. Deploy the API: run `vercel --prod` from the **repository root**, not from `apps/api`. The Root
    Directory setting below already points Vercel at `apps/api`, and Vercel's docs say the CLI should
    not be run from the subdirectory in a monorepo. Set `ALLOWED_ORIGINS` to include the store extension ID.
@@ -50,12 +58,14 @@ Use two Chrome profiles in a **private** skribbl.io room you create.
      document that pins pnpm itself). Vercel labels Corepack support experimental. Keep `packageManager` in
      step with the pnpm the team uses.
    - Framework preset Next.js is detected automatically.
-4. Chrome Web Store: developer account (one-time US$5), upload zip, privacy practices = "word sent
-   to our API, nothing else", single purpose description, screenshots. Choose **Unlisted** if you
-   only want to share with friends by link. For the **first** upload of a new item, remove `key`
-   (spec 05 §1) from the zip's manifest: developers report the dashboard rejects it with "key field is
-   not allowed in manifest" on a new item, while updates accept it. These are community reports in the
-   Chromium extensions group, not official docs; check when you get there.
-5. Edge Add-ons: same zip, free account.
+4. Chrome Web Store: developer account (one-time US$5), upload the store zip, privacy practices =
+   "word sent to our API, nothing else", single purpose description, screenshots. Choose **Unlisted**
+   if you only want to share with friends by link. The listing's text, icon, screenshots and
+   suggested privacy answers are in `apps/extension/store/` (`listing.md`); the privacy policy URL
+   is `https://auto-sketch.vercel.app/privacy` (spec 04 §4). The store zip has no `key` (step 2):
+   developers report the dashboard rejects one with "key field is not allowed in manifest" on a new
+   item. These are community reports in the Chromium extensions group, not official docs; check when
+   you get there.
+5. Edge Add-ons: the Edge store zip, the same listing, free account.
 6. Fallback: attach the zip to a GitHub release with "Load unpacked" instructions.
 7. **Before publishing:** read skribbl.io's terms and the stores' current policies; the store can reject or remove the listing.

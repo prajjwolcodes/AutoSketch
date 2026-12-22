@@ -6,6 +6,7 @@ import {
   SIZE_LIMIT_BYTES,
   sizeTotal,
   specPermissions,
+  storeProblems,
 } from "../scripts/build-check";
 
 const API = "https://auto-sketch.vercel.app";
@@ -78,6 +79,15 @@ describe("permissionProblems", () => {
         expected,
       ),
     ).toEqual(["a content script also matches https://example.com/*"]);
+  });
+});
+
+describe("storeProblems", () => {
+  it("flags a key in a store build's manifest", () => {
+    expect(storeProblems({ permissions: ["storage"] })).toEqual([]);
+    expect(storeProblems({ permissions: ["storage"], key: "MIIB…" })).toEqual([
+      "has a key; a store zip must not (spec 06 §4)",
+    ]);
   });
 });
 

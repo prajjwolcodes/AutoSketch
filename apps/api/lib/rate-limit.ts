@@ -2,6 +2,10 @@
 // The state lives in one server instance's memory: on Vercel, each instance counts on its own.
 // Used when no Redis is configured (lib/limiter.ts), and as the reference in the Redis tests.
 
+/** Requests per IP per rolling minute (spec 04 §4). Here, free of imports, for app/privacy too. */
+export const RATE_LIMIT = 60;
+export const RATE_WINDOW_MS = 60_000;
+
 export type RateLimitVerdict =
   | { allowed: true; remaining: number }
   /** Redis failed, so the request was let through without being counted (redis-rate-limit.ts). */
