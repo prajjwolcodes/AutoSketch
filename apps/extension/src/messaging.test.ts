@@ -1,4 +1,4 @@
-import type { DrawingResponse, Status } from "@autosketch/shared";
+import type { GetDrawingReply, Status } from "@autosketch/shared";
 import { beforeEach, describe, expect, expectTypeOf, it } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { sendMessage } from "./messaging";
@@ -23,9 +23,9 @@ describe("sendMessage", () => {
     expect(reply).toEqual({ kind: "idle" });
   });
 
-  it("types GET_DRAWING replies as DrawingResponse", () => {
+  it("types GET_DRAWING replies as the API's answer or an error", () => {
     expectTypeOf(
       sendMessage<{ type: "GET_DRAWING"; word: string }>,
-    ).returns.resolves.toEqualTypeOf<DrawingResponse>();
+    ).returns.resolves.toEqualTypeOf<GetDrawingReply>();
   });
 });

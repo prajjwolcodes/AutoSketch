@@ -1,0 +1,611 @@
+// T4.6: the content script's state machine (docs/specs/01-architecture.md) on the fake page, with
+// fake timers, a fake background (getDrawing, reportStatus) and in-memory settings.
+import {
+  DEFAULT_SETTINGS,
+  fitStrokes,
+  planSchedule,
+  type DrawingResponse,
+  type GetDrawingReply,
+  type Settings,
+  type Status,
+  type Stroke,
+} from "@autosketch/shared";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { createController, type Controller } from "../src/content/controller";
+import { installPointerCaptureShim, SYNTHETIC_POINTER_ID } from "../src/skribbl/pointer-shim";
+import { SKRIBBL_CHANGED_STATUS, SELF_CHECK_GRACE_MS } from "../src/skribbl/self-check";
+import { TURN_DEBOUNCE_MS } from "../src/skribbl/turn-detector";
+import { createFakeGame, type FakeGame } from "./fixtures/fake-game";
+
+/** Counts MutationObservers that are observing, so tests can check none run while OFF. */
+class CountingObserver extends MutationObserver {
+  static created = 0;
+  static active = new Set<CountingObserver>();
+  constructor(callback: MutationCallback) {
+    super(callback);
+    CountingObserver.created += 1;
+  }
+  override observe(target: Node, options?: MutationObserverInit): void {
+    CountingObserver.active.add(this);
+    super.observe(target, options);
+  }
+  override disconnect(): void {
+    CountingObserver.active.delete(this);
+    super.disconnect();
+  }
+}
+
+/** A 24-point circle, a line and a dot (Quick, Draw! coordinates, 0–255). */
+const STROKES: Stroke[] = [
+  [
+    Array.from({ length: 24 }, (_, i) => Math.round(128 + 100 * Math.cos((2 * Math.PI * i) / 23))),
+    Array.from({ length: 24 }, (_, i) => Math.round(128 + 100 * Math.sin((2 * Math.PI * i) / 23))),
+  ],
+  [
+    [60, 200],
+    [200, 200],
+  ],
+  [[128], [100]],
+];
+
+function matched(word: string): DrawingResponse {
+  return {
+    matched: true,
+    word,
+    category: word,
+    via: "exact",
+    drawing: { id: "1", strokes: STROKES, width: 256, height: 256 },
+    attribution: "Quick, Draw! by Google, CC BY 4.0",
+  };
+}
+
+const DELAY_MS = 1_000;
+const ON: Settings = { ...DEFAULT_SETTINGS, enabled: true, startDelayMs: [DELAY_MS, DELAY_MS] };
+
+let game: FakeGame;
+let statuses: Status[];
+let stored: Settings;
+let listeners: Set<(settings: Settings) => void>;
+let getDrawing: Mock<(word: string) => Promise<GetDrawingReply>>;
+let controller: Controller;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal("MutationObserver", CountingObserver);
+  CountingObserver.created = 0;
+  CountingObserver.active.clear();
+  game = createFakeGame({ now: Date.now });
+  installPointerCaptureShim(); // after the fake, which replaces the capture methods
+  statuses = [];
+  stored = { ...DEFAULT_SETTINGS };
+  listeners = new Set();
+  getDrawing = vi.fn((word: string) => Promise.resolve<GetDrawingReply>(matched(word)));
+  controller = createController({
+    getDrawing: (word) => getDrawing(word),
+    reportStatus: (status) => statuses.push(status),
+    readSettings: () => Promise.resolve({ ...stored }),
+    watchSettings(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    now: Date.now,
+    random: () => 0.5,
+  });
+});
+
+afterEach(() => {
+  controller.stop();
+  game.dispose();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+/** Store new settings and tell the watchers, as chrome.storage.onChanged would. */
+function change(patch: Partial<Settings>): void {
+  stored = { ...stored, ...patch };
+  for (const listener of listeners) listener({ ...stored });
+}
+
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+const kinds = () => statuses.map((s) => s.kind);
+const pageEvents = () => game.getEvents().filter((e) => !e.isTrusted);
+const canvasEvents = () => pageEvents().filter((e) => e.target === "canvas");
+const clockText = () => document.querySelector<HTMLElement>("#game-clock .text")!;
+
+/** Switch on, start a turn and let the detector see it (50 ms debounce). */
+async function startTurn(word = "cat", seconds = 80): Promise<void> {
+  game.startMyTurn(word, seconds);
+  await wait(TURN_DEBOUNCE_MS);
+}
+
+/** Waits until the last status is `kind`, up to `limitMs`. */
+async function waitFor(kind: Status["kind"], limitMs = 20_000): Promise<void> {
+  for (let waited = 0; statuses.at(-1)?.kind !== kind; waited += 10) {
+    if (waited > limitMs) throw new Error(`no "${kind}" status: ${kinds().join(", ")}`);
+    await wait(10);
+  }
+}
+
+function stubCanvasPixels(fill: number | "no-context" | "throws"): void {
+  const { width, height } = game.canvas;
+  const context =
+    fill === "no-context"
+      ? null
+      : {
+          getImageData() {
+            if (fill === "throws") throw new DOMException("tainted", "SecurityError");
+            return { data: new Uint8ClampedArray(width * height * 4).fill(fill) };
+          },
+        };
+  Object.defineProperty(game.canvas, "getContext", { value: () => context, configurable: true });
+}
+
+describe("switched OFF", () => {
+  it("does nothing on the page: no observers, timers, events, messages or fetches", async () => {
+    await controller.start();
+    await startTurn();
+    await wait(10_000);
+    game.endTurn();
+    await startTurn("dog");
+    await wait(10_000);
+
+    expect(CountingObserver.created).toBe(0);
+    expect(statuses).toEqual([]);
+    expect(getDrawing).not.toHaveBeenCalled();
+    expect(pageEvents()).toEqual([]);
+    expect(game.getSegments()).toEqual([]);
+    game.endTurn();
+    expect(vi.getTimerCount()).toBe(0); // the fake's clock stopped; nothing of ours is pending
+  });
+
+  it("switching OFF stops observing and checking", async () => {
+    stored = { ...ON };
+    await controller.start();
+    expect(CountingObserver.active.size).toBeGreaterThan(0);
+    change({ enabled: false });
+    expect(statuses).toEqual([{ kind: "idle" }, { kind: "off" }]);
+    expect(CountingObserver.active.size).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("a turn", () => {
+  it("fetches, waits the start delay, draws in black, reports progress, done, then idle", async () => {
+    stored = { ...ON };
+    await controller.start();
+    expect(statuses).toEqual([{ kind: "idle" }]);
+
+    await startTurn("cat");
+    expect(getDrawing.mock.calls).toEqual([["cat"]]);
+    expect(statuses.slice(1, 3)).toEqual([
+      { kind: "fetching", word: "cat" },
+      { kind: "drawing", word: "cat", progress: 0 },
+    ]);
+    await wait(DELAY_MS - 1);
+    expect(pageEvents()).toEqual([]); // nothing before the start delay is over
+    await wait(1);
+    expect(pageEvents().length).toBeGreaterThan(0);
+
+    await waitFor("done");
+    const progress = statuses.filter((s) => s.kind === "drawing").map((s) => s.progress);
+    expect(progress).toHaveLength(1 + STROKES.length);
+    expect(progress).toEqual([...progress].sort((a, b) => a - b));
+    expect(progress.at(-1)).toBe(1);
+    expect(statuses.at(-1)).toEqual({ kind: "done", word: "cat" });
+
+    const segments = game.getSegments();
+    expect(new Set(segments.map((s) => s.stroke))).toEqual(new Set([0, 1, 2]));
+    // "auto" on the 800 px canvas is 10 (spec 03 §4).
+    expect(new Set(segments.map((s) => `${s.color} ${s.size}`))).toEqual(
+      new Set(["rgb(0, 0, 0) 10"]),
+    );
+    expect(canvasEvents().every((e) => e.pointerId === SYNTHETIC_POINTER_ID)).toBe(true);
+    expect(game.activePointer()).toBeNull();
+    expect(game.getErrors()).toEqual([]);
+
+    game.endTurn();
+    await wait(0);
+    expect(statuses.at(-1)).toEqual({ kind: "idle" });
+  });
+
+  it("draws the same word again on the next turn", async () => {
+    stored = { ...ON };
+    await controller.start();
+    await startTurn("cat");
+    await waitFor("done");
+    const firstTurn = game.getSegments().length;
+    game.endTurn();
+    await wait(0); // the game shows the results between turns; the detector sees the end
+    await startTurn("cat");
+    await waitFor("done");
+
+    expect(getDrawing).toHaveBeenCalledTimes(2);
+    expect(game.getSegments().length).toBe(2 * firstTurn);
+    expect(kinds().filter((k) => k === "done")).toHaveLength(2);
+  });
+
+  it("uses the brush and speed set when the delay ends", async () => {
+    stored = { ...ON };
+    await controller.start();
+    await startTurn("cat");
+    change({ brush: 32, speed: "natural" });
+    await waitFor("done");
+
+    expect(new Set(game.getSegments().map((s) => s.size))).toEqual(new Set([32]));
+    // Natural pauses are 120–300 ms; fast ones are 30 ms.
+    const downs = canvasEvents().filter((e) => e.type === "pointerdown");
+    const ups = canvasEvents().filter((e) => e.type === "pointerup");
+    expect(downs[1]!.time - ups[0]!.time).toBeGreaterThanOrEqual(120);
+  });
+
+  it("waits a delay drawn from startDelayMs", async () => {
+    stored = { ...ON, startDelayMs: [2_000, 4_000] }; // random() = 0.5 → 3 s
+    await controller.start();
+    await startTurn("cat");
+    await wait(2_999);
+    expect(pageEvents()).toEqual([]);
+    await wait(1);
+    expect(pageEvents().length).toBeGreaterThan(0);
+  });
+});
+
+describe("stopping mid-turn", () => {
+  it("turn ends while drawing: stops at once, releases the pointer, aborted turn-ended", async () => {
+    stored = { ...ON };
+    await controller.start();
+    await startTurn("cat");
+    await wait(DELAY_MS + 100); // into the circle
+    expect(game.activePointer()).toBe(SYNTHETIC_POINTER_ID);
+
+    game.endTurn();
+    await wait(0);
+    const sent = pageEvents().length;
+    expect(game.activePointer()).toBeNull();
+    expect(statuses.at(-1)).toEqual({ kind: "aborted", reason: "turn-ended" });
+
+    await wait(10_000);
+    expect(pageEvents()).toHaveLength(sent);
+    expect(statuses.at(-1)).toEqual({ kind: "aborted", reason: "turn-ended" }); // until the next turn
+    await startTurn("dog");
+    expect(statuses.at(-1)).toEqual({ kind: "drawing", word: "dog", progress: 0 });
+  });
+
+  it("turn ends during the start delay: nothing is sent to the page", async () => {
+    stored = { ...ON };
+    await controller.start();
+    await startTurn("cat");
+    await wait(DELAY_MS / 2);
+    game.endTurn();
+    await wait(10_000);
+
+    expect(pageEvents()).toEqual([]);
+    expect(statuses.at(-1)).toEqual({ kind: "aborted", reason: "turn-ended" });
+  });
+
+  it("turn ends while fetching: the late reply is ignored", async () => {
+    stored = { ...ON };
+    let answer!: (reply: GetDrawingReply) => void;
+    getDrawing.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    await controller.start();
+    await startTurn("cat");
+    expect(statuses.at(-1)).toEqual({ kind: "fetching", word: "cat" });
+    game.endTurn();
+    await wait(0);
+    answer(matched("cat"));
+    await wait(10_000);
+
+    expect(statuses.slice(-1)).toEqual([{ kind: "aborted", reason: "turn-ended" }]);
+    expect(pageEvents()).toEqual([]);
+  });
+
+  it("switched OFF while drawing: stops at once and reports off", async () => {
+    stored = { ...ON };
+    await controller.start();
+    await startTurn("cat");
+    await wait(DELAY_MS + 100);
+    expect(game.activePointer()).toBe(SYNTHETIC_POINTER_ID);
+
+    change({ enabled: false });
+    await wait(0);
+    const sent = pageEvents().length;
+    expect(game.activePointer()).toBeNull();
+    expect(statuses.at(-1)).toEqual({ kind: "off" });
+
+    await wait(10_000);
+    game.endTurn();
+    await startTurn("dog");
+    await wait(10_000);
+    expect(pageEvents()).toHaveLength(sent);
+    expect(statuses.at(-1)).toEqual({ kind: "off" });
+    expect(getDrawing).toHaveBeenCalledTimes(1);
+  });
+
+  it("stop() (extension reloaded) stops drawing and reports nothing more", async () => {
+    stored = { ...ON };
+    await controller.start();
+    await startTurn("cat");
+    await wait(DELAY_MS + 100);
+    const reported = statuses.length;
+
+    controller.stop();
+    await wait(0);
+    const sent = pageEvents().length;
+    expect(game.activePointer()).toBeNull();
+    change({ enabled: false });
+    change({ enabled: true });
+    await wait(10_000);
+    expect(statuses).toHaveLength(reported);
+    expect(pageEvents()).toHaveLength(sent);
+    expect(listeners.size).toBe(0);
+    expect(CountingObserver.active.size).toBe(0);
+  });
+
+  it("the turn ends between strokes before the detector notices: aborted turn-ended", async () => {
+    stored = { ...ON };
+    await controller.start();
+    await startTurn("cat");
+    await wait(DELAY_MS + 100);
+    // #game hidden (left the room) changes nothing the detector watches; the driver's
+    // before-each-stroke check catches it.
+    document.querySelector<HTMLElement>("#game")!.style.display = "none";
+    await wait(5_000);
+
+    expect(statuses.at(-1)).toEqual({ kind: "aborted", reason: "turn-ended" });
+    expect(new Set(game.getSegments().map((s) => s.stroke))).toEqual(new Set([0]));
+    game.endTurn(); // the detector catches up: the status stays until the next turn
+    await wait(0);
+    expect(statuses.at(-1)).toEqual({ kind: "aborted", reason: "turn-ended" });
+  });
+
+  it("turn ends as the last pointerup goes out: aborted, never done afterwards", async () => {
+    stored = { ...ON };
+    let ups = 0;
+    game.canvas.addEventListener("pointerup", () => {
+      if (++ups === STROKES.length) game.endTurn(); // its mutation callback runs before the driver returns
+    });
+    await controller.start();
+    await startTurn("cat");
+    await wait(10_000);
+
+    expect(ups).toBe(STROKES.length);
+    expect(statuses.at(-1)).toEqual({ kind: "aborted", reason: "turn-ended" });
+    expect(kinds()).not.toContain("done");
+  });
+});
+
+describe("turns that aren't drawn", () => {
+  it("no-match: nothing drawn until the turn ends, then idle", async () => {
+    stored = { ...ON };
+    getDrawing.mockResolvedValueOnce({ matched: false, word: "xylophone", reason: "no-category" });
+    await controller.start();
+    await startTurn("xylophone");
+    await wait(10_000);
+
+    expect(statuses.slice(1)).toEqual([
+      { kind: "fetching", word: "xylophone" },
+      { kind: "no-match", word: "xylophone" },
+    ]);
+    expect(pageEvents()).toEqual([]);
+    game.endTurn();
+    await wait(0);
+    expect(statuses.at(-1)).toEqual({ kind: "idle" });
+  });
+
+  it("an error reply is shown as the error status", async () => {
+    stored = { ...ON };
+    getDrawing.mockResolvedValueOnce({
+      error: "The AutoSketch server is busy; try again in a minute",
+    });
+    await controller.start();
+    await startTurn("cat");
+
+    expect(statuses.at(-1)).toEqual({
+      kind: "error",
+      message: "The AutoSketch server is busy; try again in a minute",
+    });
+    expect(pageEvents()).toEqual([]);
+    game.endTurn();
+    await wait(0);
+    expect(statuses.at(-1)).toEqual({ kind: "idle" });
+  });
+
+  it("no background to answer: error status", async () => {
+    stored = { ...ON };
+    getDrawing.mockRejectedValueOnce(new Error("Receiving end does not exist."));
+    await controller.start();
+    await startTurn("cat");
+
+    expect(statuses.at(-1)).toEqual({
+      kind: "error",
+      message: "AutoSketch couldn't get a drawing: Receiving end does not exist.",
+    });
+  });
+
+  it.each([
+    ["0", "no time on the clock"],
+    ["?", "a clock that doesn't parse"],
+  ])("no-time with %j: %s", async (text) => {
+    stored = { ...ON, startDelayMs: [500, 500] };
+    await controller.start();
+    await startTurn("cat");
+    clockText().textContent = text; // the fake's next tick is at 1,000 ms, after the plan at 550 ms
+    await wait(500);
+
+    expect(statuses.at(-1)).toEqual({ kind: "no-time", word: "cat" });
+    expect(pageEvents()).toEqual([]);
+    game.endTurn();
+    await wait(0);
+    expect(statuses.at(-1)).toEqual({ kind: "idle" });
+  });
+
+  it("plans with the clock read after the delay", async () => {
+    const fitted = fitStrokes({ strokes: STROKES }, game.canvas.width, game.canvas.height);
+    const plan = (secondsLeft: number) =>
+      planSchedule(fitted, { secondsLeft, speed: "fast", random: () => 0.5 });
+    expect(plan(3).strokes).not.toEqual([]);
+    expect(plan(1).strokes).toEqual([]);
+    stored = { ...ON, startDelayMs: [2_000, 2_000] };
+    await controller.start();
+    await startTurn("cat", 3); // 3 s at the start, 1 s left after the delay
+    await wait(2_000);
+
+    expect(statuses.at(-1)).toEqual({ kind: "no-time", word: "cat" });
+  });
+
+  it("the toolbar is missing a control: skribbl.io changed, nothing drawn", async () => {
+    stored = { ...ON };
+    for (const size of document.querySelectorAll(".sizes .size")) size.remove();
+    await controller.start();
+    await startTurn("cat");
+    await wait(DELAY_MS);
+
+    expect(statuses.at(-1)).toEqual(SKRIBBL_CHANGED_STATUS);
+    expect(canvasEvents()).toEqual([]);
+  });
+
+  it("the canvas is gone when the delay ends: skribbl.io changed", async () => {
+    stored = { ...ON };
+    await controller.start();
+    await startTurn("cat");
+    game.canvas.remove();
+    await wait(DELAY_MS);
+
+    expect(statuses.at(-1)).toEqual(SKRIBBL_CHANGED_STATUS);
+    expect(pageEvents()).toEqual([]);
+  });
+});
+
+describe("switched ON mid-turn (lateStart)", () => {
+  async function switchOnMidTurn(): Promise<void> {
+    await controller.start();
+    await startTurn("cat", 40);
+    change({ enabled: true, startDelayMs: [DELAY_MS, DELAY_MS] });
+    await wait(TURN_DEBOUNCE_MS);
+  }
+
+  it("draws when the canvas is blank and ≥ 10 s remain", async () => {
+    stubCanvasPixels(255);
+    await switchOnMidTurn();
+    await waitFor("done");
+    expect(game.getSegments().length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ["something is drawn", 0],
+    ["there is no 2D context", "no-context"],
+    ["the pixels can't be read", "throws"],
+  ] as const)("late-start when %s, until the turn ends", async (_, pixels) => {
+    stubCanvasPixels(pixels);
+    await switchOnMidTurn();
+    await wait(10_000);
+
+    expect(statuses).toEqual([{ kind: "idle" }, { kind: "late-start" }]);
+    expect(getDrawing).not.toHaveBeenCalled();
+    expect(pageEvents()).toEqual([]);
+    game.endTurn();
+    await wait(0);
+    expect(statuses.at(-1)).toEqual({ kind: "idle" });
+
+    await startTurn("dog"); // the next turn is a normal one
+    await waitFor("done");
+  });
+
+  it.each([
+    ["9", "under 10 s"],
+    ["", "a clock that doesn't parse"],
+  ])("late-start with the clock at %j (%s), even on a blank canvas", async (text) => {
+    stubCanvasPixels(255);
+    await controller.start();
+    await startTurn("cat", 40);
+    clockText().textContent = text;
+    change({ enabled: true });
+    await wait(TURN_DEBOUNCE_MS);
+
+    expect(statuses.at(-1)).toEqual({ kind: "late-start" });
+  });
+
+  it("10 s exactly is enough", async () => {
+    stubCanvasPixels(255);
+    await controller.start();
+    await startTurn("cat", 40);
+    clockText().textContent = "10";
+    change({ enabled: true });
+    await wait(TURN_DEBOUNCE_MS);
+
+    expect(kinds()).toEqual(["idle", "fetching", "drawing"]);
+  });
+
+  it("a turn that starts while ON never gets the check", async () => {
+    stubCanvasPixels(0);
+    stored = { ...ON };
+    await controller.start();
+    await startTurn("cat");
+    await waitFor("done");
+  });
+});
+
+describe("self-check", () => {
+  it("reports skribbl.io changed, holds other statuses back, and shows the newest on recovery", async () => {
+    stored = { ...ON };
+    const clock = clockText();
+    const parent = clock.parentElement!;
+    clock.remove();
+    await controller.start();
+    await wait(SELF_CHECK_GRACE_MS);
+    expect(statuses).toEqual([{ kind: "idle" }, SKRIBBL_CHANGED_STATUS]);
+
+    await startTurn("cat"); // no clock: the plan gets 0 s
+    await wait(DELAY_MS);
+    expect(statuses).toEqual([{ kind: "idle" }, SKRIBBL_CHANGED_STATUS]);
+
+    parent.append(clock);
+    await wait(1_000);
+    expect(statuses.at(-1)).toEqual({ kind: "no-time", word: "cat" });
+  });
+
+  it("recovering between turns goes back to idle", async () => {
+    stored = { ...ON };
+    const clock = clockText();
+    const parent = clock.parentElement!;
+    clock.remove();
+    await controller.start();
+    await wait(SELF_CHECK_GRACE_MS);
+    parent.append(clock);
+    await wait(1_000);
+    expect(statuses).toEqual([{ kind: "idle" }, SKRIBBL_CHANGED_STATUS, { kind: "idle" }]);
+  });
+});
+
+describe("settings", () => {
+  it("a change made while the settings are being read wins over the read", async () => {
+    stored = { ...ON };
+    const starting = controller.start();
+    change({ enabled: false }); // arrives before readSettings resolves
+    await starting;
+    await startTurn("cat");
+    await wait(5_000);
+    expect(kinds()).toEqual([]);
+    expect(CountingObserver.created).toBe(0);
+  });
+
+  it("stop() before the settings are read: the read is ignored", async () => {
+    stored = { ...ON };
+    const starting = controller.start();
+    controller.stop();
+    await starting;
+    await startTurn("cat");
+    await wait(5_000);
+    expect(statuses).toEqual([]);
+    expect(CountingObserver.created).toBe(0);
+  });
+
+  it("switching on and off repeatedly keeps one set of observers", async () => {
+    await controller.start();
+    change({ enabled: true });
+    change({ enabled: true, speed: "natural" }); // not a switch: nothing new
+    change({ enabled: false });
+    change({ enabled: true });
+    expect(kinds()).toEqual(["idle", "off", "idle"]);
+    expect(CountingObserver.active.size).toBe(1);
+  });
+});

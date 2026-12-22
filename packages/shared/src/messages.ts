@@ -41,6 +41,8 @@ export type Status =
 
 /** Content script → background: get a drawing for the word. */
 export type GetDrawingMessage = { type: "GET_DRAWING"; word: string };
+/** The API's answer, or why the background couldn't get one (network, HTTP 429/5xx, bad JSON). */
+export type GetDrawingReply = DrawingResponse | { error: string };
 /** Content script → background: report the current status. */
 export type StatusMessage = { type: "STATUS"; status: Status };
 /** Popup → background: read the current status. */
@@ -50,7 +52,7 @@ export type ExtensionMessage = GetDrawingMessage | StatusMessage | GetStatusMess
 
 /** The reply to each message type. Adding a message type without an entry here is a type error. */
 export type MessageResponses = {
-  GET_DRAWING: DrawingResponse;
+  GET_DRAWING: GetDrawingReply;
   STATUS: void;
   GET_STATUS: Status;
 };

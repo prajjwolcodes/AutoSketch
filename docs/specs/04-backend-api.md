@@ -201,6 +201,11 @@ happens when Redis is unreachable).
 | `ALLOWED_ORIGINS` (Vercel env; locally `apps/api/.env.local`, see `.env.example`) | `chrome-extension://abcd…,chrome-extension://efgh…` |
 | Extension `WXT_API_BASE` (`apps/extension/.env`, see `.env.example`) | `https://auto-sketch.vercel.app` |
 
+If `WXT_API_BASE` is unset or empty, the extension uses the production URL,
+`https://auto-sketch.vercel.app` (`apps/extension/src/api-base.ts`, T4.6). Trailing slashes are
+dropped. The value is read at build time, both for the background's fetches and for the manifest's
+host permission, so the two always agree.
+
 ## 6. Tests
 - Unit: `normalizeWord`, `resolveCategory` (fixtures per rule).
 - Route test: `/api/health` returns `ok`, 345 categories, and the committed `index.json`'s version

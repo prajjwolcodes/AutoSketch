@@ -17,6 +17,10 @@ manifest: {
   key: EXTENSION_PUBLIC_KEY,   // base64 DER public key, in wxt.config.ts
 }
 ```
+*(T4.6, 2026-12-22.)* `permissions` and `host_permissions` are in `wxt.config.ts`. The manifest is a
+function there, because WXT loads `apps/extension/.env` after reading the config; the API host is
+`resolveApiBase(WXT_API_BASE)` (spec 04 §5). `commands` and `action` come with T5.3.
+
 `key` fixes the extension ID of every unpacked and dev build, in Chrome and Edge alike:
 **`kjeiofaemfnadmmfhlechlebgalpfkgc`** (origin `chrome-extension://kjeiofaemfnadmmfhlechlebgalpfkgc`
 for `ALLOWED_ORIGINS`, spec 04 §4). The matching private key is `apps/extension/extension-key.pem`,

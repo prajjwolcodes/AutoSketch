@@ -44,6 +44,12 @@ export const LOBBY_SELECTORS = {
   startGame: "#button-start-game",
   /** The words offered to the drawer, in the canvas overlay, during the choose phase. */
   wordChoice: "#game-canvas .words .word",
+  /** Lobby textarea, for the room's creator: at least 10 words, separated by commas. */
+  customWords: "#item-settings-customwords",
+  /** Lobby checkbox "Use custom words only". */
+  customWordsOnly: "#item-settings-customwordsonly",
+  /** The chat box; a guess is typed here and sent with Enter. */
+  chatInput: "#game-chat .chat-form input",
 } as const;
 
 /** The pages our content scripts run on (spec 05 §1). */

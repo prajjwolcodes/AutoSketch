@@ -24,8 +24,8 @@ Points marked *(seen live 2026-12-21)* were checked on the live site by the smok
 
 *(Seen live 2026-12-21)*: in a room every selector above matched on both players' pages: `tools` 2,
 `colors` 26 (black among them), `sizes` 5. The toolbar shows only **one** size button, so the 5
-`sizes` are probably inside a picker that it opens. Clicking a preset that isn't shown should still
-select it (§6); T4.4's live run must confirm that.
+`sizes` are probably inside a picker that it opens. Clicking a preset that isn't shown still selects
+it *(seen live 2026-12-22, §6)*.
 
 ## 2. Turn detection
 "My turn to draw" is true when **all** hold:
@@ -154,8 +154,22 @@ Before the first stroke:
    *(confirmed from code)*.
 3. Size: dispatch `click` on `sizes[i]` for the chosen preset. Each preset has its own `click`
    handler *(confirmed from code, 2026-12-22)*, so a click on a preset that isn't shown (the toolbar
-   shows one size button, §1) should select it as well. **T4.4 must verify this live.**
+   shows one size button, §1) selects it as well *(seen live 2026-12-22, T4.4)*.
 Don't use the game's hotkeys; users can rebind them.
+
+Seen live on 2026-12-22 (the live smoke test, T4.4). The toolbar was first set to fill, red
+`rgb(239, 19, 11)` and the 4 preset. The extension's three events then selected brush, black and
+the 32 preset, and the turn was drawn in black only, with lines about 35 canvas px wide and no fill.
+- **All five presets are hidden:** none of the `sizes` elements has a size on screen. The size
+  button you see is a separate element, `.size-preview`.
+- **What the game marks:**
+  - the selected tool and preset get the class `selected`, and anything clicked once keeps `clicked`;
+  - the current color shows as the background of `.color-preview-mobile`;
+  - `#color-preview-primary`'s computed background stays transparent.
+  These are notes only; the extension reads none of them.
+- **Trusted clicks may fail at first:** a Playwright click on the fill tool timed out at the start of
+  the turn, waiting for the toolbar to stop moving (it slides in). The extension's dispatched events
+  don't wait for that.
 
 Implementation (`apps/extension/src/drawing/toolbar.ts`, T4.4): `selectToolbar(size)` finds all three
 controls first. If any is missing, it throws `ToolbarMissingError` naming them and dispatches
@@ -202,6 +216,9 @@ room. They live in `LOBBY_SELECTORS` in `selectors.ts`.
 | `inviteLink` | `#input-invite` | In the lobby, its `value` is the room's invite URL |
 | `startGame` | `#button-start-game` | "Start!", for the room's creator |
 | `wordChoice` | `#game-canvas .words .word` | The words offered to the drawer in the canvas overlay; click one |
+| `customWords` | `#item-settings-customwords` | Lobby textarea (creator only): "Minimum of 10 words. 1-32 characters per word! 20000 characters maximum. Separated by a , (comma)" |
+| `customWordsOnly` | `#item-settings-customwordsonly` | Lobby checkbox "Use custom words only" |
+| `chatInput` | `#game-chat .chat-form input` | The chat box ("Type your guess here..."); a guess is typed here and sent with Enter |
 
 Observed on 2026-12-21 (not relied on by the extension):
 - **Start** was enabled as soon as the room existed. The game then showed "Round 1" for about 3 s.
@@ -211,3 +228,12 @@ Observed on 2026-12-21 (not relied on by the extension):
   (the default draw time) and "Round 1 of 3".
 - **Canvas at the first turn:** pure white (0 of 1,976 grid samples not white), and the default
   color was black.
+
+Observed on 2026-12-22 (the extension's live run):
+- **Custom words:** the creator filled `customWords` with 10 Quick, Draw! categories (comma-separated)
+  and ticked `customWordsOnly`. Every word offered came from that list. The game reads the textarea
+  on `change`, so the test tabs out of it.
+- **First drawer:** again the player who joined, so 3 games out of 3. The test still handles the
+  creator drawing first: it picks a word, and the other player types it in `chatInput` to end that
+  turn.
+- **Canvas:** 800×600 shown at 672×504 again, and pure white at the first turn.

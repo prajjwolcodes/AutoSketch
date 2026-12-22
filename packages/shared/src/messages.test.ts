@@ -4,9 +4,9 @@ import type { DrawingResponse, MessageResponse, Settings, Status, Stroke } from 
 
 describe("MessageResponse", () => {
   it("maps each message to its reply from spec 01", () => {
-    expectTypeOf<
-      MessageResponse<{ type: "GET_DRAWING"; word: string }>
-    >().toEqualTypeOf<DrawingResponse>();
+    expectTypeOf<MessageResponse<{ type: "GET_DRAWING"; word: string }>>().toEqualTypeOf<
+      DrawingResponse | { error: string }
+    >();
     expectTypeOf<MessageResponse<{ type: "GET_STATUS" }>>().toEqualTypeOf<Status>();
     expectTypeOf<MessageResponse<{ type: "STATUS"; status: Status }>>().toEqualTypeOf<void>();
   });

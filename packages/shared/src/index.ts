@@ -4,6 +4,8 @@ export type * from "./drawing";
 export type * from "./messages";
 export * from "./words/normalize";
 export * from "./words/resolve";
+export * from "./canvas";
+export * from "./settings";
 export * from "./strokes/brush";
 export * from "./strokes/fit";
 export * from "./strokes/random";
