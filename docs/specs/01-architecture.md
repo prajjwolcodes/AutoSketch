@@ -41,6 +41,7 @@ type Status =
 // content → background
 { type: "GET_DRAWING"; word: string } → DrawingResponse | { error: string }   // see spec 04
 { type: "STATUS"; status: Status }
+// v1.1 (M8, spec 07 §5): { type: "RESOLVE_WORDS"; words: string[] } → ResolveReply
 // popup → background
 { type: "GET_STATUS" } → Status
 ```

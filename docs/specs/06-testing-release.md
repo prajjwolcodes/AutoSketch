@@ -31,6 +31,10 @@ Use two Chrome profiles in a **private** skribbl.io room you create.
 - [ ] Natural speed looks slower; Fast finishes quickly.
 - [ ] Resize the window mid-game → next strokes still land correctly.
 - [ ] Extension OFF for a whole game → no console errors.
+- [ ] *(v1.1)* ON, choosing a word → the drawable choices are outlined in green with a pencil
+  badge; picking one removes every mark; OFF → no marks, no request (spec 07).
+- [ ] *(v1.1)* An icon word (e.g. "lock") draws; Combination mode → no-match, nothing drawn.
+- [ ] *(v1.1)* A word with no drawing shows up in the popup's "Missed words"; Copy and Clear work.
 
 ## 4. Release
 1. Bump `version` in `apps/extension/package.json` (semver).

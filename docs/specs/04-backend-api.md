@@ -1,5 +1,11 @@
 # Spec 04 — Data pipeline and API
 
+*v1.1 (M8, drafted 2026-12-22):*
+- `GET /api/v1/resolve` and the Combination rule are in spec 07 §5–6.
+- The icon source, the new resolution order and the response's `source` and `set` fields are in
+  spec 08 §2 and §5.
+- This spec takes them over as T8.2, T8.3 and T8.9 land.
+
 ## 1. Data source
 Google Quick, Draw! dataset, simplified ndjson (one file per category, 345 categories):
 `https://storage.googleapis.com/quickdraw_dataset/full/simplified/<category>.ndjson`

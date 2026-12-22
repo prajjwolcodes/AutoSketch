@@ -27,6 +27,10 @@ Points marked *(seen live 2026-12-21)* were checked on the live site by the smok
 `sizes` are probably inside a picker that it opens. Clicking a preset that isn't shown still selects
 it *(seen live 2026-12-22, §6)*.
 
+*(M8, 2026-12-22)*: the choose phase adds `wordChoices` and `wordChoice`, defined in spec 07 §2.
+T8.4 adds them to this table and to `selectors.ts` together, since `selectors.test.ts` checks that
+the two match.
+
 ## 2. Turn detection
 "My turn to draw" is true when **all** hold:
 1. `gameRoot` is displayed.
@@ -46,7 +50,10 @@ change and removes it only for the drawer during drawing, so this is a reliable 
 
 **Word notes:**
 - The word may contain spaces (multi-word) or hyphens.
-- Hidden and Combination word modes still show the full word to the drawer.
+- Hidden word mode still shows the full word to the drawer.
+- **Combination mode** shows the drawer the two chosen words joined by `+`, no spaces around it:
+  `eye+baseball bat` *(seen live 2026-12-22, spec 07 §2; this note used to say "the full word")*.
+  v1 resolves that to the wrong thing; v1.1 skips such turns (spec 07 §6).
 - When the turn ends the word's text stays in `wordText`; only its `display` changes *(confirmed
   from code)*. So condition 3 must check `display`, not just the text.
 
@@ -204,7 +211,8 @@ The page counts as changed, and the status becomes
    on the home screen *(confirmed from code)*, so its absence means the markup changed.
 2. **In a room (`gameRoot` displayed), a selector the bot depends on matches nothing for 5 s:**
    `canvas`, `wrapper`, `wordContainer`, `wordText`, `clock`, `tools`, `colors`, `sizes`. A selector
-   counts as present if it matches at least one element.
+   counts as present if it matches at least one element. *(v1.1: `wordChoices` joins this list,
+   spec 07 §3, T8.4.)*
 
 Behavior (`apps/extension/src/skribbl/self-check.ts`, T3.5; approved 2026-12-19, extended 2026-12-20):
 - It runs whenever the switch is ON, also when switched on later, started and stopped with the turn
