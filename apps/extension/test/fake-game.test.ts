@@ -11,13 +11,13 @@ import {
   TOOL_INDEX,
   type SelectorName,
 } from "../src/skribbl/selectors";
+import { installPointerCaptureShim } from "../src/skribbl/pointer-shim";
 import { createFakeGame, type FakeGame, type FakeGameOptions } from "./fixtures/fake-game";
 
 const RED = "rgb(230, 40, 30)";
 
 let game: FakeGame;
 let t: number;
-let uninstallShim: (() => void) | undefined;
 
 function setup(options: FakeGameOptions = {}): FakeGame {
   game = createFakeGame({ now: () => t, ...options });
@@ -29,8 +29,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  uninstallShim?.();
-  uninstallShim = undefined;
   game.dispose();
   vi.useRealTimers();
 });
@@ -83,29 +81,6 @@ function stroke(points: [number, number][], { pointerId = 1, gapMs = 20 } = {}) 
   }
   t += gapMs;
   pointer("pointerup", ...(rest.at(-1) ?? first), pointerId);
-}
-
-/**
- * Stand-in for the main-world shim (T4.3): tolerate unknown ids ≥ 9000 only (spec 02 §4).
- * Install after setup(); afterEach removes it before disposing the fake.
- */
-function installShimStandIn(): void {
-  const set = Element.prototype.setPointerCapture;
-  const release = Element.prototype.releasePointerCapture;
-  const tolerant = (real: (id: number) => void) =>
-    function (this: Element, pointerId: number) {
-      try {
-        real.call(this, pointerId);
-      } catch (error) {
-        if (pointerId < 9000) throw error;
-      }
-    };
-  Element.prototype.setPointerCapture = tolerant(set);
-  Element.prototype.releasePointerCapture = tolerant(release);
-  uninstallShim = () => {
-    Element.prototype.setPointerCapture = set;
-    Element.prototype.releasePointerCapture = release;
-  };
 }
 
 describe("markup vs selectors.ts", () => {
@@ -250,7 +225,7 @@ describe("pointer capture", () => {
 
   it("with a shim that tolerates ids ≥ 9000, the same stroke draws", () => {
     setup();
-    installShimStandIn();
+    installPointerCaptureShim(); // the fake's dispose() restores the methods
     game.startMyTurn("cat", 80);
     stroke(
       [
@@ -404,11 +379,11 @@ describe("move throttle (spec 02 §4)", () => {
 });
 
 describe("the game's pointer rules", () => {
-  // These use the shim stand-in and ids 9001/9002, so a second pointer could be captured: only the
+  // These use the shim (T4.3) and ids 9001/9002, so a second pointer could be captured: only the
   // game's one-pointer rule can stop it.
   it("tracks one pointer: a second pointerdown and other pointers' moves are ignored", () => {
     setup();
-    installShimStandIn();
+    installPointerCaptureShim(); // the fake's dispose() restores the methods
     game.startMyTurn("cat", 80);
     pointer("pointerdown", 0, 0, 9001);
     pointer("pointerdown", 50, 50, 9002);
@@ -469,7 +444,7 @@ describe("the game's pointer rules", () => {
 
   it("a pointer still down when the turn ends blocks the next turn until pointerup", () => {
     setup();
-    installShimStandIn();
+    installPointerCaptureShim(); // the fake's dispose() restores the methods
     game.startMyTurn("cat", 80);
     pointer("pointerdown", 0, 0, 9001);
     t += 20;

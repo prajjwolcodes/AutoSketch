@@ -65,6 +65,10 @@ Implementation details *(T4.2, 2026-12-20; approved 2026-12-21)*:
 
 ## 4. Brush size — `autoBrush(canvasW)`
 `canvasW < 600 → 4`, otherwise `10`. User setting overrides.
+In `packages/shared/src/strokes/brush.ts`: `autoBrush(canvasW)`, and `resolveBrush(setting, canvasW)`
+for the setting `"auto" | BrushSize`. **Note (to confirm):** `canvasW` is the canvas's `width`
+attribute, which was 800 live (spec 02 §3), so `"auto"` always gives 10 there. If the intent was
+the size it's *shown* at (672 px live), this rule needs another input.
 
 ## 5. Driver — `drawPlan(plan, canvas, signal)`
 ```
@@ -84,6 +88,25 @@ report progress after each stroke (points drawn / total points)
 - Background tabs throttle timers to about 1/s. If `document.hidden` becomes true while drawing,
   keep going (moves just slow down) and log it in the status.
 - Before each stroke, re-check "my turn" (spec 02 §2); stop if it's false.
+
+Implementation details *(T4.5, 2026-12-22; to confirm)*. `apps/extension/src/drawing/driver.ts`:
+`drawPlan(plan, { canvas, signal, size, stillMyTurn?, onProgress?, now? })`.
+- **Result:** `{ outcome, reason?, missing?, pointsDrawn, totalPoints, wasHidden }`. `outcome` is one of:
+  - `"done"`;
+  - `"aborted"`, with `reason` = `signal.reason`, the content script's `AbortReason`;
+  - `"not-my-turn"`, when `stillMyTurn()` was false before a stroke;
+  - `"toolbar-missing"`, with `missing`; nothing was drawn.
+- **Toolbar** selection (spec 02 §6) comes first and is all-or-nothing. A signal already aborted
+  dispatches nothing at all, not even toolbar events.
+- **One timeline:** a running target starts at the first `pointerdown`. Each move adds its gap and
+  each pause adds itself. A move waits for `max(target, previous move + 13 ms)`, re-arming the timer
+  if it fires early. After a stall, moves go out 13 ms apart, and pauses shrink, until the drawing is
+  back on schedule. So lateness doesn't add up. **No wait after the last stroke.**
+- **Abort:** every wait also ends on the signal's `abort` event, so the driver stops at once. A
+  stroke in progress gets its `pointerup` at the last point sent; between strokes no pointer is down.
+- **Hidden tab:** the driver keeps drawing and returns `wasHidden: true`. The `Status` type (spec 01)
+  has no field for "log it in the status", so T4.6 decides how to show it.
+- **Progress:** `onProgress(pointsDrawn / totalPoints)` after each stroke's `pointerup`, ending at 1.
 
 ## 6. Picking which drawing to use
 The API returns one drawing chosen at random from the top N for the category (spec 04), so

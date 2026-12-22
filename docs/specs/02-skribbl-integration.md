@@ -24,8 +24,8 @@ Points marked *(seen live 2026-12-21)* were checked on the live site by the smok
 
 *(Seen live 2026-12-21)*: in a room every selector above matched on both players' pages: `tools` 2,
 `colors` 26 (black among them), `sizes` 5. The toolbar shows only **one** size button, so the 5
-`sizes` are probably inside a picker that it opens. **Not yet checked:** whether a `click` on a
-`size` that isn't shown still selects it (T4.4).
+`sizes` are probably inside a picker that it opens. Clicking a preset that isn't shown should still
+select it (§6); T4.4's live run must confirm that.
 
 ## 2. Turn detection
 "My turn to draw" is true when **all** hold:
@@ -104,6 +104,19 @@ The game listens on the canvas for `pointerdown`, `pointermove`, `pointerup`, `p
     `pointerup`, `releasePointerCapture` threw `NotFoundError` too, so the `pointerup` handler calls it.
   - **Install time:** the shim worked even though it was installed after the page had loaded, so the
     game looks the methods up on every call. The extension still installs it at `document_start`.
+
+  Implementation (T4.3):
+  - **Files:** `apps/extension/src/skribbl/pointer-shim.ts` (`installPointerCaptureShim`), run by
+    `src/entrypoints/pointer-shim.content.ts`.
+  - **What it does:** for ids ≥ `RESERVED_POINTER_IDS_FROM` (9000) it still calls the browser's
+    method, so a real capture would happen, but swallows the error. Other ids pass straight through,
+    errors included. Every event we send uses `SYNTHETIC_POINTER_ID` (9001).
+  - **Wraps once:** wrappers carry the marker `Symbol.for("autosketch.pointer-capture-shim")`, so a
+    second copy of the script (after an extension update) wraps nothing.
+  - **It doesn't follow the switch.** Content scripts are fixed in the manifest. While OFF it changes
+    no behavior, because no synthetic pointers are sent.
+  - **The page can see it:** the marker and the non-native wrapper are visible from the page's world.
+    Nothing hides the extension's presence.
 - Buttons: `button: 0` draws with the primary color.
 - Pressure is used only when `pointerType === "pen"`. We send `pointerType: "mouse"`.
 - `pointerup` marks an undo checkpoint (one checkpoint per stroke is fine).
@@ -139,8 +152,15 @@ Before the first stroke:
 2. Black: find the `colors` element whose computed `backgroundColor` is `rgb(0, 0, 0)` and dispatch
    `pointerdown` with `button: 0`. Swatches listen only for `pointerdown`; a `click` does nothing
    *(confirmed from code)*.
-3. Size: dispatch `click` on `sizes[i]` for the chosen preset.
+3. Size: dispatch `click` on `sizes[i]` for the chosen preset. Each preset has its own `click`
+   handler *(confirmed from code, 2026-12-22)*, so a click on a preset that isn't shown (the toolbar
+   shows one size button, §1) should select it as well. **T4.4 must verify this live.**
 Don't use the game's hotkeys; users can rebind them.
+
+Implementation (`apps/extension/src/drawing/toolbar.ts`, T4.4): `selectToolbar(size)` finds all three
+controls first. If any is missing, it throws `ToolbarMissingError` naming them and dispatches
+nothing, so the toolbar is never half-changed. The swatch `pointerdown` uses our synthetic pointer
+id 9001 (§4), so the shim covers it if the swatch ever captures the pointer.
 
 ## 7. Detecting the user drawing
 Listen (capture phase) for `pointerdown` on the canvas with `isTrusted === true`. If seen while

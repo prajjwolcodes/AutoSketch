@@ -46,6 +46,9 @@ export const LOBBY_SELECTORS = {
   wordChoice: "#game-canvas .words .word",
 } as const;
 
+/** The pages our content scripts run on (spec 05 §1). */
+export const SKRIBBL_MATCHES = ["https://skribbl.io/*"] as const;
+
 /** On `wrapper` except while you are drawing; the game re-adds it on every state change (spec 02 §2). */
 export const TOOLBAR_HIDDEN_CLASS = "toolbar-hidden";
 
