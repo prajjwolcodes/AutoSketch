@@ -111,6 +111,10 @@ The game listens on the canvas for `pointerdown`, `pointermove`, `pointerup`, `p
   - **What it does:** for ids ≥ `RESERVED_POINTER_IDS_FROM` (9000) it still calls the browser's
     method, so a real capture would happen, but swallows the error. Other ids pass straight through,
     errors included. Every event we send uses `SYNTHETIC_POINTER_ID` (9001).
+  - *(T6.1, 2026-12-22)* **Arguments are passed on exactly as given.** A call that isn't ours (no
+    argument, a string, an id below 9000) throws or succeeds as the browser's own method would. If
+    the shim can't be installed, `pointer-shim.content.ts` leaves the page as it is: the bot's
+    strokes then don't draw, but nothing is thrown in the page's world.
   - **Wraps once:** wrappers carry the marker `Symbol.for("autosketch.pointer-capture-shim")`, so a
     second copy of the script (after an extension update) wraps nothing.
   - **It doesn't follow the switch.** Content scripts are fixed in the manifest. While OFF it changes

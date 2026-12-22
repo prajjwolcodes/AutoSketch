@@ -1,6 +1,7 @@
 // Turn detection (docs/specs/02-skribbl-integration.md §2): tells the content script when it
 // becomes your turn to draw and when that turn ends. It observes the page only between start()
 // and stop(), i.e. while the switch is ON.
+import { contain } from "../contain";
 import { isDisplayed } from "./dom";
 import { SELECTORS, TOOLBAR_HIDDEN_CLASS } from "./selectors";
 
@@ -24,6 +25,11 @@ export type TurnDetectorOptions = {
   document?: Document;
   /** Clock for `startedAt`, in ms. Default `Date.now`. */
   now?: () => number;
+  /**
+   * Gets anything thrown in the observer and timer callbacks, including by `onTurnStarted` and
+   * `onTurnEnded` (T6.1). Default: thrown, as usual.
+   */
+  onError?: (error: unknown) => void;
 };
 
 export type TurnDetector = {
@@ -53,7 +59,11 @@ export function createTurnDetector({
   onTurnEnded,
   document: doc = document,
   now = Date.now,
+  onError,
 }: TurnDetectorOptions): TurnDetector {
+  /** What the browser calls: observer and timer callbacks. */
+  const guard = <A extends unknown[]>(fn: (...args: A) => void) =>
+    onError === undefined ? fn : contain(fn, onError);
   let running = false;
   let turn: Turn | null = null;
   let wrapper: Element | null = null;
@@ -71,7 +81,7 @@ export function createTurnDetector({
     if (ended !== null) onTurnEnded(ended);
   }
 
-  function check(): void {
+  const check = guard((): void => {
     timer = undefined;
     const word = readDrawerWord(doc);
     const lateStart = underwayAtStart && word !== null;
@@ -82,14 +92,14 @@ export function createTurnDetector({
       turn = { word, startedAt: now(), lateStart };
       onTurnStarted(turn);
     }
-  }
+  });
 
   function scheduleCheck(): void {
     if (timer !== undefined) clearTimeout(timer);
     timer = setTimeout(check, TURN_DEBOUNCE_MS);
   }
 
-  function onMutations(): void {
+  const onMutations = guard((): void => {
     if (!running) return;
     // The game re-adds toolbar-hidden on every state change: end at once, no debounce, so drawing
     // can stop within 50 ms (FR4).
@@ -98,7 +108,7 @@ export function createTurnDetector({
       endTurn();
     }
     scheduleCheck();
-  }
+  });
 
   function attach(): boolean {
     const foundWrapper = doc.querySelector(SELECTORS.wrapper);
@@ -123,12 +133,14 @@ export function createTurnDetector({
       running = true;
       underwayAtStart = readDrawerWord(doc) !== null;
       if (!attach()) {
-        waiter = new MutationObserver(() => {
-          if (!attach()) return;
-          waiter?.disconnect();
-          waiter = null;
-          scheduleCheck();
-        });
+        waiter = new MutationObserver(
+          guard(() => {
+            if (!attach()) return;
+            waiter?.disconnect();
+            waiter = null;
+            scheduleCheck();
+          }),
+        );
         waiter.observe(doc, { childList: true, subtree: true });
       }
       scheduleCheck();

@@ -3,6 +3,7 @@
 // Every control writes to chrome.storage.sync; the page redraws from storage changes, so it also
 // follows the keyboard command or another popup.
 import {
+  DEFAULT_SETTINGS,
   MAX_START_DELAY_MS,
   type BrushSize,
   type Settings,
@@ -11,6 +12,7 @@ import {
 } from "@autosketch/shared";
 import { browser } from "wxt/browser";
 import { STATUS_KEY } from "../background/status";
+import { describeError } from "../contain";
 import { sendMessage } from "../messaging";
 import { readSettings, watchSettings, writeSettings } from "../settings";
 import { readShortcut, shortcutLabel } from "../shortcut";
@@ -49,12 +51,25 @@ export async function mountPopup(doc: Document, deps: PopupDeps): Promise<() => 
   const shortcut = find<HTMLElement>("#shortcut");
   const changeShortcut = find<HTMLAnchorElement>("#change-shortcut");
 
-  let settings = await deps.readSettings();
-  let status = await deps.getStatus();
-  let skribblTabOpen = await deps.skribblTabOpen();
+  // T6.1: a failed read or write shows in the status line, and the popup keeps working.
+  /** The popup's own error, shown instead of the status until a write succeeds. */
+  let popupError: string | null = null;
+  let settings: Settings = await deps.readSettings().catch((error: unknown) => {
+    popupError = `AutoSketch couldn't read its settings: ${describeError(error)}`;
+    return { ...DEFAULT_SETTINGS };
+  });
+  let status: Status = await deps.getStatus().catch((error: unknown): Status => {
+    popupError ??= `AutoSketch couldn't get its status: ${describeError(error)}`;
+    return { kind: "off" };
+  });
+  // If the tabs can't be listed, say "waiting" rather than "open skribbl.io".
+  let skribblTabOpen = await deps.skribblTabOpen().catch(() => true);
 
   function renderStatus(): void {
-    const view = describeStatus(status, { enabled: settings.enabled, skribblTabOpen });
+    const view =
+      popupError === null
+        ? describeStatus(status, { enabled: settings.enabled, skribblTabOpen })
+        : { text: popupError, progress: null };
     statusText.textContent = view.text;
     progress.hidden = view.progress === null;
     if (view.progress !== null) {
@@ -80,12 +95,15 @@ export async function mountPopup(doc: Document, deps: PopupDeps): Promise<() => 
   // Shown at once, so a quick second click flips what the first one set; then what was stored,
   // or, if the write failed, what is still stored.
   const save = async (patch: Partial<Settings>) => {
+    const before = settings;
     settings = { ...settings, ...patch };
     render();
     try {
       settings = await deps.writeSettings(patch);
-    } catch {
-      settings = await deps.readSettings();
+      popupError = null;
+    } catch (error) {
+      popupError = `AutoSketch couldn't save that: ${describeError(error)}`;
+      settings = await deps.readSettings().catch(() => before);
     }
     render();
   };
@@ -132,7 +150,11 @@ export async function mountPopup(doc: Document, deps: PopupDeps): Promise<() => 
   });
 
   render();
-  shortcut.textContent = shortcutLabel(await deps.getShortcut());
+  // If the commands can't be read, the markup's default stays.
+  await deps.getShortcut().then(
+    (keys) => (shortcut.textContent = shortcutLabel(keys)),
+    () => {},
+  );
 
   return () => {
     unwatchSettings();
@@ -176,7 +198,7 @@ export function browserPopupDeps(): PopupDeps {
     openShortcutSettings() {
       // Edge has its own scheme for the same page.
       const scheme = navigator.userAgent.includes("Edg/") ? "edge" : "chrome";
-      void browser.tabs.create({ url: `${scheme}://extensions/shortcuts` });
+      browser.tabs.create({ url: `${scheme}://extensions/shortcuts` }).catch(() => {});
     },
   };
 }

@@ -1,8 +1,12 @@
 // In-memory per-key rate limit over a sliding window (docs/specs/04-backend-api.md §4).
 // The state lives in one server instance's memory: on Vercel, each instance counts on its own.
+// Used when no Redis is configured (lib/limiter.ts), and as the reference in the Redis tests.
 
 export type RateLimitVerdict =
-  { allowed: true; remaining: number } | { allowed: false; retryAfterSeconds: number };
+  | { allowed: true; remaining: number }
+  /** Redis failed, so the request was let through without being counted (redis-rate-limit.ts). */
+  | { allowed: true; failedOpen: true }
+  | { allowed: false; retryAfterSeconds: number };
 
 export type RateLimiterOptions = {
   /** Requests allowed per key within any `windowMs`. */

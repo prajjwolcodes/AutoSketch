@@ -16,6 +16,8 @@ scripts/quickdraw/out/
 !.env.example
 
 .vercel/
+# Written by `next dev` (agent rules and upgrade notes); not part of the repo
+apps/api/AGENTS.md
 *.log
 .DS_Store
 

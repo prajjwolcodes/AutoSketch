@@ -127,6 +127,22 @@ never gets this check.
   - *(T5.4)* Anything else that throws during a turn (a bug) gives
     `{ kind: "error", message: "AutoSketch hit an error: <reason>" }` until the turn ends, instead
     of an unhandled rejection (PRD NFR2).
+  - *(T6.1, 2026-12-22)* **Errors in the page's callbacks** go to the same place. These are the
+    turn detector's observer, the self-check's timer, the canvas `pointerdown` listener and the
+    settings listener (`src/contain.ts`, `contain(fn, onError)`). The controller's `fail`:
+    - stops the turn's work, if a turn is under way;
+    - reports `{ kind: "error", message: "AutoSketch hit an error: <reason>" }`, sent once while
+      it stays the same;
+    - leaves the content script running. Nothing is thrown into the page.
+  - *(T6.1)* **After the extension is reloaded or updated**, the old copy in an open tab can no
+    longer message the background: Chrome throws "Extension context invalidated" at once.
+    `content/background-link.ts` checks `ctx.isInvalid` first:
+    - `GET_DRAWING` answers `{ error: "AutoSketch was updated or reloaded: reload skribbl.io to use
+      it again" }`;
+    - `STATUS` is dropped.
+
+    `ctx.onInvalidated` stops the controller in a microtask, after the callback that noticed it.
+  - *(T6.1)* If the settings can't be read at start, the content script stays OFF.
 - **Self-check:** while it reports the page changed, that error stays shown. Other statuses are
   kept, not sent; on recovery the newest one is sent (`idle` if there was none).
 - **Moved to the v2 backlog (2026-12-22):** showing the driver's `wasHidden` (spec 03 §5), and a
@@ -172,6 +188,13 @@ Implementation (T4.6, 2026-12-22; approved; cache changed the same day): `apps/e
   `status`. `GET_STATUS` answers `off` if nothing was reported since the browser started.
 - **`handler.ts`:** it answers only our three message types and leaves any other message to other
   listeners. Replies use `sendResponse` and return `true`.
+- *(T6.1, 2026-12-22)* **Errors:**
+  - If the keyboard command's write fails, the status becomes `{ kind: "error", message:
+    "AutoSketch couldn't switch on or off: <reason>" }`, so the popup shows it.
+  - If the settings can't be read when the worker starts, the badge and icon stay as the manifest
+    has them (empty, grey) until the next change.
+  - A welcome tab that fails to open is dropped.
+  - No promise is left to reject unhandled.
 
 Implementation of the switch (T5.3, T5.5, 2026-12-22): `src/background/switch.ts`, wired in
 `entrypoints/background.ts`.

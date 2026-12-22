@@ -16,10 +16,10 @@ import {
 import { createMessageHandler } from "../src/background/handler";
 import { createStatusStore, STATUS_KEY } from "../src/background/status";
 import { iconPaths, TOGGLE_COMMAND } from "../src/background/switch";
-import background, { WELCOME_PATH } from "../src/entrypoints/background";
+import background, { toggleFailed, WELCOME_PATH } from "../src/entrypoints/background";
 import { sendMessage } from "../src/messaging";
 import { readSettings, SETTINGS_KEY, writeSettings } from "../src/settings";
-import { stubSetIcon } from "./fixtures/browser-stubs";
+import { replace, stubSetIcon } from "./fixtures/browser-stubs";
 
 const BASE = "https://api.test";
 const ATTRIBUTION = "Quick, Draw! by Google Creative Lab, CC BY 4.0";
@@ -593,6 +593,33 @@ describe("background entrypoint", () => {
     await flush();
     expect((await readSettings()).enabled).toBe(false);
     expect(await badge()).toBe("");
+  });
+
+  it("T6.1: a toggle that can't be saved shows as an error status", async () => {
+    background.main();
+    vi.spyOn(fakeBrowser.storage.sync, "set").mockRejectedValueOnce(new Error("quota"));
+    commandListeners[0]!(TOGGLE_COMMAND);
+    await flush();
+    expect(await sendMessage({ type: "GET_STATUS" })).toEqual({
+      kind: "error",
+      message: "AutoSketch couldn't switch on or off: quota",
+    });
+    expect(toggleFailed("x")).toBe("AutoSketch couldn't switch on or off: x");
+  });
+
+  it("T6.1: a failed start-up read or welcome tab is dropped (no unhandled rejection)", async () => {
+    vi.spyOn(fakeBrowser.storage.sync, "get").mockRejectedValueOnce(new Error("storage broke"));
+    const restore = replace(fakeBrowser.tabs, "create", () =>
+      Promise.reject(new Error("no window")),
+    );
+    try {
+      background.main();
+      await fakeBrowser.runtime.onInstalled.trigger({ reason: "install" });
+      await flush();
+      expect(setIcon).not.toHaveBeenCalled(); // the manifest's grey default stays
+    } finally {
+      restore();
+    }
   });
 
   it("opens the welcome page on install, not on update or a browser update", async () => {

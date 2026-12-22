@@ -3,5 +3,10 @@ import { readShortcut, shortcutLabel } from "../../shortcut";
 import "./style.css";
 
 const shortcut = document.querySelector("#shortcut");
-if (shortcut !== null)
-  void readShortcut().then((keys) => (shortcut.textContent = shortcutLabel(keys)));
+// If the commands can't be read, the page's default (Alt+Shift+D) stays.
+if (shortcut !== null) {
+  readShortcut().then(
+    (keys) => (shortcut.textContent = shortcutLabel(keys)),
+    () => {},
+  );
+}

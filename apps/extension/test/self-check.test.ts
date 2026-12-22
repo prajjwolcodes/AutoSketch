@@ -8,6 +8,7 @@ import {
   findMissing,
   REQUIRED_IN_ROOM,
   SELF_CHECK_GRACE_MS,
+  SELF_CHECK_INTERVAL_MS,
   SKRIBBL_CHANGED_STATUS,
   type RequiredElement,
   type SelfCheck,
@@ -266,5 +267,46 @@ describe("switch OFF", () => {
     check.start();
     check.start();
     expect(vi.getTimerCount()).toBe(1);
+  });
+});
+
+describe("onError (T6.1)", () => {
+  it("gets what the interval's check throws, and keeps checking", async () => {
+    check.stop();
+    const errors: unknown[] = [];
+    let calls = 0;
+    check = createSelfCheck({
+      onBroken() {
+        calls += 1;
+        throw new Error("report failed");
+      },
+      onRecovered() {},
+      now: () => Date.now(),
+      onError: (error) => errors.push(error),
+    });
+    check.start();
+    const putBack = removeElement("clock");
+    await wait(SELF_CHECK_GRACE_MS + SELF_CHECK_INTERVAL_MS);
+    expect(calls).toBe(1);
+    expect(errors.map((e) => (e as Error).message)).toEqual(["report failed"]);
+    putBack();
+    await wait(SELF_CHECK_INTERVAL_MS);
+    expect(check.isBroken()).toBe(false); // still checking after the error
+  });
+
+  it("without onError, the interval's error is thrown as before", async () => {
+    check.stop();
+    check = createSelfCheck({
+      onBroken() {
+        throw new Error("report failed");
+      },
+      onRecovered() {},
+      now: () => Date.now(),
+    });
+    check.start();
+    removeElement("clock");
+    await expect(wait(SELF_CHECK_GRACE_MS + SELF_CHECK_INTERVAL_MS)).rejects.toThrow(
+      "report failed",
+    );
   });
 });

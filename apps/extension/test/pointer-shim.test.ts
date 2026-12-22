@@ -55,6 +55,30 @@ describe("installPointerCaptureShim", () => {
     ]);
   });
 
+  it("passes the arguments on exactly as given, so calls that aren't ours behave as the browser's", () => {
+    const seen: unknown[][] = [];
+    const strict = function (this: unknown, ...args: unknown[]) {
+      seen.push(args);
+      if (args.length === 0) throw new TypeError("1 argument required, but only 0 present.");
+      throw new DOMException("No active pointer", "NotFoundError");
+    };
+    const proto = {
+      setPointerCapture: strict,
+      releasePointerCapture: strict,
+    } as unknown as Element;
+    installPointerCaptureShim(proto);
+    const element = Object.create(proto) as Element;
+    const call =
+      (...args: unknown[]) =>
+      () =>
+        (element.setPointerCapture as (...a: unknown[]) => void)(...args);
+    expect(call()).toThrow(TypeError);
+    expect(call("9001")).toThrow(expect.objectContaining({ name: "NotFoundError" }));
+    expect(call(Number.NaN)).toThrow(expect.objectContaining({ name: "NotFoundError" }));
+    expect(call(9001)).not.toThrow();
+    expect(seen).toEqual([[], ["9001"], [Number.NaN], [9001]]);
+  });
+
   it("wraps only once: a second install changes nothing", () => {
     const { proto, calls } = fakeProto();
     expect(installPointerCaptureShim(proto)).toBe(true);
@@ -153,6 +177,23 @@ describe("pointer-shim.content.ts", () => {
       '`pointer-shim.content.ts`: same matches, `world: "MAIN"`, `runAt: "document_start"`.',
     );
     expect(spec05).toContain('`matches: ["https://skribbl.io/*"]`');
+  });
+
+  it("main() leaves the page alone if the shim can't be installed (T6.1)", () => {
+    const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, "setPointerCapture")!;
+    // `in` on undefined throws inside installPointerCaptureShim.
+    Object.defineProperty(Element.prototype, "setPointerCapture", {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    });
+    try {
+      if (!("world" in entrypoint) || entrypoint.world !== "MAIN") throw new Error("not MAIN");
+      const { main } = entrypoint; // narrowed to the MAIN-world definition
+      expect(() => main()).not.toThrow();
+    } finally {
+      Object.defineProperty(Element.prototype, "setPointerCapture", descriptor);
+    }
   });
 
   it("main() installs the shim", () => {

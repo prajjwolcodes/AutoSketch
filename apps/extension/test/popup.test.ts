@@ -8,7 +8,7 @@ import popupHtml from "../src/entrypoints/popup/index.html?raw";
 import { STATUS_KEY } from "../src/background/status";
 import { browserPopupDeps, mountPopup, toMs, type PopupDeps } from "../src/popup/popup";
 import { readSettings, watchSettings, writeSettings } from "../src/settings";
-import { stubTabsCreate, stubTabsQueryOnce } from "./fixtures/browser-stubs";
+import { replace, stubTabsCreate, stubTabsQueryOnce } from "./fixtures/browser-stubs";
 
 /** Lets storage.onChanged listeners and pending writes run. */
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -166,7 +166,7 @@ describe("popup: the switch", () => {
     expect(toggle().getAttribute("aria-checked")).toBe("true");
     await flush();
     expect(toggle().getAttribute("aria-checked")).toBe("false");
-    expect(statusText()).toBe("AutoSketch is off");
+    expect(statusText()).toBe("AutoSketch couldn't save that: MAX_WRITE_OPERATIONS_PER_MINUTE");
   });
 
   it("a quick double click ends where it started", async () => {
@@ -343,6 +343,66 @@ describe("popup: settings", () => {
   });
 });
 
+describe("popup: errors (T6.1)", () => {
+  async function mountWith(overrides: Partial<PopupDeps>) {
+    const popup = await mount();
+    popup.unmount();
+    loadMarkup();
+    const deps = { ...popup.deps, ...overrides };
+    return { deps, unmount: await mountPopup(document, deps) };
+  }
+
+  it("settings that can't be read: says so, shows the defaults, and the controls still work", async () => {
+    await mountWith({ readSettings: () => Promise.reject(new Error("storage broke")) });
+    expect(statusText()).toBe("AutoSketch couldn't read its settings: storage broke");
+    expect(toggle().getAttribute("aria-checked")).toBe("false");
+    expect(brush().value).toBe("auto");
+    toggle().click();
+    await flush();
+    expect((await readSettings()).enabled).toBe(true);
+    expect(statusText()).toBe("Waiting for your turn…"); // a write worked: the error goes
+  });
+
+  it("a status that can't be fetched: says so", async () => {
+    await mountWith({ getStatus: () => Promise.reject(new Error("no receiver")) });
+    expect(statusText()).toBe("AutoSketch couldn't get its status: no receiver");
+  });
+
+  it("the first error wins when both reads fail", async () => {
+    await mountWith({
+      readSettings: () => Promise.reject(new Error("a")),
+      getStatus: () => Promise.reject(new Error("b")),
+    });
+    expect(statusText()).toBe("AutoSketch couldn't read its settings: a");
+  });
+
+  it("tabs that can't be listed count as a skribbl.io tab being open", async () => {
+    await writeSettings({ enabled: true });
+    await mountWith({
+      skribblTabOpen: () => Promise.reject(new Error("no tabs")),
+      getStatus: async () => ({ kind: "idle" }),
+    });
+    expect(statusText()).toBe("Waiting for your turn…");
+  });
+
+  it("a shortcut that can't be read leaves the default", async () => {
+    await mountWith({ getShortcut: () => Promise.reject(new Error("no commands")) });
+    expect($("#shortcut").textContent).toBe("Alt+Shift+D");
+  });
+
+  it("a failed write whose re-read fails too keeps what it showed before the change", async () => {
+    const { deps } = await mountWith({
+      writeSettings: () => Promise.reject(new Error("quota")),
+    });
+    deps.readSettings = () => Promise.reject(new Error("still broken")); // read when saving
+    toggle().click();
+    expect(toggle().getAttribute("aria-checked")).toBe("true");
+    await flush();
+    expect(statusText()).toBe("AutoSketch couldn't save that: quota");
+    expect(toggle().getAttribute("aria-checked")).toBe("false");
+  });
+});
+
 describe("popup: shortcut link", () => {
   it("opens the browser's shortcut settings instead of following the link", async () => {
     const popup = await mount();
@@ -395,6 +455,18 @@ describe("browserPopupDeps", () => {
     await fakeBrowser.storage.session.set({ [STATUS_KEY]: { kind: "idle" } });
     await flush();
     expect(listener).toHaveBeenCalledOnce();
+  });
+
+  it("T6.1: a shortcuts tab that can't be opened is dropped (no unhandled rejection)", async () => {
+    const restore = replace(fakeBrowser.tabs, "create", () =>
+      Promise.reject(new Error("no window")),
+    );
+    try {
+      browserPopupDeps().openShortcutSettings();
+      await flush();
+    } finally {
+      restore();
+    }
   });
 
   it("opens chrome://extensions/shortcuts, or edge:// in Edge", () => {

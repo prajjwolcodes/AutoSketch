@@ -15,6 +15,7 @@ import {
   type Settings,
   type Status,
 } from "@autosketch/shared";
+import { contain, describeError } from "../contain";
 import { drawPlan } from "../drawing/driver";
 import { SELECTORS } from "../skribbl/selectors";
 import { createSelfCheck, SKRIBBL_CHANGED_STATUS } from "../skribbl/self-check";
@@ -76,19 +77,33 @@ export function createController(options: ControllerOptions): Controller {
     if (!broken) reportStatus(status);
   }
 
+  /**
+   * T6.1 / PRD NFR2: anything thrown in code the browser calls (observers, timers, listeners)
+   * ends up here, never on the page. The turn's work stops (our pointer is released), since its
+   * state is unknown; the error shows until the turn ends, and only once, however often it repeats.
+   */
+  function fail(error: unknown): void {
+    const current = active;
+    if (current !== null && current.working) {
+      current.working = false;
+      current.abort.abort(error); // the driver then returns "aborted"; nothing else reports
+    }
+    const message = `AutoSketch hit an error: ${describeError(error)}`;
+    if (lastStatus.kind === "error" && lastStatus.message === message) return;
+    show({ kind: "error", message });
+  }
+
   const detector = createTurnDetector({
     document: doc,
     now,
+    onError: fail,
     // The detector always ends a turn before it starts the next one.
     onTurnStarted(turn) {
       const current: ActiveTurn = { turn, abort: new AbortController(), working: false };
       active = current;
       // PRD NFR2: nothing may break the page; an unexpected error ends the turn with its status.
       playTurn(current).catch((error: unknown) => {
-        if (current.abort.signal.aborted) return;
-        current.working = false;
-        const reason = error instanceof Error ? error.message : String(error);
-        show({ kind: "error", message: `AutoSketch hit an error: ${reason}` });
+        if (!current.abort.signal.aborted) fail(error);
       });
     },
     onTurnEnded(turn) {
@@ -107,6 +122,7 @@ export function createController(options: ControllerOptions): Controller {
   const selfCheck = createSelfCheck({
     document: doc,
     now,
+    onError: fail,
     onBroken() {
       broken = true;
       reportStatus(SKRIBBL_CHANGED_STATUS);
@@ -123,7 +139,7 @@ export function createController(options: ControllerOptions): Controller {
    * phase on the document, so it runs before the game's own listener on the canvas: the driver
    * releases our pointer inside abort(), and the game then takes the user's press as their stroke.
    */
-  function onPointerDown(event: Event): void {
+  const onPointerDown = contain((event: Event): void => {
     const current = active;
     if (!event.isTrusted || !settings.stopWhenUserDraws || current === null || !current.working) {
       return;
@@ -132,7 +148,7 @@ export function createController(options: ControllerOptions): Controller {
     current.working = false;
     current.abort.abort("user-drew" satisfies AbortReason);
     show({ kind: "aborted", reason: "user-drew" });
-  }
+  }, fail);
 
   function switchOn(): void {
     enabled = true;
@@ -204,8 +220,7 @@ export function createController(options: ControllerOptions): Controller {
     try {
       reply = await getDrawing(word);
     } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      reply = { error: `AutoSketch couldn't get a drawing: ${reason}` };
+      reply = { error: `AutoSketch couldn't get a drawing: ${describeError(error)}` };
     }
     if (signal.aborted) return;
     if ("error" in reply) return finish({ kind: "error", message: reply.error });
@@ -252,12 +267,15 @@ export function createController(options: ControllerOptions): Controller {
       if (stopped || unwatch !== null) return;
       // Watch first, so a change made while reading isn't missed; a change wins over the read.
       let changed = false;
-      unwatch = watchSettings((next) => {
-        changed = true;
-        apply(next);
-      });
+      unwatch = watchSettings(
+        contain((next: Settings) => {
+          changed = true;
+          apply(next);
+        }, fail),
+      );
+      // If the read fails, this rejects and the switch stays OFF: nothing runs on the page.
       const initial = await readSettings();
-      if (!changed) apply(initial);
+      if (!changed) contain(apply, fail)(initial);
     },
     stop() {
       if (stopped) return;

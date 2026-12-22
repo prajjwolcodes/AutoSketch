@@ -63,6 +63,13 @@ describe("welcome page", () => {
     expect(document.querySelector("#shortcut")?.textContent).toBe("Ctrl+Shift+9");
   });
 
+  it("T6.1: commands that can't be read leave the default, with no unhandled rejection", async () => {
+    vi.spyOn(fakeBrowser.commands, "getAll").mockImplementation((() =>
+      Promise.reject(new Error("no commands"))) as never);
+    await runScript();
+    expect(document.querySelector("#shortcut")?.textContent).toBe("Alt+Shift+D");
+  });
+
   it("'not set' when the command has no keys (another extension took them)", async () => {
     stubCommands([{ name: "toggle-bot", shortcut: "" }]);
     await runScript();

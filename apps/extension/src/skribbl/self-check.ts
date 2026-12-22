@@ -2,6 +2,7 @@
 // the elements AutoSketch needs, so the popup can say so instead of the bot silently doing nothing.
 // It looks at the page only between start() and stop(), i.e. while the switch is ON.
 import type { Status } from "@autosketch/shared";
+import { contain } from "../contain";
 import { isDisplayed } from "./dom";
 import { SELECTORS, type SelectorName } from "./selectors";
 
@@ -51,6 +52,11 @@ export type SelfCheckOptions = {
   document?: Document;
   /** Clock in ms. Default `performance.now()`. */
   now?: () => number;
+  /**
+   * Gets anything thrown by the interval's check, including by `onBroken` and `onRecovered`
+   * (T6.1). Default: thrown, as usual.
+   */
+  onError?: (error: unknown) => void;
 };
 
 export type SelfCheck = {
@@ -72,6 +78,7 @@ export function createSelfCheck({
   onRecovered,
   document: doc = document,
   now = () => performance.now(),
+  onError,
 }: SelfCheckOptions): SelfCheck {
   const loadedAt = now();
   let interval: ReturnType<typeof setInterval> | undefined;
@@ -104,7 +111,10 @@ export function createSelfCheck({
     start() {
       if (interval !== undefined) return;
       check();
-      interval = setInterval(check, SELF_CHECK_INTERVAL_MS);
+      interval = setInterval(
+        onError === undefined ? check : contain(check, onError),
+        SELF_CHECK_INTERVAL_MS,
+      );
     },
     stop() {
       if (interval === undefined) return;

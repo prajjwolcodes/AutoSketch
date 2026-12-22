@@ -79,6 +79,8 @@ describe("icons", () => {
 describe("skribbl.content.ts", () => {
   it("runs in the isolated world at document_idle on skribbl.io (spec 05 §1)", () => {
     expect(skribbl).toMatchObject({ matches: ["https://skribbl.io/*"], runAt: "document_idle" });
+    // No window.postMessage from WXT on start, which the page's listeners would get while OFF (T6.1).
+    expect(skribbl).toMatchObject({ noScriptStartedPostMessage: true });
     expect(skribbl).not.toHaveProperty("world");
   });
 });

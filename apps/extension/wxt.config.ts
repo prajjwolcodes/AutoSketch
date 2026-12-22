@@ -15,7 +15,7 @@ const EXTENSION_PUBLIC_KEY =
 
 export default defineConfig({
   srcDir: "src",
-  // Keep WXT's dev server off :3000, which `pnpm --filter api dev` uses.
+  // WXT defaults to :3000, a common dev port; the API's dev server is on :3001.
   dev: { server: { port: 3100 } },
   // A function, because WXT loads apps/extension/.env into process.env after reading this file.
   manifest: () => ({

@@ -4,6 +4,7 @@
 import { browser } from "wxt/browser";
 import { defineBackground } from "wxt/utils/define-background";
 import { resolveApiBase } from "../api-base";
+import { describeError } from "../contain";
 import { createDrawingSource } from "../background/drawings";
 import { createMessageHandler } from "../background/handler";
 import { createStatusStore } from "../background/status";
@@ -13,7 +14,13 @@ import { readSettings, watchSettings, writeSettings } from "../settings";
 /** The welcome page (spec 05 §4), WXT's unlisted page `entrypoints/welcome/`. */
 export const WELCOME_PATH = "/welcome.html";
 
+/** The status when the keyboard command couldn't flip the switch (T6.1). */
+export const toggleFailed = (error: unknown) =>
+  `AutoSketch couldn't switch on or off: ${describeError(error)}`;
+
 // Listeners are added synchronously when the worker starts, so their events can wake it (MV3).
+// T6.1: every listener and promise here ends in a reply, a status or nothing; none rejects
+// unhandled. The handler's promise never rejects (handler.ts).
 export default defineBackground(() => {
   const session = browser.storage.session;
   const status = createStatusStore(session);
@@ -38,16 +45,22 @@ export default defineBackground(() => {
     // With no skribbl.io tab open, no content script reports it: the popup still shows "off".
     if (!settings.enabled) void status.set({ kind: "off" });
   });
-  void readSettings().then((settings) => {
-    if (!changed) void showSwitch(browser.action, settings.enabled);
-  });
+  readSettings().then(
+    (settings) => {
+      if (!changed) void showSwitch(browser.action, settings.enabled);
+    },
+    () => {}, // the default (grey, no badge) stays; the next change sets them
+  );
   browser.commands.onCommand.addListener((command) => {
-    if (command === TOGGLE_COMMAND) void toggleSwitch({ read: readSettings, write: writeSettings });
+    if (command !== TOGGLE_COMMAND) return;
+    toggleSwitch({ read: readSettings, write: writeSettings }).catch((error: unknown) =>
+      status.set({ kind: "error", message: toggleFailed(error) }),
+    );
   });
 
   // First install only, not updates (T5.5). The switch stays at its default, OFF.
   browser.runtime.onInstalled.addListener(({ reason }) => {
-    if (reason === "install")
-      void browser.tabs.create({ url: browser.runtime.getURL(WELCOME_PATH) });
+    if (reason !== "install") return;
+    browser.tabs.create({ url: browser.runtime.getURL(WELCOME_PATH) }).catch(() => {}); // a nicety
   });
 });

@@ -14,6 +14,12 @@ export default defineContentScript({
   world: "MAIN",
   runAt: "document_start",
   main() {
-    installPointerCaptureShim();
+    // T6.1: this runs in the page's own world, so an error here would be the page's. If the shim
+    // can't be installed, the page is left as it is (the bot's strokes then don't draw).
+    try {
+      installPointerCaptureShim();
+    } catch {
+      // Left as it is, see above.
+    }
   },
 });

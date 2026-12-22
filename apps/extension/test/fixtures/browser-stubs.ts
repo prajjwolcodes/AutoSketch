@@ -35,3 +35,16 @@ export function stubTabsCreate() {
     .spyOn(fakeBrowser.tabs, "create")
     .mockImplementation((() => Promise.resolve({})) as never);
 }
+
+/**
+ * Replaces `object[key]` with `value`; returns a function that puts the original back. Not a spy on
+ * purpose: Vitest's spies attach handlers to the promises they return (to record results), so a
+ * rejection from a spy never counts as unhandled, and a missing `.catch` would go unnoticed.
+ */
+export function replace<T extends object, K extends keyof T>(object: T, key: K, value: unknown) {
+  const original = object[key];
+  object[key] = value as T[K];
+  return () => {
+    object[key] = original;
+  };
+}

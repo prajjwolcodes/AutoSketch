@@ -37,9 +37,21 @@ gitignored (`*.pem`) and never committed; it is only needed to pack a `.crx` wit
 get their IDs from the stores (spec 06 §4).
 
 Content scripts (WXT `defineContentScript`):
-- `skribbl.content.ts`: `matches: ["https://skribbl.io/*"]`, `runAt: "document_idle"`.
+- `skribbl.content.ts`: `matches: ["https://skribbl.io/*"]`, `runAt: "document_idle"`,
+  `noScriptStartedPostMessage: true` *(T6.1, 2026-12-22)*. By default WXT announces each start of
+  the script to older copies with `window.postMessage`, which skribbl.io's own `message` listeners
+  would receive, even with the switch OFF. This option keeps only WXT's custom DOM event.
 - `pointer-shim.content.ts`: same matches, `world: "MAIN"`, `runAt: "document_start"`.
 Icons: 16/32/48/128 px PNG, plus a grey variant for OFF (`chrome.action.setIcon`).
+
+*(T6.3, 2026-12-22)* `pnpm --filter extension check:build` builds Chrome and Edge, then
+`scripts/check-build.ts` checks each `manifest.json` against this section:
+- `permissions` and `host_permissions` must equal the lines above exactly, with `<WXT_API_BASE>`
+  filled in;
+- no `optional_permissions`, `optional_host_permissions`, `web_accessible_resources` or
+  `externally_connectable`;
+- content scripts may match only hosts in `host_permissions`;
+- the build must total under 300 KB (PRD NFR3).
 
 ## 2. Popup layout (360 px wide)
 ```
@@ -92,6 +104,15 @@ Plain TypeScript + CSS is enough; no UI framework needed. Must be keyboard-acces
 - **Shortcut** shows what `commands.getAll` has for `toggle-bot`, or "not set" (the user removed
   it, or another extension holds Alt+Shift+D). "(change)" opens `chrome://extensions/shortcuts`, or
   `edge://extensions/shortcuts` in Edge.
+- *(T6.1, 2026-12-22)* **Errors:** the popup opens and works whatever fails.
+  - The status line shows the popup's own error instead of the status:
+    - "AutoSketch couldn't read its settings: <reason>" (the defaults are shown);
+    - "AutoSketch couldn't get its status: <reason>";
+    - "AutoSketch couldn't save that: <reason>". The control goes back to what is stored, or to
+      what it showed before if that can't be read either. The error stays until a write succeeds.
+  - If the tabs can't be listed, it reads as if a skribbl.io tab were open.
+  - If the shortcut can't be read, the markup's "Alt+Shift+D" stays.
+  - If `mountPopup` itself fails, `main.ts` writes "AutoSketch's popup failed: <reason>".
 
 ## 3. Switch behavior
 - Popup toggle and keyboard command both write `settings.enabled` to `chrome.storage.sync`.

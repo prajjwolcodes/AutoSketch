@@ -177,7 +177,7 @@ Returns `index.json` plus the alias keys: `{ version, dataHash, generatedAt, cat
 `Cache-Control: public, s-maxage=86400` (it changes only with a deploy).
 
 CORS and the rate limit below apply to every `/api/*` route. They live in `apps/api/proxy.ts`
-(Next.js 16's name for middleware; logic in `lib/guard.ts`, `lib/cors.ts`, `lib/rate-limit.ts`),
+(Next.js 16's name for middleware; logic in `lib/guard.ts`, `lib/cors.ts` and the rate-limit files below),
 which runs on Node before the route. On Vercel it also runs before the CDN cache, so it sees every
 request, cached or not.
 
@@ -196,26 +196,80 @@ origins, so dev and store IDs both work; unset → no origin allowed). Methods: 
   apply to. So `ALLOWED_ORIGINS` can be left unset until a store ID exists.
 
 ### Abuse limits
-v1: rely on Vercel's CDN plus simple in-memory per-IP limiting (60 req/min) in middleware:
-- At most **60 requests per IP in any rolling 60 s** (sliding window), per `/api/*` request,
-  keyed by `x-real-ip`, else the first `x-forwarded-for` entry (Vercel sets both and overwrites
-  what the client sends). Over the limit → **429** `{ "error": "rate-limited" }` with
-  `Retry-After: <seconds until the oldest counted request leaves the window>` and
-  `Cache-Control: no-store`, plus CORS headers for allowed origins. Rejected requests are not counted.
-- **Approximate:** the counters live in memory, **per serverless instance**. Vercel may run several
-  instances (and regions) at once and starts new ones cold with empty counters, so a client spread
-  across instances can exceed 60/min in total, and a cold start resets its count. Live, it stops a
-  client that reuses its connection, but a client opening a new connection per request was never
-  limited (~165/min, TASKS T2.5).
+*(T6.4, 2026-12-22: shared counters in Upstash Redis. v1 kept per-instance counters in memory;
+live, a client opening a new connection per request was never limited, ~165/min, TASKS T2.5.)*
 
-**Before release the counters move to Upstash Redis rate limiting** (TASKS T6.4), so the limit holds
-across instances and connections. That task updates this section first (env vars, algorithm, what
-happens when Redis is unreachable).
+**The limit.** At most **60 requests per IP in any rolling 60 s**, counting every `/api/*` request
+except preflights, keyed by `x-real-ip`, else the first `x-forwarded-for` entry (Vercel sets both
+and overwrites what the client sends). Over the limit → **429** `{ "error": "rate-limited" }` with
+`Retry-After: <seconds until the oldest counted request leaves the window>` (at least 1) and
+`Cache-Control: no-store`, plus CORS headers for allowed origins. Rejected requests are not counted,
+so a client that waits `Retry-After` gets through.
+
+**Where the counts live.** An Upstash Redis database, shared by every Vercel instance and region.
+The proxy talks to it over Upstash's REST API with `@upstash/redis`.
+
+**Algorithm: sliding-window log, exact.** Per IP, a sorted set of the times (ms) of its counted
+requests. One Lua script per request (`EVALSHA`), so the read and the write are atomic even when
+requests from one IP arrive at several instances at once:
+```lua
+-- KEYS[1] = "autosketch:rl:<ip>"; ARGV = now (ms), window (60000), limit (60), a unique member
+-- (shortened: the real script, in lib/redis-rate-limit.ts, reads ARGV with tonumber)
+redis.call("ZREMRANGEBYSCORE", KEYS[1], "-inf", now - window)  -- drop what left the window
+local count = redis.call("ZCARD", KEYS[1])
+if count < limit then
+  redis.call("ZADD", KEYS[1], now, member)
+  redis.call("PEXPIRE", KEYS[1], window)                       -- idle keys disappear
+  return {1, limit - count - 1}                                -- allowed, remaining
+end
+local oldest = redis.call("ZRANGE", KEYS[1], 0, 0, "WITHSCORES")
+return {0, oldest[2] + window - now}                           -- rejected, ms until a slot frees
+```
+- A time counts while `now - t < 60000`, as in v1. `now` is the instance's clock (`Date.now()`);
+  Vercel's clocks are synchronized, and a skew of a few ms only moves the window's edge by as much.
+- The member is `<now>-<random>`, so two requests in the same millisecond both count.
+- **Why not `@upstash/ratelimit`'s `slidingWindow`:** it estimates the rolling count from two fixed
+  windows, weighting the previous one as if its requests were spread evenly. A client can then get
+  more than 60 through in some rolling 60 s (e.g. 60 at the end of one window and about 30 more
+  half-way into the next). The log is exact, which is what T6.4's check ("no more than 60 in any
+  60 s") asks for.
+- **Cost:** Upstash bills a script as one command plus one per `redis.call`: **5 commands per
+  allowed request, 4 per rejected one**. The free tier's 500,000 commands a month cover about
+  100,000 API requests. Every request counts, cached or not, because the proxy runs before the CDN.
+- **Size:** at most 60 members per IP, and the key expires 60 s after its last counted request.
+
+**Environment** (Vercel project env, server-side only; never in the extension, spec 05):
+- `KV_REST_API_URL` and `KV_REST_API_TOKEN`: what Vercel's Upstash integration (Marketplace →
+  Upstash → Redis, connected to the project) sets.
+- Or `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`, for a database made on upstash.com.
+  If both pairs are set, this one is used. A pair is used only whole; the read-only token is never
+  used (the script writes).
+
+**When Redis isn't there.**
+- **Not configured** (neither pair complete: local dev, tests, a preview without the integration):
+  the v1 in-memory limiter, per instance, as before. The instance logs this once.
+- **Configured but failing: fail open.** If the script call throws (network, auth, Upstash down) or
+  takes longer than **500 ms**, the request is **allowed** and not counted anywhere. The instance
+  logs a warning at most once a minute, and skips Redis for the next **10 s**, so an outage doesn't
+  add up to 500 ms to every request. No retries: the next request tries again. Availability wins
+  over the limit; the CDN and Vercel's own protections still apply.
+
+**Code:** `lib/rate-limit.ts` (the in-memory limiter, kept for "not configured"),
+`lib/redis-rate-limit.ts` (the script and fail-open), `lib/limiter.ts` (picks one from the
+environment), `lib/guard.ts` (now async), `proxy.ts`.
+
+**Tests:** the script runs on an in-process fake Redis (`ioredis-mock`, which runs Lua), so the
+real script is tested on every `pnpm test`; fail-open uses a fake that throws or hangs. The same
+script tests also run against a real Upstash database when `UPSTASH_TEST_REDIS_REST_URL` and
+`UPSTASH_TEST_REDIS_REST_TOKEN` are set (skipped otherwise). `apps/api/scripts/rate-limit-live.ts`
+is T6.4's live check: 80 requests from one IP, a new connection each, 10 at a time.
 
 ## 5. Environment
 | Var | Example |
 |---|---|
 | `ALLOWED_ORIGINS` (Vercel env; locally `apps/api/.env.local`, see `.env.example`) | `chrome-extension://abcd…,chrome-extension://efgh…` |
+| `KV_REST_API_URL`, `KV_REST_API_TOKEN` (Vercel env, set by the Upstash integration; §4 "Abuse limits") | `https://<name>.upstash.io`, `AX…` |
+| or `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` (an upstash.com database) | same |
 | Extension `WXT_API_BASE` (`apps/extension/.env`, see `.env.example`) | `https://auto-sketch.vercel.app` |
 
 If `WXT_API_BASE` is unset or empty, the extension uses the production URL,

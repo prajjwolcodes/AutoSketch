@@ -23,10 +23,15 @@ export function installPointerCaptureShim(proto: Element = Element.prototype): b
   if (SHIM_MARK in proto.setPointerCapture) return false;
   for (const method of ["setPointerCapture", "releasePointerCapture"] as const) {
     const original = proto[method];
-    const shim = function (this: Element, pointerId: number): void {
-      if (pointerId < RESERVED_POINTER_IDS_FROM) return original.call(this, pointerId);
+    // The arguments go on exactly as given, so a call that isn't ours (no argument, a string, an id
+    // below 9000) throws or succeeds just as the browser's own method would.
+    const shim = function (this: Element, ...args: Parameters<Element[typeof method]>): void {
+      const [pointerId] = args;
+      if (!(typeof pointerId === "number" && pointerId >= RESERVED_POINTER_IDS_FROM)) {
+        return original.apply(this, args);
+      }
       try {
-        original.call(this, pointerId);
+        original.apply(this, args);
       } catch {
         // Our synthetic pointer: the browser has no such pointer to capture or release.
       }

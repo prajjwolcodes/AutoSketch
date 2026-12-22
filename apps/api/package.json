@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev --port 3001",
     "build": "next build",
     "start": "next start",
     "test": "vitest run --passWithNoTests",
@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@autosketch/shared": "workspace:*",
+    "@upstash/redis": "^1.41.1",
     "next": "^16.5.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
@@ -19,6 +20,8 @@
   "devDependencies": {
     "@types/node": "catalog:",
     "@types/react": "^19.3.4",
+    "ioredis": "^6.2.0",
+    "ioredis-mock": "^9.0.0",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"

@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Don't let `next dev` write its agent-instructions block to AGENTS.md (it is gitignored too).
+  agentRules: false,
   // @autosketch/shared ships TypeScript source. Builds work without this today (pnpm's symlink
   // resolves it outside node_modules), but it keeps shared compiled if an install ever puts it
   // inside node_modules (e.g. injected or hoisted workspace deps).

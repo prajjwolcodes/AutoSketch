@@ -325,3 +325,71 @@ describe("game elements missing at start", () => {
     expect(CountingObserver.active.size).toBe(1); // only the game observer now
   });
 });
+
+describe("onError (T6.1)", () => {
+  it("gets what the observer and timer callbacks throw, and the detector keeps going", async () => {
+    detector.stop();
+    const errors: unknown[] = [];
+    let throwOnStart = true;
+    detector = createTurnDetector({
+      onTurnStarted(turn) {
+        log.push(["started", turn]);
+        if (throwOnStart) throw new Error("start failed");
+      },
+      onTurnEnded(turn) {
+        log.push(["ended", turn]);
+        throw new Error("end failed");
+      },
+      now: () => clock,
+      onError: (error) => errors.push(error),
+    });
+    detector.start();
+    game.startMyTurn("cat", 80);
+    await wait(TURN_DEBOUNCE_MS); // the timer's check
+    game.endTurn();
+    await flush(); // the observer
+    throwOnStart = false;
+    game.startMyTurn("dog", 80);
+    await wait(TURN_DEBOUNCE_MS);
+    expect(kinds()).toEqual(["started cat", "ended cat", "started dog"]);
+    expect(errors.map((e) => (e as Error).message)).toEqual(["start failed", "end failed"]);
+  });
+
+  it("guards the observer that waits for the game's elements too", async () => {
+    detector.stop();
+    const wordContainer = $("wordContainer");
+    const parent = wordContainer.parentElement!;
+    wordContainer.remove();
+    const errors: unknown[] = [];
+    detector = createTurnDetector({
+      onTurnStarted() {
+        throw new Error("start failed");
+      },
+      onTurnEnded() {},
+      now: () => clock,
+      onError: (error) => errors.push(error),
+    });
+    detector.start();
+    vi.spyOn(document, "querySelector").mockImplementationOnce(() => {
+      throw new Error("query failed");
+    });
+    parent.append(wordContainer); // the waiter's callback runs and attaches
+    await flush();
+    expect(errors.map((e) => (e as Error).message)).toEqual(["query failed"]);
+    vi.restoreAllMocks();
+  });
+
+  it("without onError, a callback's error is thrown as before", async () => {
+    detector.stop();
+    detector = createTurnDetector({
+      onTurnStarted() {
+        throw new Error("start failed");
+      },
+      onTurnEnded() {},
+      now: () => clock,
+    });
+    detector.start();
+    game.startMyTurn("cat", 80);
+    await expect(wait(TURN_DEBOUNCE_MS)).rejects.toThrow("start failed");
+  });
+});

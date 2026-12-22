@@ -13,6 +13,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { createController, type Controller } from "../src/content/controller";
 import { installPointerCaptureShim, SYNTHETIC_POINTER_ID } from "../src/skribbl/pointer-shim";
+import { SELECTORS } from "../src/skribbl/selectors";
 import { SKRIBBL_CHANGED_STATUS, SELF_CHECK_GRACE_MS } from "../src/skribbl/self-check";
 import { TURN_DEBOUNCE_MS } from "../src/skribbl/turn-detector";
 import { createFakeGame, type FakeGame } from "./fixtures/fake-game";
@@ -64,6 +65,8 @@ const ON: Settings = { ...DEFAULT_SETTINGS, enabled: true, startDelayMs: [DELAY_
 
 let game: FakeGame;
 let statuses: Status[];
+/** Runs after each report is recorded: a test can make reporting throw (T6.1). */
+let afterReport: ((status: Status) => void) | null;
 let stored: Settings;
 let listeners: Set<(settings: Settings) => void>;
 let getDrawing: Mock<(word: string) => Promise<GetDrawingReply>>;
@@ -77,12 +80,16 @@ beforeEach(() => {
   game = createFakeGame({ now: Date.now });
   installPointerCaptureShim(); // after the fake, which replaces the capture methods
   statuses = [];
+  afterReport = null;
   stored = { ...DEFAULT_SETTINGS };
   listeners = new Set();
   getDrawing = vi.fn((word: string) => Promise.resolve<GetDrawingReply>(matched(word)));
   controller = createController({
     getDrawing: (word) => getDrawing(word),
-    reportStatus: (status) => statuses.push(status),
+    reportStatus(status) {
+      statuses.push(status);
+      afterReport?.(status);
+    },
     readSettings: () => Promise.resolve({ ...stored }),
     watchSettings(listener) {
       listeners.add(listener);
@@ -698,6 +705,85 @@ describe("an unexpected error in a turn (PRD NFR2)", () => {
     game.endTurn();
     await wait(0);
     expect(statuses.at(-1)).toEqual({ kind: "idle" });
+  });
+});
+
+describe("errors in the page's callbacks (T6.1)", () => {
+  const throwOn = (kind: Status["kind"]) => {
+    afterReport = (status) => {
+      if (status.kind === kind) throw new Error("report failed");
+    };
+  };
+  const errorStatus: Status = { kind: "error", message: "AutoSketch hit an error: report failed" };
+
+  it("in the turn detector's observer: shown as an error once, and the next turn draws", async () => {
+    stored = { ...ON };
+    await controller.start();
+    await startTurn("cat");
+    await waitFor("done");
+    throwOn("idle");
+    game.endTurn(); // onTurnEnded reports idle, which throws inside the MutationObserver callback
+    await wait(0);
+    expect(statuses.slice(-2)).toEqual([{ kind: "idle" }, errorStatus]);
+
+    afterReport = null;
+    await startTurn("dog");
+    await waitFor("done");
+    expect(statuses.filter((status) => status.kind === "error")).toHaveLength(1);
+  });
+
+  it("mid-stroke: the turn's drawing stops, our pointer is released, and the error stays until the turn ends", async () => {
+    stored = { ...ON };
+    await controller.start();
+    await startTurn("cat");
+    await wait(DELAY_MS + 60); // into the first stroke
+    expect(game.activePointer()).toBe(SYNTHETIC_POINTER_ID);
+
+    const query = document.querySelector.bind(document);
+    vi.spyOn(document, "querySelector").mockImplementation(((selector: string) => {
+      if (selector === SELECTORS.wrapper) throw new Error("query failed");
+      return query(selector);
+    }) as typeof document.querySelector);
+    document.querySelector<HTMLElement>(SELECTORS.wordText)!.style.color = "red"; // a mutation
+    await wait(TURN_DEBOUNCE_MS);
+    expect(statuses.at(-1)).toEqual({
+      kind: "error",
+      message: "AutoSketch hit an error: query failed",
+    });
+    expect(game.activePointer()).toBeNull();
+    const sent = canvasEvents().length;
+    expect(canvasEvents().at(-1)?.type).toBe("pointerup");
+    await wait(5_000);
+    expect(canvasEvents()).toHaveLength(sent);
+    // The self-check meets the same error every second: still one error status.
+    expect(statuses.filter((status) => status.kind === "error")).toHaveLength(1);
+
+    vi.restoreAllMocks();
+    game.endTurn();
+    await wait(0);
+    expect(statuses.at(-1)).toEqual({ kind: "idle" });
+  });
+
+  it("in the pointerdown listener: the user's press still reaches the game", async () => {
+    stored = { ...ON };
+    await controller.start();
+    await startTurn("cat");
+    await wait(DELAY_MS + 60);
+    throwOn("aborted");
+    game.userPointerDown(100, 100);
+    expect(statuses.slice(-2)).toEqual([{ kind: "aborted", reason: "user-drew" }, errorStatus]);
+    expect(game.activePointer()).toBe(1);
+  });
+
+  it("in the settings listener: switching still happens", async () => {
+    stored = { ...ON };
+    await controller.start();
+    throwOn("off");
+    expect(() => change({ enabled: false })).not.toThrow();
+    expect(statuses.slice(-2)).toEqual([{ kind: "off" }, errorStatus]);
+    await startTurn("cat");
+    await wait(5_000);
+    expect(canvasEvents()).toEqual([]);
   });
 });
 
