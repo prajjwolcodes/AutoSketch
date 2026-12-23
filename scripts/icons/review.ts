@@ -7,11 +7,12 @@ import { DENY_FILE, emptyDenyList } from "./src/deny";
 import { renderReviewPage } from "./src/preview";
 import { buildReview } from "./src/review-data";
 import { createReviewServer } from "./src/review-server";
-import { loadRun, runNotes } from "./src/run";
+import { loadRun, runNotes, warnIfStale } from "./src/run";
 
 async function main(): Promise<void> {
   const { values } = parseArgs({ options: { port: { type: "string", default: "3200" } } });
   const run = await loadRun();
+  warnIfStale(run);
   const page = buildReview(run.results, run.sets, run.checks.deny ?? emptyDenyList(), {
     generatedAt: new Date(),
     notes: runNotes(run),

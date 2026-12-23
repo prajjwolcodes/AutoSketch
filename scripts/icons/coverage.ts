@@ -1,15 +1,28 @@
 // Prints the numbers of docs/reports/coverage-m8.md and writes out/coverage.json (every word with
-// its Quick, Draw! resolution and each set's icon, filter and review results included).
+// its Quick, Draw! resolution, what ships for it and its icon options, filter and review results
+// included). What ships is the API's own resolveWord over apps/api's committed data (T8.12).
 // Usage: pnpm --filter icons coverage [--extra=iconoir,hugeicons --extra-dir=<dir>]
 //   --extra: more sets to compare (unfiltered), unpacked @iconify-json packages in <dir>/<prefix>/.
 import { mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { analyzeWords, atLeastOne, iconDrawn, reviewable, type WordResult } from "./src/coverage";
+import { buildIconData } from "./src/build";
+import {
+  analyzeWords,
+  atLeastOne,
+  drawn,
+  iconCase,
+  iconDrawn,
+  reviewable,
+  type IconCandidate,
+  type WordResult,
+} from "./src/coverage";
+import { emptyDenyList } from "./src/deny";
 import { describeExclusion, SYMBOLIC_CATEGORIES } from "./src/filter";
 import { iconDrawing } from "./src/icon-drawing";
-import { loadSets, parseExtra, readQuickDraw } from "./src/load";
-import { loadRun } from "./src/run";
+import { loadSets, parseExtra } from "./src/load";
+import { loadRun, warnIfStale } from "./src/run";
+import { shippedFromBuild } from "./src/shipped";
 import { WORD_LIST } from "./src/words";
 
 const OUT_DIR = new URL("./out/", import.meta.url);
@@ -19,19 +32,31 @@ async function main(): Promise<void> {
     options: { extra: { type: "string" }, "extra-dir": { type: "string" } },
   });
   const run = await loadRun();
+  warnIfStale(run);
   const { sets, checks, words, results } = run;
   const prefixes = sets.map((s) => s.config.prefix);
-  const { categories, aliases } = await readQuickDraw();
-  // The same words with no filter and no deny list: what icons matched before either.
-  const unfiltered = analyzeWords(words, categories, aliases, sets);
+  // What build-data would ship with no filter and no deny list, matched the same way: what icons
+  // matched before either.
+  const unfilteredShipped = shippedFromBuild(
+    run.files,
+    buildIconData({
+      sets,
+      info: run.iconIndex.sets,
+      filter: () => null,
+      lettering: {},
+      deny: emptyDenyList(),
+    }),
+  );
+  const unfiltered = analyzeWords(words, sets, unfilteredShipped);
 
   const n = results.length;
   const pct = (d: number) => `${((100 * d) / n).toFixed(1)}%`;
   const p3 = (d: number) => `${(100 * atLeastOne(n, d, 3)).toFixed(1)}%`;
   const quickdraw = results.filter((r) => r.quickdraw !== null);
-  /** Drawable words: any Quick, Draw! rule (rule 5 where no icon beats it), or an icon. */
-  const drawable = (list: readonly WordResult[]) =>
-    list.filter((r) => r.quickdraw !== null || iconDrawn(r)).length;
+  /** Drawable words, as the API answers: any Quick, Draw! rule (rule 5 where no icon beats it), or an icon. */
+  const drawable = (list: readonly WordResult[]) => list.filter(drawn).length;
+  const has = (r: WordResult, prefixesHere: readonly string[]) =>
+    r.options.some((o) => o.drawable && prefixesHere.includes(o.set));
 
   console.log(`Word list: ${n} words, ${WORD_LIST.url} (revision ${WORD_LIST.revision})`);
   for (const s of sets) {
@@ -45,6 +70,13 @@ async function main(): Promise<void> {
     `review/deny.json: ${checks.deny?.words.length ?? 0} words, ${checks.deny?.icons.length ?? 0} icons; ` +
       `data/lettering.json: ${Object.keys(checks.lettering).length} icons`,
   );
+  console.log(
+    `Matching: the API's resolveWord over apps/api's data: ${run.iconIndex.keys.length} icon keys, ` +
+      `dataHash ${run.iconIndex.dataHash}; ` +
+      (run.stale.length === 0
+        ? "it agrees with the sets, the filter and review/deny.json for every list word."
+        : `older than them for ${run.stale.length} words (see the warning above).`),
+  );
   const via: Record<string, number> = {};
   for (const r of quickdraw) via[r.quickdraw!.via] = (via[r.quickdraw!.via] ?? 0) + 1;
   console.log(
@@ -57,8 +89,9 @@ async function main(): Promise<void> {
     throw new Error("--extra needs --extra-dir");
   }
   const extra = await loadSets(extraConfigs, values["extra-dir"]);
+  // Only the options are read from this: extra sets aren't in the served data.
   const compared =
-    extra.length === 0 ? unfiltered : analyzeWords(words, categories, aliases, [...sets, ...extra]);
+    extra.length === 0 ? unfiltered : analyzeWords(words, [...sets, ...extra], unfilteredShipped);
   console.log(
     "\nBefore the filter: icons for words Quick, Draw! doesn't cover, sets added in order:",
   );
@@ -69,10 +102,10 @@ async function main(): Promise<void> {
   for (const prefix of [...prefixes, ...extraConfigs.map((c) => c.prefix)]) {
     cumulative = [...cumulative, prefix];
     const restBefore = compared.filter((r) => r.quickdraw === null);
-    const has = restBefore.filter((r) => r.icons[prefix]?.drawable === true).length;
-    const total = restBefore.filter((r) => cumulative.some((p) => r.icons[p]?.drawable)).length;
+    const own = restBefore.filter((r) => has(r, [prefix])).length;
+    const total = restBefore.filter((r) => has(r, cumulative)).length;
     console.log(
-      `| ${prefix} | ${has} | +${total - previous} | ${quickdraw.length + total} | ${pct(quickdraw.length + total)} |`,
+      `| ${prefix} | ${own} | +${total - previous} | ${quickdraw.length + total} | ${pct(quickdraw.length + total)} |`,
     );
     previous = total;
   }
@@ -81,13 +114,15 @@ async function main(): Promise<void> {
   console.log("\nAutomatic filter, candidates for list words icons would draw:");
   console.log("| Set | Candidates | Dropped: category | Dropped: lettering | Left |");
   console.log("|---|---|---|---|---|");
-  const iconCase = (r: WordResult) => r.quickdraw === null || r.quickdraw.via === "partial";
-  for (const prefix of prefixes) {
-    const ids = new Map<string, WordResult["icons"][string]>();
+  const optionsOf = (prefix: string) => {
+    const ids = new Map<string, IconCandidate>();
     for (const r of results.filter(iconCase)) {
-      const c = r.icons[prefix];
-      if (c?.drawable) ids.set(c.icon, c);
+      for (const o of r.options) if (o.set === prefix && o.drawable) ids.set(o.icon, o);
     }
+    return ids;
+  };
+  for (const prefix of prefixes) {
+    const ids = optionsOf(prefix);
     const all = [...ids.values()];
     const byCategory = all.filter((c) => c.excluded?.kind === "category").length;
     const byLettering = all.filter((c) => c.excluded?.kind === "lettering").length;
@@ -97,43 +132,36 @@ async function main(): Promise<void> {
   }
   for (const prefix of prefixes) {
     const counts = (SYMBOLIC_CATEGORIES[prefix] ?? []).map((category) => {
-      const ids = new Set<string>();
-      for (const r of results.filter(iconCase)) {
-        const c = r.icons[prefix];
-        if (c?.excluded?.kind === "category" && c.excluded.categories.includes(category))
-          ids.add(c.icon);
-      }
-      return `${category} ${ids.size}`;
+      const ids = [...optionsOf(prefix).values()].filter(
+        (c) => c.excluded?.kind === "category" && c.excluded.categories.includes(category),
+      );
+      return `${category} ${ids.length}`;
     });
     console.log(`- ${prefix} categories dropped (list candidates): ${counts.join(", ")}`);
   }
 
   const before = unfiltered.filter(iconDrawn);
   const after = results.filter(iconDrawn);
-  const afterFilterOnly = results.filter(
-    (r) => iconCase(r) && prefixes.some((p) => reviewable(r.icons[p])),
-  );
+  const afterFilterOnly = results.filter((r) => iconCase(r) && r.options.some(reviewable));
   const lost = unfiltered.filter((r, i) => iconDrawn(r) && !afterFilterOnly.includes(results[i]!));
+  const id = (r: WordResult) => (r.served === null ? null : `${r.served.set}:${r.served.icon}`);
   const fellBack = results.filter(
-    (r, i) => iconDrawn(r) && unfiltered[i]!.chosen !== null && unfiltered[i]!.chosen !== r.chosen,
+    (r, i) => iconDrawn(r) && iconDrawn(unfiltered[i]!) && id(unfiltered[i]!) !== id(r),
   );
   console.log(
     `\nIcon-drawn words: ${before.length} before the filter, ${afterFilterOnly.length} after it` +
       (checks.deny !== undefined && (checks.deny.words.length > 0 || checks.deny.icons.length > 0)
         ? `, ${after.length} after review/deny.json`
         : "") +
-      `; ${fellBack.length} moved to a later set's icon`,
+      `; ${fellBack.length} moved to a later icon (another set's, or another form's)`,
   );
   console.log(`Lost to the filter (${lost.length}):`);
   for (const r of lost) {
     const i = unfiltered.indexOf(r);
     const filtered = results[i]!;
-    const reasons = prefixes
-      .filter((p) => filtered.icons[p]?.drawable)
-      .map(
-        (p) =>
-          `${p}:${filtered.icons[p]!.icon} (${describeExclusion(filtered.icons[p]!.excluded!)})`,
-      );
+    const reasons = filtered.options
+      .filter((o) => o.drawable && o.excluded !== undefined)
+      .map((o) => `${o.set}:${o.icon} (${describeExclusion(o.excluded!)})`);
     console.log(
       `- ${r.word}${r.quickdraw ? ` [rule 5 draws ${r.quickdraw.category}]` : ""}: ${reasons.join("; ")}`,
     );
@@ -166,10 +194,35 @@ async function main(): Promise<void> {
       `(today ${(100 * atLeastOne(n, quickdraw.length, 3) ** 2).toFixed(1)}%).`,
   );
 
-  const conflicts = results.filter((r) => r.quickdraw?.via === "partial" && r.chosen !== null);
+  const conflicts = results.filter((r) => r.quickdraw?.via === "partial" && r.served !== null);
   console.log(
-    `\nRule 5 words an icon now draws (${conflicts.length}): ${conflicts.map((r) => `${r.word} (${r.chosen}:${r.icons[r.chosen!]!.icon}, not ${r.quickdraw!.category})`).join("; ")}`,
+    `\nRule 5 words an icon now draws (${conflicts.length}): ${conflicts.map((r) => `${r.word} (${id(r)}, not ${r.quickdraw!.category})`).join("; ")}`,
   );
+
+  // Plural fall-through: the word's own key has icons, none of them usable, so another form's is.
+  const crossForm = results.filter(
+    (r) => r.served?.via === "plural" && r.options.some((o) => o.via === "exact"),
+  );
+  console.log(
+    `\nDrawn under another form because the word's own icons can't be used (${crossForm.length}):`,
+  );
+  for (const r of crossForm) {
+    const skipped = r.options
+      .filter((o) => o.via === "exact")
+      .map(
+        (o) =>
+          `${o.set}:${o.icon} ${
+            !o.drawable
+              ? `not drawable (${o.reason})`
+              : o.excluded
+                ? describeExclusion(o.excluded)
+                : o.denied
+                  ? "rejected in the review"
+                  : "not served"
+          }`,
+      );
+    console.log(`- ${r.word}: ${id(r)} (${r.served!.key}); ${skipped.join("; ")}`);
+  }
 
   // The whole index: every clean name of the shipped sets, as build-data will serve them.
   console.log("\nWhole index (every clean name, not only list words):");
@@ -197,7 +250,10 @@ async function main(): Promise<void> {
     );
   }
   const allKeys = new Set(sets.flatMap((s) => [...s.index.keys()]));
-  console.log(`Keys: ${allKeys.size} clean names in all, ${served.size} served after the filter.`);
+  console.log(
+    `Keys: ${allKeys.size} clean names in all, ${served.size} served after the filter; ` +
+      `the committed index has ${run.iconIndex.keys.length}.`,
+  );
 
   await mkdir(OUT_DIR, { recursive: true });
   const file = new URL("coverage.json", OUT_DIR);

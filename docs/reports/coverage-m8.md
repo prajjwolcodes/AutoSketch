@@ -2,8 +2,9 @@
 
 *2026-12-22. Updated the same day after the review of specs 07–08: the sets are Tabler, Lucide and
 Phosphor, and the automatic filter (spec 08 §2) is applied. Updated again on 2026-12-23 after the
-review by eye (`scripts/icons/review/deny.json`). Earlier numbers are kept below as "before the
-filter" and "after the filter". Rerun with `pnpm --filter icons coverage`; it prints every table
+review by eye (`scripts/icons/review/deny.json`), and recounted the same day (T8.12) with the API's
+own `resolveWord` over the committed data, so the numbers are what ships (§ "Method"). Earlier
+numbers are kept below as "before the filter" and "after the filter". Rerun with `pnpm --filter icons coverage`; it prints every table
 below and writes `scripts/icons/out/coverage.json`.*
 
 ## Summary
@@ -11,11 +12,11 @@ below and writes `scripts/icons/out/coverage.json`.*
 |---|---|---|---|
 | **Today** (Quick, Draw! + aliases) | 381 | **10.3%** | **27.9%** |
 | Icons from Tabler, Lucide and Phosphor, before the filter | 865 | 23.4% | 55.2% |
-| Icons, after the automatic filter | 799 | 21.7% | 51.9% |
-| **Icons, after the filter and the review by eye (v1.1)** | **761** | **20.6%** | **50.0%** |
+| Icons, after the automatic filter | 800 | 21.7% | 52.0% |
+| **Icons, after the filter and the review by eye (v1.1)** | **763** | **20.7%** | **50.1%** |
 
 - Today, about 1 turn in 4 offers a word AutoSketch can draw. With the reviewed icons it is 1 in 2.
-- The filter removed 66 of the 865 words (§ "The automatic filter"), and the review 38 more (§ "The
+- The filter removed 65 of the 865 words (§ "The automatic filter"), and the review 37 more (§ "The
   review by eye").
 - **Combination mode** (both words drawable, spec 07 §6): a random pair 4.3% of the time, today
   1.1%.
@@ -41,13 +42,28 @@ below and writes `scripts/icons/out/coverage.json`.*
 ## Method
 - **Today:** each word through the real `resolveCategory` (spec 04 §3), with the committed
   `index.json` (345 categories) and `aliases.json`.
-- **Icons:**
-  - Each word that rules 1–4 miss, or that only rule 5 (partial) matches, is matched against each
-    set's clean names (spec 08 §2): the exact name or a plural form, no modifier names.
-  - Each matched icon is converted the way the pipeline will convert it (spec 08 §3). "Drawable"
-    means it passed: every matched icon did.
-  - The word gets the icon of the first set, in the order Tabler → Lucide → Phosphor, whose icon
-    passes the filter and isn't in `scripts/icons/review/deny.json` (§ "The review by eye").
+- **Icons, what ships** *(T8.12, 2026-12-23)*: each word goes through the API's own `resolveWord`
+  (spec 08 §2), over the committed `apps/api` data, built by the same `wordDataFrom` the API
+  uses. No copy of the matching rules is involved.
+  - So the forms come first and the sets second: the word's own name in any set, then the name
+    minus `s`, minus `es`, plus `s`. For each key, the build (spec 08 §4) picks the first set,
+    in the order Tabler → Lucide → Phosphor, whose icon converts, passes the filter and isn't in
+    `scripts/icons/review/deny.json` (§ "The review by eye").
+  - The coverage command checks that the committed data agrees with the sets, the filter and
+    `deny.json` for every list word ("Matching: …"), and warns if not.
+  - "Before the filter" and "after the filter" build the same data in memory, with no filter and
+    no deny list, or with the filter only, and match the same way.
+- **Icon options** (the review page's cards, and the per-set tables): every icon any set has under
+  any form of the word, converted the way the pipeline converts it (spec 08 §3). "Drawable" means
+  it passed: every one did.
+- **What the first count got wrong** *(found in T8.11)*. Until T8.12 the scripts matched with their
+  own code, set by set, stopping at the first form a set has. That missed what the API does for 4
+  words:
+  - "tool" draws `tabler:tools` (`tabler:tool` is "System"), and "direction" draws
+    `tabler:directions` (`tabler:direction` was rejected). The first count had them as not
+    drawn.
+  - "scales" draws `ph:scales`, not `lucide:scale`; "club" draws `lucide:club`, not
+    `tabler:clubs`. An exact name in a later set beats a plural form in an earlier one.
 - **"At least 1 of k offered":** 1 − C(n−d, k) / C(n, k), with n = 3,689 and d drawable words. This
   assumes the game offers k distinct words, uniformly at random from the list.
   - Custom words (private rooms) aren't counted.
@@ -101,11 +117,13 @@ candidate icons each category removed.
 
 | Set | Symbolic categories, with the list candidates each removed |
 |---|---|
-| Tabler | System 44, Text 11, Zodiac 6, Arrows 5, Development 4, Math 4, Symbols 4, Currencies 2, Laundry 2, Badges 1; and Brand, Charts, Database, Extensions, Letters, Logic, Numbers, Version control, 0 each |
-| Lucide | text 15, development 6, files 6, account 3, layout 3, social 3, arrows 2, connectivity 2, math 2, notifications 2, letters-digits 1; and charts, cursors, 0 each |
-| Phosphor | system 13, editor 2; and arrows, brands, 0 each |
+| Tabler | System 47, Text 11, Zodiac 6, Arrows 5, Development 5, Math 4, Symbols 4, Currencies 2, Laundry 2, Badges 1; and Brand, Charts, Database, Extensions, Letters, Logic, Numbers, Version control, 0 each |
+| Lucide | text 15, files 8, development 6, account 3, layout 3, social 3, arrows 2, connectivity 2, math 2, notifications 2, letters-digits 1; and charts, cursors, 0 each |
+| Phosphor | system 14, editor 2; and arrows, brands, 0 each |
 
-An icon in several categories counts once under each.
+An icon in several categories counts once under each. Since T8.12 the candidates are every icon a
+set has under any form of the word ("tool" and "tools"), so the counts are a little higher than the
+first count's.
 
 ### Lettering
 Icons that show letters or digits, of any script, or a currency sign:
@@ -118,20 +136,22 @@ Icons that show letters or digits, of any script, or a currency sign:
 ### What it removed
 | Set | List candidates | Dropped: category | Dropped: lettering | Left |
 |---|---|---|---|---|
-| Tabler | 317 | 83 | 2 | 232 |
-| Lucide | 252 | 32 | 4 | 216 |
-| Phosphor | 213 | 13 | 4 | 196 |
+| Tabler | 336 | 87 | 2 | 247 |
+| Lucide | 260 | 34 | 4 | 222 |
+| Phosphor | 221 | 14 | 4 | 203 |
 
-- **Icon-drawn list words:** 492 before the filter, **426** after it.
-- **34 moved to a later set's icon**, because the first set's was dropped:
-  - from Tabler's "System": sparkles, dots, lock, scale, scales, barcode, luggage, telescope,
-    toilet paper, library, bell, galaxy, fingerprint, graph, shield, fire extinguisher, share,
-    wallpaper, trash, spiral, vault;
+- **Icon-drawn list words:** 492 before the filter, **427** after it.
+- **33 moved to a later icon**, because the first one was dropped:
+  - from Tabler's "System": sparkles, dots, lock, scale, barcode, luggage, telescope, toilet
+    paper, library, bell, galaxy, fingerprint, graph, shield, fire extinguisher, share, wallpaper,
+    trash, spiral, vault, and tool (to `tabler:tools`, the plural form);
   - from Tabler's "Text": asterisk, signature, scribble, link, code;
   - from Tabler's "Symbols": Mars, Venus, cross, peace;
-  - others: award (Badges), log and bug (Development), coin (lettering).
+  - others: award (Badges), bug (Development), coin (lettering).
   - Mars and Venus now get Lucide's gender signs, left to the review.
-- **66 lost their icon:**
+  - The first count also had scales and log here. As the API matches, they draw `ph:scales` and
+    `ph:log` (an exact name) with or without the filter.
+- **65 lost their icon:**
   - **Symbols, UI and text, as intended (37):** menu, filter, label, notification, undo, app,
     click, credit, save, list, download, refresh, type, check, dashboard, text, math, switch,
     signal, question, dock, copy, vote, loop, fold, space, point, password, warning, heading,
@@ -140,8 +160,8 @@ Icons that show letters or digits, of any script, or a currency sign:
   - **the planets' astrology signs (6, Zodiac):** Neptune, Mercury, Uranus, Pluto, Saturn,
     Jupiter;
   - **laundry symbols (2):** wash, bleach;
-  - **good pictures lost to a whole category (15):** stopwatch, spray, search, alarm, pray, spy,
-    tool, weight, sandbox, outlet, friend (Tabler "System"), canary (a bird, in "Development"),
+  - **good pictures lost to a whole category (14):** stopwatch, spray, search, alarm, pray, spy,
+    weight, sandbox, outlet, friend (Tabler "System"), canary (a bird, in "Development"),
     abacus and pendulum (Math), Bible (Text). Keeping them would need an allow list (spec 08 §10).
 - **Rule 5 conflicts:** all 8 icons that beat rule 5 pass the filter (see below).
 
@@ -182,6 +202,9 @@ guesser could plausibly get are kept.
   library, Mars, mask, mist, network, new, Olympics, paper plane, path, queue, ring, row, seal,
   section, shadow, stop, sunshine, vector, Venus.
 - Icons draw **388** list words. None of the 8 that beat rule 5 was rejected.
+- **Recounted as the API matches** *(T8.12)*: 7 words moved (the 6 above, and direction →
+  `tabler:directions`), 37 lost their icon (direction is drawn), and icons draw **390** list
+  words, tool included.
 - **Kept as borderline:** repeat, share, broadcast, power, code (`</>`), asterisk, blueprint (with
   a `#`), memory (a RAM stick), tablet, wallpaper, dessert, hole, tray, club and spade (the card
   suits), blind (a person with a cane), Windows (a window), Lego (a minifigure head).
@@ -193,18 +216,18 @@ At least one of the k offered words is drawable:
 
 | Words offered (k) | Today | Before the filter | After the filter | **After the review** |
 |---|---|---|---|---|
-| 1 | 10.3% | 23.4% | 21.7% | **20.6%** |
-| 2 | 19.6% | 41.4% | 38.6% | **37.0%** |
-| **3 (default)** | **27.9%** | 55.2% | 51.9% | **50.0%** |
-| 4 | 35.4% | 65.7% | 62.4% | **60.3%** |
-| 5 | 42.0% | 73.7% | 70.5% | **68.5%** |
+| 1 | 10.3% | 23.4% | 21.7% | **20.7%** |
+| 2 | 19.6% | 41.4% | 38.7% | **37.1%** |
+| **3 (default)** | **27.9%** | 55.2% | 52.0% | **50.1%** |
+| 4 | 35.4% | 65.7% | 62.4% | **60.4%** |
+| 5 | 42.0% | 73.7% | 70.6% | **68.6%** |
 
 **Combination mode** (spec 07 §6), both words drawable:
 
 | | Today | After the filter | **After the review** |
 |---|---|---|---|
 | A random pair | 1.1% | 4.7% | **4.3%** |
-| A drawable pair is on offer (3 choices for each word) | 7.8% | 27.0% | 25.0% |
+| A drawable pair is on offer (3 choices for each word) | 7.8% | 27.0% | 25.1% |
 
 The second row is reachable only if the drawer knows which words are drawable. The highlight
 skips Combination mode, so the drawer picks without that help.
@@ -250,8 +273,9 @@ icon is the better drawing in 9 of 10. So spec 08 §2 tries icons before rule 5 
 | electric car | car | (Material Symbols only: rule 5 stays) |
 | conveyor belt | belt | (Material Symbols only: rule 5 stays) |
 
-So the 799 after the filter are 325 words from rules 1–4, 426 from icons (these 8 included) and
-48 from rule 5. After the review, the 761 are 325, 388 and 48.
+So the 800 after the filter are 325 words from rules 1–4, 427 from icons (these 8 included) and
+48 from rule 5. After the review, the 763 are 325, 390 and 48 (761 = 325, 388 and 48 before the
+T8.12 recount).
 
 ## Names that need a decision
 These came from reviewing the capitalized list words icons match, plus the conflicts above. All

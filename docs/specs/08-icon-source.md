@@ -151,16 +151,21 @@ the word, or a hint of it, is what skribbl.io players report.
   with modifiers that no word matches anyway (`basket-x`, `camera-dollar`, `message-2-ai`).
 
 **Effect** on the list's words (the report has the details):
-- Icons drew 492 list words before the filter and draw 426 after it.
-- 34 moved to a later set's icon (e.g. lock: Tabler's is "System", so Lucide's is used).
-- 66 lost their icon.
+- Icons drew 492 list words before the filter and draw 427 after it.
+- 33 moved to a later icon (e.g. lock: Tabler's is "System", so Lucide's is used; tool: Tabler's
+  `tool` is "System", so its `tools` is used).
+- 65 lost their icon.
+- *(Counted as the API matches, T8.12; the first count said 426, 34 and 66.)*
 - Over the whole index, 4,837 of 7,975 clean names pass.
 
-### Word → icon key (`iconKey`, `iconKeyForms` in `packages/shared/src/words/resolve.ts`; the pipeline's `findIcon` uses them)
+### Word → icon key (`iconKey`, `iconKeyForms` in `packages/shared/src/words/resolve.ts`)
 1. **Key:** `normalizeWord(word)` (spec 04 §3), then spaces become hyphens. "Fire extinguisher" →
    `fire-extinguisher`.
 2. **Tried in order:** the key, the key minus a final `s`, minus a final `es`, plus `s`. The first
    one that names a usable icon wins. "boots" → `boot`; "beans" → `bean`.
+   - The forms are tried over the served keys, so they come before the sets: an exact name in a
+     later set beats a plural form in an earlier one. "scales" → `ph:scales`, not `lucide:scale`.
+     And a form saves a word whose own icon was dropped: "tool" → `tabler:tools`.
    - Run together ("fastfood" ↔ "fast-food") is not tried.
 
 ### Resolution order (`resolveWord`, `packages/shared/src/words/resolve.ts`, built in T8.9)
@@ -179,10 +184,10 @@ the word, or a hint of it, is what skribbl.io players report.
 - `{ source: "icons", key, via: "icon" }`;
 - or `null`.
 
-**On the word list,** after the filter and the review (2026-12-23): 761 drawable words (799 after
-the filter alone).
+**On the word list,** after the filter and the review (2026-12-23, recounted with `resolveWord` in
+T8.12): 763 drawable words (800 after the filter alone).
 - 325 from Quick, Draw! rules 1–4.
-- 388 from icons, 8 of them words rule 5 would otherwise take (426 before the review).
+- 390 from icons, 8 of them words rule 5 would otherwise take (427 before the review).
 - 48 from rule 5.
 
 ## 3. From an icon to strokes (`scripts/icons/src/`)
@@ -345,12 +350,19 @@ drawings are derived from the icons, so:
 |---|---|
 | `pnpm --filter icons review` | Serves the review page (§8) at http://127.0.0.1:3200 (`--port=`), with "Export rejects" saving `review/deny.json`. Stop it with Ctrl+C. |
 | `pnpm --filter icons preview` | The same page as a file, `out/preview.html`. Its export downloads `deny.json`. `--count=30 --seed=8` or `--words=a,b` show some words only. |
-| `pnpm --filter icons coverage` | The report's numbers: before and after the filter, per-set drops, lost words, Combination odds, whole-index counts. Writes `out/coverage.json`. `--extra=<prefixes> --extra-dir=<dir>` compares more sets, unfiltered. |
+| `pnpm --filter icons coverage` | The report's numbers: before and after the filter, per-set drops, lost words, words drawn under another form, Combination odds, whole-index counts. Writes `out/coverage.json`. `--extra=<prefixes> --extra-dir=<dir>` compares more sets, unfiltered. |
 | `pnpm --filter icons build-data` | Writes `apps/api/public/data/icons/` (§4) and prints, per set, what happened to its clean names and which keys it serves. |
 
 **Every command:**
 - checks licences (§1) and upstream versions (§2);
 - applies the automatic filter and `review/deny.json`.
+
+**What ships** *(T8.12, 2026-12-23)*: `coverage`, `review` and `preview` match words with the
+API's own `resolveWord`, over the committed `apps/api` data (`index.json`, `aliases.json` and the
+icon index and buckets of §4), put together by the same `wordDataFrom` the API uses
+(`packages/shared/src/words/resolve.ts`). So they show what the API answers, plural forms
+included, with no copy of the rules. If the committed data is older than the sets, the filter or
+`deny.json`, they print a warning naming the words that differ; run `build-data`.
 
 **Downloads,** cached in `out/` (gitignored):
 - the word list, by pinned revision and SHA-256;
@@ -361,21 +373,23 @@ Nothing from them reaches the extension. The API gets only the built JSON.
 
 ## 8. The review (`pnpm --filter icons review`, `scripts/icons/review/deny.json`)
 **What the page shows:**
-- **Every list word icons would draw after the automatic filter:** 426 today, including the 8
-  that beat rule 5. Each word has its icon from each set in order, as AutoSketch would draw it
-  (polylines at about the game's line width), next to the original.
-- **"Used" (green):** the first icon not rejected. Under each word, the icons the filter dropped,
-  and why.
+- **Every list word icons would draw after the automatic filter:** 427 today, including the 8
+  that beat rule 5. Each word has its icons in the order the API tries them, as AutoSketch would
+  draw them (polylines at about the game's line width), next to the original: the word's own name
+  in each set, then each plural form in each set (tagged "plural: <name>"). An icon another
+  rejected word's key serves is left out.
+- **"Used" (green):** the first icon not rejected, which is what the API serves for the word
+  (*T8.12*). Under each word, the icons the filter dropped, and why.
 - **Live counts:** at the top, the words still drawn, the rejects, and the list coverage with the
   current rejects (Quick, Draw! included) and the chance that 1 of 3 offered words is drawable.
 - **Find and Show:** a search box, and a filter for words still drawn, or rejected or without an
   icon.
-- **"Dropped by the automatic filter"** (collapsed, view only): the 66 words the filter emptied,
+- **"Dropped by the automatic filter"** (collapsed, view only): the 65 words the filter emptied,
   with their icons and reasons, and per set the candidates each symbolic category removed.
 
 **Deciding:**
 - **Click an icon** to reject it. That rejects the icon itself, for every word that uses it, and
-  the next set's icon takes over. Click again to restore it.
+  the next one in line takes over. Click again to restore it.
 - **Reject word** gives the word no icon at all. A word that beats rule 5 then goes back to rule
   5.
 
@@ -427,7 +441,7 @@ Nothing from them reaches the extension. The API gets only the built JSON.
 - If its port is taken, `review` says so and stops; another review server is probably running.
 
 ## 9. Tests
-**109 tests** in `scripts/icons/src/*.test.ts` *(84 before T8.8)*:
+**122 tests** in `scripts/icons/src/*.test.ts` *(84 before T8.8, 116 before T8.12)*:
 - **Flattening and conversion:**
   - every path command, including arcs;
   - body parsing: inheritance, transforms, hidden shapes, refused features;
@@ -443,7 +457,11 @@ Nothing from them reaches the extension. The API gets only the built JSON.
   - installed versions equal the Iconify packages'.
 - **The deny list:** parsing, normalization, the written form, read and write, the committed file,
   the revision.
-- **Analysis:** fallback to the next set, rejected icons and words, icon-drawn words.
+- **Analysis** *(T8.12: through `resolveWord`)*: what ships, falling through to the next set and
+  then to a plural form, rejected icons and words and another word's denied key, icon-drawn words
+  and rule 5, the agreement check against the built data, the icon options and their order.
+- **Shipped data** *(T8.12)*: the API's `WordData` from the committed files; a key with no bucket
+  is refused.
 - **The review page:** words, dropped words, coverage counts, escaping and embedded JSON; the
   merge rules it embeds, run as the page runs them (a stale page's changes applied to the newer
   list, drafts old and new).
@@ -503,6 +521,17 @@ Nothing from them reaches the extension. The API gets only the built JSON.
 source, another version, an edited text, a wrong hash), the build stopping, and the committed file
 against the packages and the pin. The popup: the About line and link, and `ICON_CREDITS` equal to
 the index's `sets`.
+
+**T8.12's checks** (2026-12-23), for matching with `resolveWord` in the scripts:
+- `packages/shared`: `wordDataFrom` (its fields and the joiner; "tool" finds the `tools` key,
+  "lock+tool" nothing).
+- `scripts/icons`: `src/shipped.test.ts`, and the analysis and review page tests above, with the
+  shipped data built by `buildIconData` the way `build-data` builds it.
+- **Mutation checks, 12, all caught** (5 were missed at first, and tests were added): served from
+  the old first-found icon; the form always "exact"; only the first form as options; options not
+  deduplicated; another word's denied key kept; the agreement check ignoring rejects, or a denied
+  word; review cards from the served icon only; the page's "ships" not set; a key with no bucket
+  not refused; `wordDataFrom` dropping `deniedWords`, or with the wrong joiner.
 
 ## 10. Later
 - An allow list for good icons in dropped categories (stopwatch, search, pray…), if the review

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findIcon, candidateNames, iconKey } from "./match";
+import { iconKey } from "./match";
 import { buildCleanIndex, refuseSet, type IconSet, type IconifyInfo } from "./sets";
 
 const body = '<path d="M0 0h1"/>';
@@ -113,32 +113,7 @@ describe("buildCleanIndex", () => {
   });
 });
 
-describe("findIcon", () => {
-  const index = buildCleanIndex(
-    fakeSet({
-      camera: {},
-      "camera-off": {},
-      "car-crash": {},
-      "fire-truck": {},
-      bean: {},
-      box: {},
-      trees: {},
-    }),
-    { prefix: "fake", styles: [""] },
-  );
-
-  it("matches the whole name only: exact, then minus s, minus es, plus s", () => {
-    expect(candidateNames("Boxes").map((c) => c.name)).toEqual(["boxes", "boxe", "box", "boxess"]);
-    expect(findIcon("camera", index)).toMatchObject({ name: "camera", via: "exact" });
-    expect(findIcon("Fire Truck", index)).toMatchObject({ name: "fire-truck", via: "exact" });
-    expect(findIcon("beans", index)).toMatchObject({ name: "bean", via: "plural" });
-    expect(findIcon("boxes", index)).toMatchObject({ name: "box", via: "plural" }); // minus "es"
-    expect(findIcon("tree", index)).toMatchObject({ name: "trees", via: "plural" }); // plus "s"
-    expect(findIcon("car", index)).toBeNull(); // never "car-crash"
-    expect(findIcon("camera off", index)).toMatchObject({ name: "camera-off" });
-    expect(findIcon("", index)).toBeNull();
-  });
-
+describe("iconKey", () => {
   it("normalizes like the word resolver (spec 04 §3)", () => {
     expect(iconKey("  Café   Crème! ")).toBe("cafe-creme");
   });

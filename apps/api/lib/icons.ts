@@ -6,7 +6,6 @@ import path from "node:path";
 import type {
   IconBucket,
   IconIndex,
-  IconKeys,
   IconSetAttribution,
   IconSetInfo,
   QDDrawing,
@@ -14,11 +13,6 @@ import type {
 import iconIndexJson from "../public/data/icons/index.json";
 
 export const iconIndex: IconIndex = iconIndexJson;
-
-export const iconKeys: IconKeys = {
-  keys: new Set(iconIndex.keys),
-  deniedWords: new Set(iconIndex.deniedWords),
-};
 
 const setsByPrefix = new Map(iconIndex.sets.map((set) => [set.prefix, set]));
 

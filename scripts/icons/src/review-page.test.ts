@@ -1,16 +1,23 @@
 import { describe, expect, it } from "vitest";
+import { buildIconData, setInfo } from "./build";
 import { analyzeWords, type LoadedSet } from "./coverage";
 import { emptyDenyList } from "./deny";
 import { makeFilter } from "./filter";
 import { json, renderReviewPage, REVIEW_LOGIC } from "./preview";
 import { buildReview } from "./review-data";
 import { buildCleanIndex, type IconSet } from "./sets";
+import { shippedFromBuild } from "./shipped";
 import type { UpstreamMeta } from "./upstream";
 
 const square = '<path fill="none" stroke="#000" d="M2 2h20v20H2z"/>';
 function fakeSet(prefix: string, names: string[]): LoadedSet {
   const set: IconSet = {
-    info: { name: `Set ${prefix}`, author: { name: "A" }, license: { title: "MIT", spdx: "MIT" } },
+    info: {
+      name: `Set ${prefix}`,
+      version: "1.0.0",
+      author: { name: "A" },
+      license: { title: "MIT", spdx: "MIT", url: `https://example.com/${prefix}/LICENSE` },
+    },
     metadata: {},
     json: {
       prefix,
@@ -33,18 +40,34 @@ function meta(icons: Record<string, string[]>): UpstreamMeta {
 }
 
 const sets = [
-  fakeSet("tabler", ["lock", "search", "wheel-chair", "steering-wheel"]),
-  fakeSet("lucide", ["lock"]),
+  fakeSet("tabler", ["lock", "search", "wheel-chair", "steering-wheel", "tool", "tools"]),
+  fakeSet("lucide", ["lock", "steering-wheel"]),
 ];
 const filter = makeFilter(
-  { tabler: meta({ lock: ["System"], search: ["System"] }), lucide: meta({ lock: ["security"] }) },
+  {
+    tabler: meta({ lock: ["System"], search: ["System"], tool: ["System"], tools: ["Design"] }),
+    lucide: meta({ lock: ["security"] }),
+  },
   {},
 );
+// Matched as the API would match them, had build-data written these sets with this filter.
+const shipped = shippedFromBuild(
+  {
+    index: { categories: [{ name: "wheel" }, { name: "cat" }] },
+    aliases: { aliases: {}, deny: [] },
+  },
+  buildIconData({
+    sets,
+    info: sets.map((s) => setInfo(s, { packageVersion: "1.0.0" })),
+    filter,
+    lettering: {},
+    deny: emptyDenyList(),
+  }),
+);
 const results = analyzeWords(
-  ["lock", "search", "steering wheel", "wheel", "cat", "nothing"],
-  ["wheel", "cat"],
-  { aliases: {}, deny: [] },
+  ["lock", "search", "steering wheel", "wheel", "cat", "nothing", "tool"],
   sets,
+  shipped,
   { filter, deny: emptyDenyList() },
 );
 
@@ -55,13 +78,26 @@ describe("buildReview", () => {
   });
 
   it("lists words icons would draw, with the filter's drops beside them", () => {
-    expect(page.words.map((w) => w.word)).toEqual(["lock", "steering wheel"]);
+    expect(page.words.map((w) => w.word)).toEqual(["lock", "steering wheel", "tool"]);
     const lock = page.words[0]!;
     expect(lock.candidates.map((c) => c.id)).toEqual(["lucide:lock"]);
+    expect(lock.ships).toBe("lucide:lock");
     expect(lock.excluded).toMatchObject([
       { candidate: { id: "tabler:lock" }, reason: "category System" },
     ]);
     expect(page.words[1]).toMatchObject({ key: "steering wheel", beats: "wheel" });
+    // Every icon in line, in order, so a reject shows which takes over.
+    expect(page.words[1]!.candidates.map((c) => c.id)).toEqual([
+      "tabler:steering-wheel",
+      "lucide:steering-wheel",
+    ]);
+  });
+
+  it("falls through to the plural when the word's own icon is dropped, as the API does (T8.12)", () => {
+    const tool = page.words[2]!;
+    expect(tool.candidates).toMatchObject([{ id: "tabler:tools", via: "plural", name: "tools" }]);
+    expect(tool.ships).toBe("tabler:tools");
+    expect(tool.excluded).toMatchObject([{ candidate: { id: "tabler:tool" } }]);
   });
 
   it("keeps words the filter emptied apart, view only", () => {
@@ -70,14 +106,14 @@ describe("buildReview", () => {
 
   it("counts what stays drawable without the page: Quick, Draw! words not on it", () => {
     // wheel and cat (rule 1); steering wheel is on the page (it would fall back to rule 5).
-    expect(page.coverage).toEqual({ listSize: 6, drawableElsewhere: 2 });
+    expect(page.coverage).toEqual({ listSize: 7, drawableElsewhere: 2 });
   });
 
   it("counts the categories dropped per set", () => {
     const tabler = page.categoryTable.find((t) => t.prefix === "tabler")!;
     expect(tabler.categories.find((c) => c.name === "System")).toEqual({
       name: "System",
-      count: 2,
+      count: 3, // lock, search, tool
     });
   });
 });
@@ -95,7 +131,10 @@ describe("renderReviewPage", () => {
   const html = renderReviewPage(page);
 
   it("makes each reviewable icon a button carrying its id, and each word its key", () => {
-    expect(html).toContain('<section class="word" data-key="lock" data-word="lock">');
+    expect(html).toContain(
+      '<section class="word" data-key="lock" data-word="lock" data-ships="lucide:lock">',
+    );
+    expect(html).toContain('<span class="tag">plural: tools</span>');
     expect(html).toContain('<button type="button" class="cand stroke" data-id="lucide:lock"');
     expect(html).toContain(
       'data-key="steering wheel" data-word="steering wheel" data-beats="wheel"',

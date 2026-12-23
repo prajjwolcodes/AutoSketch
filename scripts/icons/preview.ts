@@ -10,7 +10,7 @@ import { parseArgs } from "node:util";
 import { seededRandom } from "@autosketch/shared";
 import { renderReviewPage } from "./src/preview";
 import { buildReview } from "./src/review-data";
-import { loadRun, runNotes } from "./src/run";
+import { loadRun, runNotes, warnIfStale } from "./src/run";
 import { emptyDenyList } from "./src/deny";
 
 const OUT_DIR = new URL("./out/", import.meta.url);
@@ -25,6 +25,7 @@ async function main(): Promise<void> {
     },
   });
   const run = await loadRun();
+  warnIfStale(run);
   const page = buildReview(run.results, run.sets, run.checks.deny ?? emptyDenyList(), {
     generatedAt: new Date(),
     notes: runNotes(run),

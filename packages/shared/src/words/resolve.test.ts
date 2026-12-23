@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  COMBINATION_JOINER,
   findIconKey,
   iconKey,
   iconKeyForms,
   resolveCategory,
   resolveWord,
+  wordDataFrom,
   type AliasTable,
   type IconKeys,
   type WordData,
@@ -331,5 +333,29 @@ describe("resolveWord (spec 08 §2)", () => {
   it("6. no match: null", () => {
     expect(resolve("xyzzy")).toBeNull();
     expect(resolve("   ")).toBeNull();
+  });
+});
+
+describe("wordDataFrom (T8.12)", () => {
+  const files = {
+    index: { categories: CATEGORIES.map((name) => ({ name, slug: name.replace(/ /g, "-") })) },
+    aliases: TABLE,
+    icons: { keys: ["lock", "tools"], deniedWords: ["ring"] },
+  };
+
+  it("builds resolveWord's data from the API's files, with the Combination joiner", () => {
+    const data = wordDataFrom(files);
+    expect(data.categories).toEqual(CATEGORIES);
+    expect(data.aliases).toBe(TABLE);
+    expect([...data.icons.keys]).toEqual(["lock", "tools"]);
+    expect([...data.icons.deniedWords]).toEqual(["ring"]);
+    expect(data.joiner).toBe(COMBINATION_JOINER);
+    expect(COMBINATION_JOINER).toBe("+");
+  });
+
+  it("resolves through it: an icon under the plural when the word's own key isn't served", () => {
+    const data = wordDataFrom(files);
+    expect(resolveWord("tool", data)).toEqual({ source: "icons", key: "tools", via: "icon" });
+    expect(resolveWord("lock+tool", data)).toBeNull();
   });
 });

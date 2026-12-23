@@ -1,24 +1,10 @@
-// What the commands read: the icon sets, the deployed Quick, Draw! categories and aliases, the sets'
-// upstream metadata, the lettering list and the review's deny list.
-import { readFile } from "node:fs/promises";
-import type { AliasTable, DataIndex } from "@autosketch/shared";
+// What the commands read: the icon sets, the sets' upstream metadata, the lettering list and the
+// review's deny list. The API's own data (categories, aliases, icon index) is src/shipped.ts's.
 import type { Checks, LoadedSet } from "./coverage";
 import { readDenyList } from "./deny";
 import { makeFilter, readLetteringList, type LetteringList } from "./filter";
 import { buildCleanIndex, loadSet, refuseSet, type SetConfig } from "./sets";
 import { readUpstream, type UpstreamMeta } from "./upstream";
-
-const API = new URL("../../../apps/api/", import.meta.url);
-
-export async function readQuickDraw(): Promise<{ categories: string[]; aliases: AliasTable }> {
-  const index = JSON.parse(
-    await readFile(new URL("public/data/index.json", API), "utf8"),
-  ) as DataIndex;
-  const aliases = JSON.parse(
-    await readFile(new URL("data/aliases.json", API), "utf8"),
-  ) as AliasTable;
-  return { categories: index.categories.map((c) => c.name), aliases };
-}
 
 /** Loads and indexes each set; a set whose metadata fails `refuseSet` stops the run. */
 export async function loadSets(configs: readonly SetConfig[], dir?: string): Promise<LoadedSet[]> {

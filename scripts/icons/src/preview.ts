@@ -1,8 +1,9 @@
-// The review page (docs/specs/08-icon-source.md §8): every list word that icons would draw after the
-// automatic filter, each set's icon for it as AutoSketch would draw it, next to the original. Click
-// an icon to reject it (the next set's icon is used instead), or reject the whole word; "Export
-// rejects" writes review/deny.json when the page is served by `pnpm --filter icons review`, or
-// downloads it when the page is opened as a file.
+// The review page (docs/specs/08-icon-source.md §8): every list word that icons draw or could draw
+// after the automatic filter, matched as the API matches it, with its icons in the order the
+// resolver falls through them (each set's under the word's key, then under its singular or plural),
+// as AutoSketch would draw them, next to the originals. Click an icon to reject it (the next one in
+// line is used instead), or reject the whole word; "Export rejects" writes review/deny.json when
+// the page is served by `pnpm --filter icons review`, or downloads it when opened as a file.
 import type { Stroke } from "@autosketch/shared";
 import type { DenyList } from "./deny";
 import type { IconVia } from "./match";
@@ -20,6 +21,8 @@ export type ReviewCandidate = {
   points: number;
   paint: Paint;
   via: IconVia;
+  /** The key form it is under: the word's key, or its singular or plural. */
+  name: string;
 };
 
 export type ReviewWord = {
@@ -28,7 +31,9 @@ export type ReviewWord = {
   key: string;
   /** The Quick, Draw! category rule 5 would give, which the icon now beats (spec 08 §2). */
   beats: string | null;
-  /** The icons the review decides on, in set order. */
+  /** `<set>:<icon>` the API's data draws the word with now, or null (T8.12). */
+  ships: string | null;
+  /** The icons the review decides on, in the order the resolver falls through them. */
   candidates: ReviewCandidate[];
   /** Icons the automatic filter dropped, and why. */
   excluded: { candidate: ReviewCandidate; reason: string }[];
@@ -77,10 +82,12 @@ export function renderReviewPage(page: ReviewPage): string {
 <header class="intro">
   <h1>Icon review</h1>
   <p class="meta">Generated ${esc(page.generatedAt.toISOString())}. ${page.words.length} words of the
-  skribbl.io list that icons would draw after the automatic filter. Each card is one set's icon for
-  the word: the drawing as AutoSketch would send it (its polylines, at about the game's line width)
-  and the original icon. The first icon not rejected is the one <b>used</b>.
-  <b>Click an icon</b> to reject it everywhere (the next set's icon takes over), or
+  skribbl.io list that icons draw after the automatic filter, or would draw with a reject undone,
+  matched as the API matches them. Each card is one icon for the word: the drawing as AutoSketch
+  would send it (its polylines, at about the game's line width) and the original icon. Cards are in
+  the order the API tries them: each set's icon under the word, then under its singular or plural
+  (tagged "plural"). The first icon not rejected is the one <b>used</b>.
+  <b>Click an icon</b> to reject it everywhere (the next one in line takes over), or
   <b>Reject word</b> to give the word no icon. Yellow cards come from fill-based sets: every line is
   traced along both of its edges.</p>
   ${page.notes.map((n) => `<p class="meta">${esc(n)}</p>`).join("\n  ")}
@@ -131,7 +138,8 @@ function renderWord(word: ReviewWord, reviewable: boolean): string {
         ? `<p class="auto">Dropped automatically: ${word.excluded.map((e) => `${esc(e.candidate.id)} (${esc(e.reason)})`).join("; ")}</p>`
         : `<div class="row">${word.excluded.map((e) => renderCard(e.candidate, e.reason)).join("")}</div>`;
   const beatsAttribute = word.beats === null ? "" : ` data-beats="${esc(word.beats)}"`;
-  return `<section class="word" data-key="${esc(word.key)}" data-word="${esc(word.word.toLowerCase())}"${beatsAttribute}>
+  const shipsAttribute = word.ships === null ? "" : ` data-ships="${esc(word.ships)}"`;
+  return `<section class="word" data-key="${esc(word.key)}" data-word="${esc(word.word.toLowerCase())}"${beatsAttribute}${shipsAttribute}>
 <h2>${esc(word.word)}${beats} ${head}</h2>
 ${reviewable ? `<div class="row">${word.candidates.map((c) => renderCard(c, null)).join("")}</div>` : ""}
 ${excluded}
@@ -151,7 +159,7 @@ function renderCard(card: ReviewCandidate, reason: string | null): string {
   const drawn = `<svg class="drawn" viewBox="${-pad} ${-pad} ${255 + 2 * pad} ${255 + 2 * pad}" aria-hidden="true"><g fill="none" stroke="#000" stroke-width="${GAME_LINE_WIDTH.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round">${lines}</g></svg>`;
   const original = `<svg class="orig" viewBox="0 0 ${card.viewBox.width} ${card.viewBox.height}" aria-hidden="true">${card.body}</svg>`;
   const seconds = (fastDrawMs(card.strokes) / 1000).toFixed(1);
-  const caption = `<span class="cap"><b>${esc(card.id)}</b> <span class="tag ${card.paint}">${card.paint === "fill" ? "fill outline" : "stroke"}</span>${card.via === "plural" ? ' <span class="tag">plural</span>' : ""}<br>${card.strokes.length} strokes · ${card.points} pts · ${seconds} s at Fast<br>${esc(card.setName)} · ${esc(card.licence)}${reason === null ? "" : `<br><span class="why">${esc(reason)}</span>`}</span>`;
+  const caption = `<span class="cap"><b>${esc(card.id)}</b> <span class="tag ${card.paint}">${card.paint === "fill" ? "fill outline" : "stroke"}</span>${card.via === "plural" ? ` <span class="tag">plural: ${esc(card.name)}</span>` : ""}<br>${card.strokes.length} strokes · ${card.points} pts · ${seconds} s at Fast<br>${esc(card.setName)} · ${esc(card.licence)}${reason === null ? "" : `<br><span class="why">${esc(reason)}</span>`}</span>`;
   const inner = `<span class="pair">${drawn}${original}</span>${caption}`;
   return reason === null
     ? `<button type="button" class="cand ${card.paint}" data-id="${esc(card.id)}" aria-pressed="false" title="Click to reject ${esc(card.id)}">${inner}<span class="badge"></span></button>`

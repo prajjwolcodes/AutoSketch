@@ -1,6 +1,7 @@
 // Word → drawing: a Quick, Draw! category (docs/specs/04-backend-api.md §3) or an icon key
 // (docs/specs/08-icon-source.md §2), in the order of `resolveWord`.
 import type { QuickDrawVia } from "../api";
+import type { IconIndex } from "../data";
 import { normalizeWord } from "./normalize";
 
 /** The alias file, `apps/api/data/aliases.json`. Keys and entries are in normalized form. */
@@ -128,6 +129,37 @@ export type WordData = {
    */
   joiner: string;
 };
+
+/**
+ * skribbl.io joins a Combination-mode word's two parts with this (spec 02 §2; the extension's copy is
+ * `COMBINATION_JOINER` in its `skribbl/selectors.ts`). A word containing it never matches (spec 04
+ * §3, spec 07 §6): v1.1 sends each part on its own, and a v1.0 copy sending the joined word would
+ * otherwise get a wrong drawing ("eye+baseball bat" → bat).
+ */
+export const COMBINATION_JOINER = "+";
+
+/** The API's data files `resolveWord` reads, as they are parsed (spec 04 §2, spec 08 §4). */
+export type WordDataFiles = {
+  /** `public/data/index.json` (`DataIndex`): the categories with a data file, by name. */
+  index: { categories: readonly { name: string }[] };
+  /** `data/aliases.json`. */
+  aliases: AliasTable;
+  /** `public/data/icons/index.json`: the served keys and the denied words. */
+  icons: Pick<IconIndex, "keys" | "deniedWords">;
+};
+
+/**
+ * `resolveWord`'s data from the API's files. The API's word routes and the icon pipeline's coverage
+ * report and review page all build it here, so they match every word the same way (T8.12).
+ */
+export function wordDataFrom(files: WordDataFiles): WordData {
+  return {
+    categories: files.index.categories.map((category) => category.name),
+    aliases: files.aliases,
+    icons: { keys: new Set(files.icons.keys), deniedWords: new Set(files.icons.deniedWords) },
+    joiner: COMBINATION_JOINER,
+  };
+}
 
 export type WordMatch =
   | { source: "quickdraw"; category: string; via: QuickDrawVia }
