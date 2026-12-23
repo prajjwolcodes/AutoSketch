@@ -322,6 +322,17 @@ drawings are derived from the icons, so:
     memory.
   - It is served as a static file at `/data/icons/NOTICE.txt`.
   - The pipeline refuses to build if a set has no section in it.
+  - **As built (T8.10, 2026-12-23):** an intro, then a section per set. Each starts with a block of
+    `#` lines holding `## <name> (<prefix>) <version>, <licence>`, the licence URL and where the
+    text came from.
+    - Tabler and Phosphor: the LICENSE their installed packages ship.
+    - Lucide: the LICENSE at commit `4efd784` (release 1.94.0, §2), downloaded once; no npm package
+      we install ships it. It has a second part: the MIT notice (Cole Bemis) of the Feather icons
+      Lucide grew from, about 120 of them, `lock` among them. The whole text is kept.
+  - **The check** (`scripts/icons/src/notice.ts`, run by `build-data` before it writes): every
+    shipped set has a licence source and a section; the section's title matches the set; its text
+    equals the package's LICENSE (Tabler, Phosphor) or has the pinned SHA-256 (Lucide). A new set
+    needs a section by hand and a source in `LICENCE_SOURCES`.
 - **Popup About** (spec 05 §2): a second line under Quick, Draw!'s:
   > Icons: Tabler Icons (MIT), Lucide (ISC), Phosphor (MIT). Licences
   - "Licences" links to NOTICE.txt.
@@ -488,7 +499,10 @@ Nothing from them reaches the extension. The API gets only the built JSON.
 - Health's icon fields; the contract test's icon example.
 - The extension: an icon word drawn, `source` icons.
 
-**To add in T8.10:** the About list.
+**T8.10's tests** (2026-12-23): `src/notice.test.ts`: parsing, each refusal (no section, no
+source, another version, an edited text, a wrong hash), the build stopping, and the committed file
+against the packages and the pin. The popup: the About line and link, and `ICON_CREDITS` equal to
+the index's `sets`.
 
 ## 10. Later
 - An allow list for good icons in dropped categories (stopwatch, search, pray…), if the review

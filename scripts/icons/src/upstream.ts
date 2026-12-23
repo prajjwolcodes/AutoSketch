@@ -142,6 +142,11 @@ export async function readUpstream(
  * `@phosphor-icons/core` doesn't export `./package.json`.
  */
 export function packageVersion(name: string): string {
+  return installedPackage(name).version;
+}
+
+/** An installed package's folder and version, found by walking up from its entry point. */
+export function installedPackage(name: string): { dir: string; version: string } {
   let dir = dirname(require.resolve(name));
   for (;;) {
     try {
@@ -149,7 +154,7 @@ export function packageVersion(name: string): string {
         name?: string;
         version?: string;
       };
-      if (pkg.name === name && pkg.version !== undefined) return pkg.version;
+      if (pkg.name === name && pkg.version !== undefined) return { dir, version: pkg.version };
     } catch {
       // no package.json here; keep going up
     }

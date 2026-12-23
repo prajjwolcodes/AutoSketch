@@ -71,6 +71,16 @@ analytics. The full statement is at <https://auto-sketch.vercel.app/privacy>.
 Drawings: the [Quick, Draw! dataset](https://github.com/googlecreativelab/quickdraw-dataset) by
 Google Creative Lab, used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
+Icons, traced into drawings for words Quick, Draw! doesn't have:
+- [Tabler Icons](https://github.com/tabler/tabler-icons) by Paweł Kuna, MIT;
+- [Lucide](https://github.com/lucide-icons/lucide) by Lucide Contributors, ISC (its Feather-derived
+  icons: MIT, Cole Bemis);
+- [Phosphor](https://github.com/phosphor-icons/core) by Phosphor Icons, MIT.
+
+Their licence texts are in
+[`apps/api/public/data/icons/NOTICE.txt`](apps/api/public/data/icons/NOTICE.txt), served at
+<https://auto-sketch.vercel.app/data/icons/NOTICE.txt>.
+
 AutoSketch is not affiliated with skribbl.io or Google.
 
 ## Development

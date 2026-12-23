@@ -91,6 +91,10 @@ Status texts:
 *v1.1 (M8):* About gains the icon sets' line (spec 08 §6), and a collapsed "Missed words (N)"
 section goes below the settings (spec 07 §7; built in T8.6, `#missed` in the popup's markup,
 hidden while the list is empty).
+- **The icon line** *(built in T8.10, 2026-12-23)*: "Icons: Tabler Icons (MIT), Lucide (ISC),
+  Phosphor (MIT). Licences". It is rendered from `ICON_CREDITS` in `src/popup/credits.ts`, which a
+  test checks against `icons/index.json`'s `sets`. "Licences" opens
+  `<API base>/data/icons/NOTICE.txt` in a new tab; a link needs no permission.
 
 Plain TypeScript + CSS is enough; no UI framework needed. Must be keyboard-accessible
 (switch is a `<button role="switch" aria-checked>`).

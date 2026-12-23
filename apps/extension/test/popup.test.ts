@@ -4,15 +4,18 @@
 import {
   DEFAULT_SETTINGS,
   type ClearMissedWordsReply,
+  type IconIndex,
   type MissedWord,
   type Settings,
   type Status,
 } from "@autosketch/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
+import iconIndexText from "../../api/public/data/icons/index.json?raw";
 import popupHtml from "../src/entrypoints/popup/index.html?raw";
 import { MISSED_KEY } from "../src/background/missed";
 import { STATUS_KEY } from "../src/background/status";
+import { ICON_CREDITS } from "../src/popup/credits";
 import { browserPopupDeps, mountPopup, toMs, type PopupDeps } from "../src/popup/popup";
 import { readSettings, watchSettings, writeSettings } from "../src/settings";
 import { replace, stubTabsCreate, stubTabsQueryOnce } from "./fixtures/browser-stubs";
@@ -90,6 +93,7 @@ async function mount(
       if (options.copy === "fails")
         throw new DOMException("Document is not focused", "NotAllowedError");
     }),
+    apiBase: "https://api.test",
   };
   const unmount = await mountPopup(document, deps);
   return {
@@ -157,6 +161,24 @@ describe("popup: first render", () => {
   it("an empty shortcut reads 'not set'", async () => {
     await mount({ shortcut: "" });
     expect($("#shortcut").textContent).toBe("not set");
+  });
+
+  it("credits the icon sets in About, with a link to their licences (spec 08 §6)", async () => {
+    await mount();
+    const about = $<HTMLElement>(".about");
+    expect(about.textContent).toContain("Icons: Tabler Icons (MIT), Lucide (ISC), Phosphor (MIT).");
+    const link = $<HTMLAnchorElement>("#icon-licences");
+    expect(link.textContent).toBe("Licences");
+    expect(link.href).toBe("https://api.test/data/icons/NOTICE.txt");
+    expect(link.target).toBe("_blank");
+    expect(link.rel).toBe("noreferrer");
+  });
+
+  it("lists exactly the icon sets the API serves, in order (icons/index.json)", () => {
+    const index = JSON.parse(iconIndexText) as IconIndex;
+    expect(ICON_CREDITS.map((c) => ({ ...c }))).toEqual(
+      index.sets.map(({ prefix, name, licence }) => ({ prefix, name, licence })),
+    );
   });
 
   it("keeps the Quick, Draw! attribution (CC BY 4.0) in About", async () => {

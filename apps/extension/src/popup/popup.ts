@@ -14,6 +14,7 @@ import {
   type Status,
 } from "@autosketch/shared";
 import { browser } from "wxt/browser";
+import { resolveApiBase } from "../api-base";
 import { MISSED_KEY } from "../background/missed";
 import { STATUS_KEY } from "../background/status";
 import { describeError } from "../contain";
@@ -21,6 +22,7 @@ import { sendMessage } from "../messaging";
 import { readSettings, watchSettings, writeSettings } from "../settings";
 import { readShortcut, shortcutLabel } from "../shortcut";
 import { SKRIBBL_MATCHES } from "../skribbl/selectors";
+import { iconCreditText, NOTICE_PATH } from "./credits";
 import { describeStatus } from "./status-text";
 
 export type PopupDeps = {
@@ -40,6 +42,8 @@ export type PopupDeps = {
   clearMissedWords(): Promise<ClearMissedWordsReply>;
   /** `navigator.clipboard.writeText`, from the click. */
   copyText(text: string): Promise<void>;
+  /** The API's base URL (`resolveApiBase`), for the icon licences' link. */
+  apiBase: string;
 };
 
 /** Binds the popup's markup in `doc`; returns a function that stops listening. */
@@ -68,6 +72,9 @@ export async function mountPopup(doc: Document, deps: PopupDeps): Promise<() => 
   const missedClear = find<HTMLButtonElement>("#missed-clear");
   const missedNote = find<HTMLElement>("#missed-note");
   const missedText = find<HTMLTextAreaElement>("#missed-text");
+  // The icon sets' credit (spec 08 §6), from the list a test checks against the icon index.
+  find<HTMLElement>("#icon-credits").textContent = iconCreditText();
+  find<HTMLAnchorElement>("#icon-licences").href = `${deps.apiBase}${NOTICE_PATH}`;
 
   // T6.1: a failed read or write shows in the status line, and the popup keeps working.
   /** The popup's own error, shown instead of the status until a write succeeds. */
@@ -294,6 +301,7 @@ export function browserPopupDeps(): PopupDeps {
     },
     clearMissedWords: () => sendMessage({ type: "CLEAR_MISSED_WORDS" }),
     copyText: (text) => navigator.clipboard.writeText(text),
+    apiBase: resolveApiBase(import.meta.env.WXT_API_BASE),
     openShortcutSettings() {
       // Edge has its own scheme for the same page.
       const scheme = navigator.userAgent.includes("Edg/") ? "edge" : "chrome";

@@ -31,8 +31,8 @@ Draws your skribbl.io word for you. Switch it on or off any time.
 AutoSketch draws your word for you on skribbl.io.
 
 When it's your turn to draw, AutoSketch reads the word, finds a matching sketch from Google's
-Quick, Draw! collection and draws it on the canvas, stroke by stroke, in time for the others to
-guess.
+Quick, Draw! collection and open icon sets, and draws it on the canvas, stroke by stroke, in time
+for the others to guess.
 
 • On or off any time: click the toolbar button, or press Alt+Shift+D. The button shows a green ON
 badge while it's on. It starts off, and while it's off it does nothing on the page.
@@ -54,8 +54,9 @@ to mark the ones it can draw and to get a drawing, and only while it's on. No ac
 analytics. Details: https://auto-sketch.vercel.app/privacy
 
 Drawings from the Quick, Draw! dataset by Google Creative Lab, used under CC BY 4.0
-(https://creativecommons.org/licenses/by/4.0/). AutoSketch is not affiliated with skribbl.io or
-Google.
+(https://creativecommons.org/licenses/by/4.0/), and from the open icon sets Tabler Icons (MIT),
+Lucide (ISC) and Phosphor (MIT); licences: https://auto-sketch.vercel.app/data/icons/NOTICE.txt.
+AutoSketch is not affiliated with skribbl.io or Google.
 
 ## Category and language
 

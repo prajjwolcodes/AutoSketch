@@ -1,10 +1,12 @@
 // Writes the served icon data, apps/api/public/data/icons/ (docs/specs/08-icon-source.md §4):
 // index.json and one bucket per first character of the key. Deterministic: the same packages,
-// data/lettering.json and review/deny.json give the same bytes.
+// data/lettering.json and review/deny.json give the same bytes. Refuses to run unless the folder's
+// NOTICE.txt has each shipped set's licence (§6, src/notice.ts).
 // Usage: pnpm --filter icons build-data
 import { fileURLToPath } from "node:url";
 import { buildIconData, ICONS_DIR, setInfo, writeIconData } from "./src/build";
 import { loadChecks, loadSets } from "./src/load";
+import { assertNotice } from "./src/notice";
 import { SETS } from "./src/sets";
 import { packageVersion } from "./src/upstream";
 
@@ -27,6 +29,8 @@ async function main(): Promise<void> {
     lettering: checks.lettering,
     deny: checks.deny,
   });
+  // Before anything is written: every set's licence must be in NOTICE.txt (spec 08 §6).
+  await assertNotice(ICONS_DIR, data.sets);
   const written = await writeIconData(ICONS_DIR, data, new Date());
 
   console.log(
