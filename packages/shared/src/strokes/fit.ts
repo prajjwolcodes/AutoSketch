@@ -1,4 +1,4 @@
-// Fitting a Quick, Draw! drawing to the canvas (docs/specs/03-drawing-engine.md §2).
+// Fitting a Quick, Draw! drawing to the canvas (docs/specs/03-drawing-engine.md §2, §2a).
 import type { Point, Stroke } from "../drawing";
 
 /** Space left on each side, as a share of the canvas's width and height. */
@@ -55,6 +55,28 @@ export function fitStrokes(
     if (points.length > 0) fitted.push(points);
   }
   return fitted;
+}
+
+/**
+ * Two drawings side by side (spec 03 §2a, for Combination turns): `left` fitted to the left half of
+ * the canvas and `right` to the right half, each scaled on its own with the usual margin. Returns
+ * the left drawing's strokes, then the right's, in canvas pixels. With an odd width the right half
+ * is the wider one by a pixel.
+ */
+export function fitSideBySide(
+  left: { readonly strokes: readonly Stroke[] },
+  right: { readonly strokes: readonly Stroke[] },
+  canvasW: number,
+  canvasH: number,
+  marginRatio = DEFAULT_MARGIN_RATIO,
+): Point[][] {
+  const half = Math.floor(canvasW / 2);
+  // fitStrokes clamps to its own canvas, so each drawing stays inside its half.
+  const leftStrokes = fitStrokes(left, half, canvasH, marginRatio);
+  const rightStrokes = fitStrokes(right, canvasW - half, canvasH, marginRatio).map((stroke) =>
+    stroke.map(({ x, y }) => ({ x: x + half, y })),
+  );
+  return [...leftStrokes, ...rightStrokes];
 }
 
 /** The stroke's [x, y] pairs; if the arrays differ in length, the extra values are ignored. */

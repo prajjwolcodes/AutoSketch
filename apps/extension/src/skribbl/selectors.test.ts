@@ -3,6 +3,7 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import spec from "../../../../docs/specs/02-skribbl-integration.md?raw";
 import {
   BRUSH_SIZES,
+  COMBINATION_JOINER,
   GAME_MOVE_THROTTLE_MS,
   LOBBY_SELECTORS,
   SELECTORS,
@@ -47,5 +48,10 @@ describe("game constants", () => {
     expect(spec).toContain("Index 0 = Brush, 1 = Fill");
     expect(GAME_MOVE_THROTTLE_MS).toBeCloseTo(11.11, 2);
     expect(spec).toContain("less than 1000/90 ms");
+  });
+
+  it("COMBINATION_JOINER matches spec 02", () => {
+    expect(COMBINATION_JOINER).toBe("+");
+    expect(spec).toContain("two chosen words joined by `+`, no spaces around it");
   });
 });

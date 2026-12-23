@@ -74,3 +74,6 @@ export const TOOLBAR_EVENTS = { tool: "click", color: "pointerdown", size: "clic
 
 /** The game drops a `pointermove` sooner than this after the last one it accepted (spec 02 §4). */
 export const GAME_MOVE_THROTTLE_MS = 1000 / 90;
+
+/** Joins the drawer's two words in Combination mode, no spaces around it: "eye+baseball bat" (spec 02 §2). */
+export const COMBINATION_JOINER = "+";

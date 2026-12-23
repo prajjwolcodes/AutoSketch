@@ -118,6 +118,14 @@ Otherwise it tries, in order:
 6. No match → `null`.
 Returns `{ category, via: "exact" | "alias" | "plural" | "compact" | "partial" }`.
 
+**Combination words** *(v1.1, T8.2, 2026-12-23)*: `/api/v1/drawing` answers `no-category` for any
+`word` that contains `+`, checked on the word as sent, before `resolveCategory` (normalizing would
+drop the `+`). skribbl.io joins a Combination-mode word's parts with `+` (spec 02 §2), and
+`resolveCategory` would match the joined word wrongly: "eye+baseball bat" → "bat" by rule 5. v1.1
+sends each part on its own (spec 07 §6); the rule protects v1.0 copies. `resolveCategory` itself
+is unchanged. The constant is `COMBINATION_JOINER` in `apps/api/lib/drawings.ts`, matching the
+extension's in `selectors.ts`.
+
 **Alias file** `apps/api/data/aliases.json` (type `AliasTable` in `packages/shared`):
 `{ "aliases": { "<word>": "<category>" }, "deny": ["<word>"] }`. Keys and deny entries are written in
 normalized form. Each alias target must be a category, and no alias key may itself be a category

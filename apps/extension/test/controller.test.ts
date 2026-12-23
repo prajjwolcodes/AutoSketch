@@ -2,6 +2,7 @@
 // fake timers, a fake background (getDrawing, reportStatus) and in-memory settings.
 import {
   DEFAULT_SETTINGS,
+  fitSideBySide,
   fitStrokes,
   planSchedule,
   type DrawingResponse,
@@ -478,6 +479,162 @@ describe("turns that aren't drawn", () => {
     await wait(DELAY_MS);
 
     expect(statuses.at(-1)).toEqual(SKRIBBL_CHANGED_STATUS);
+    expect(pageEvents()).toEqual([]);
+  });
+});
+
+describe("Combination turns (spec 07 §6)", () => {
+  const WORD = "eye+baseball bat";
+  const noMatch = (word: string): GetDrawingReply => ({
+    matched: false,
+    word,
+    reason: "no-category",
+  });
+  const unsupported = (): GetDrawingReply => ({ matched: false, reason: "unsupported-language" });
+  const failed = (word: string): GetDrawingReply => ({ error: `no answer for ${word}` });
+  /** Answers each part with `replies[i]`, by the part's position in the word. */
+  function answer(...replies: ((word: string) => GetDrawingReply)[]): void {
+    const parts = ["eye", "baseball bat"];
+    getDrawing.mockImplementation((word) => {
+      const reply = replies[parts.indexOf(word)];
+      if (reply === undefined) throw new Error(`unexpected word ${word}`);
+      return Promise.resolve(reply(word));
+    });
+  }
+
+  it("draws both parts side by side: the first on the left, the second on the right", async () => {
+    stored = { ...ON };
+    await controller.start();
+    await startTurn(WORD);
+    expect(getDrawing.mock.calls).toEqual([["eye"], ["baseball bat"]]);
+    expect(statuses.slice(1, 3)).toEqual([
+      { kind: "fetching", word: WORD },
+      { kind: "drawing", word: WORD, progress: 0 },
+    ]);
+
+    await waitFor("done");
+    expect(statuses.at(-1)).toEqual({ kind: "done", word: WORD });
+    const segments = game.getSegments();
+    const xs = (stroke: number) =>
+      segments.filter((s) => s.stroke === stroke).flatMap((s) => [s.from.x, s.to.x]);
+    const half = game.canvas.width / 2;
+    expect(new Set(segments.map((s) => s.stroke))).toEqual(new Set([0, 1, 2, 3, 4, 5]));
+    for (const stroke of [0, 1, 2]) expect(Math.max(...xs(stroke))).toBeLessThan(half);
+    for (const stroke of [3, 4, 5]) expect(Math.min(...xs(stroke))).toBeGreaterThanOrEqual(half);
+    // Exactly where spec 03 §2a puts them: each stroke starts at its fitted first point.
+    const fitted = fitSideBySide(
+      { strokes: STROKES },
+      { strokes: STROKES },
+      game.canvas.width,
+      game.canvas.height,
+    );
+    for (const stroke of [0, 3]) {
+      expect(segments.find((s) => s.stroke === stroke)?.from).toEqual(fitted[stroke]![0]);
+    }
+    expect(game.activePointer()).toBeNull();
+    expect(game.getErrors()).toEqual([]);
+  });
+
+  it("asks for both parts together, and draws only when both have answered", async () => {
+    stored = { ...ON };
+    const answers = new Map<string, (reply: GetDrawingReply) => void>();
+    getDrawing.mockImplementation((word) => new Promise((resolve) => answers.set(word, resolve)));
+    await controller.start();
+    await startTurn(WORD);
+    expect(getDrawing).toHaveBeenCalledTimes(2); // neither waits for the other's answer
+
+    answers.get("baseball bat")!(matched("baseball bat"));
+    await wait(DELAY_MS * 2);
+    expect(statuses.at(-1)).toEqual({ kind: "fetching", word: WORD });
+    expect(pageEvents()).toEqual([]);
+
+    answers.get("eye")!(matched("eye"));
+    await waitFor("done");
+  });
+
+  it.each([
+    ["the second part has no drawing", [matched, noMatch]],
+    ["the first part has no drawing and the second errs", [noMatch, failed]],
+    ["the first part errs and the second has no drawing", [failed, noMatch]],
+    ["the second part's language isn't supported", [matched, unsupported]],
+  ])("no-match when %s: nothing drawn", async (_case, replies) => {
+    stored = { ...ON };
+    answer(...replies);
+    await controller.start();
+    await startTurn(WORD);
+    await wait(10_000);
+
+    expect(getDrawing).toHaveBeenCalledTimes(2);
+    expect(statuses.slice(1)).toEqual([
+      { kind: "fetching", word: WORD },
+      { kind: "no-match", word: WORD },
+    ]);
+    expect(pageEvents()).toEqual([]);
+    game.endTurn();
+    await wait(0);
+    expect(statuses.at(-1)).toEqual({ kind: "idle" });
+  });
+
+  it("an error for a part: the error status, the first part's if both failed", async () => {
+    stored = { ...ON };
+    answer(matched, failed);
+    await controller.start();
+    await startTurn(WORD);
+    expect(statuses.at(-1)).toEqual({ kind: "error", message: "no answer for baseball bat" });
+    expect(pageEvents()).toEqual([]);
+
+    game.endTurn();
+    await wait(0);
+    answer(failed, failed);
+    await startTurn(WORD);
+    expect(statuses.at(-1)).toEqual({ kind: "error", message: "no answer for eye" });
+  });
+
+  it("no background to answer one part: error status", async () => {
+    stored = { ...ON };
+    getDrawing.mockImplementation((word) =>
+      word === "eye"
+        ? Promise.resolve(matched(word))
+        : Promise.reject(new Error("Receiving end does not exist.")),
+    );
+    await controller.start();
+    await startTurn(WORD);
+    expect(statuses.at(-1)).toEqual({
+      kind: "error",
+      message: "AutoSketch couldn't get a drawing: Receiving end does not exist.",
+    });
+  });
+
+  it.each(["C++", "a+b+c", "+bat", "eye+"])(
+    "a malformed word %j: no-match, no request",
+    async (word) => {
+      stored = { ...ON };
+      await controller.start();
+      await startTurn(word);
+      await wait(10_000);
+
+      expect(getDrawing).not.toHaveBeenCalled();
+      expect(statuses.slice(1)).toEqual([
+        { kind: "fetching", word },
+        { kind: "no-match", word },
+      ]);
+      expect(pageEvents()).toEqual([]);
+    },
+  );
+
+  it("the turn ends while the parts are fetched: the late replies are ignored", async () => {
+    stored = { ...ON };
+    const answers: ((reply: GetDrawingReply) => void)[] = [];
+    getDrawing.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    await controller.start();
+    await startTurn(WORD);
+    game.endTurn();
+    await wait(0);
+    answers[0]!(matched("eye"));
+    answers[1]!(matched("baseball bat"));
+    await wait(10_000);
+
+    expect(statuses.at(-1)).toEqual({ kind: "aborted", reason: "turn-ended" });
     expect(pageEvents()).toEqual([]);
   });
 });

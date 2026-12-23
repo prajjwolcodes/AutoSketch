@@ -9,6 +9,7 @@ import {
   aliases,
   allDrawings,
   categories,
+  COMBINATION_JOINER,
   loadCategory,
   MAX_WORD_LENGTH,
   pickDrawing,
@@ -35,7 +36,10 @@ export async function GET(request: Request): Promise<Response> {
     return ok({ matched: false, reason: "unsupported-language" });
   }
 
-  const match = resolveCategory(word, categories, aliases);
+  // Checked on the word as sent, before normalizing would drop the "+".
+  const match = word.includes(COMBINATION_JOINER)
+    ? null
+    : resolveCategory(word, categories, aliases);
   if (match === null) return ok({ matched: false, word, reason: "no-category" });
 
   const data = await loadCategory(match.category);

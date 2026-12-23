@@ -196,7 +196,8 @@ side by side when both words are drawable.)*
   The other four pairs tried matched nothing.
 
 ### The turn (T8.2)
-1. **Split.** `splitCombination(word)` in `packages/shared/src/words/combination.ts`:
+1. **Split.** `splitCombination(word, joiner)` in `packages/shared/src/words/combination.ts`. The
+   controller passes `COMBINATION_JOINER` from `selectors.ts`, where the game's constants live:
    - a word without `+` isn't a Combination word (`null`): the turn goes on as usual;
    - otherwise it splits on `+`. Exactly two parts, each trimmed and non-empty, give
      `{ first, second }`: "eye+baseball bat" → "eye" and "baseball bat";

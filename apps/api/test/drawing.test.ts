@@ -1,15 +1,16 @@
 // GET /api/v1/drawing (spec 04 §4), against the committed data and alias file.
 import { readFileSync } from "node:fs";
-import type {
-  AllDrawingsResponse,
-  ApiError,
-  CategoryData,
-  DataIndex,
-  DrawingResponse,
+import {
+  resolveCategory,
+  type AllDrawingsResponse,
+  type ApiError,
+  type CategoryData,
+  type DataIndex,
+  type DrawingResponse,
 } from "@autosketch/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GET } from "../app/api/v1/drawing/route";
-import { loadCategory, pickDrawing } from "../lib/drawings";
+import { aliases, categories, loadCategory, pickDrawing } from "../lib/drawings";
 
 const read = <T>(path: string): T =>
   JSON.parse(readFileSync(new URL(`../public/data/${path}`, import.meta.url), "utf8")) as T;
@@ -111,6 +112,38 @@ describe("GET /api/v1/drawing: matches", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("public, s-maxage=60");
     expect(await body(response)).toEqual({ matched: false, word: sent, reason: "no-category" });
+  });
+
+  it.each([
+    ["eye+baseball bat", "bat"],
+    ["cloud+London Eye", "eye"],
+  ])(
+    "answers no-category for the Combination word %s (v1 drew %s), also with all=1",
+    async (sent, wrong) => {
+      // Without the rule, normalizing drops the "+" and rule 5 matches the last word.
+      expect(resolveCategory(sent, categories, aliases)).toEqual({
+        category: wrong,
+        via: "partial",
+      });
+      const none = { matched: false, word: sent, reason: "no-category" };
+      expect(await body(await get(word(sent)))).toEqual(none);
+      expect(await body(await get(`${word(sent)}&all=1`))).toEqual(none);
+    },
+  );
+
+  it("never matches a word containing +, wherever it is; the parts still match alone", async () => {
+    for (const sent of ["cat+", "+cat", "c+at", "cat+dog", "C++"]) {
+      expect(await body(await get(word(sent))), sent).toEqual({
+        matched: false,
+        word: sent,
+        reason: "no-category",
+      });
+    }
+    expect(await body(await get(word("eye")))).toMatchObject({ matched: true, category: "eye" });
+    expect(await body(await get(word("baseball bat")))).toMatchObject({
+      matched: true,
+      category: "baseball bat",
+    });
   });
 
   it("serves a drawing for every category in index.json", async () => {

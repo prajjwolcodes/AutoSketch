@@ -1,23 +1,28 @@
 // The content script's state machine (docs/specs/01-architecture.md, T4.6): follows the master
 // switch, and on each of your turns gets a drawing from the background, waits the start delay, plans
-// it to fit the time left and draws it. Everything it does to the page happens between switchOn and
-// switchOff; while OFF it only listens for settings changes.
+// it to fit the time left and draws it. A Combination-mode word gets one drawing per part, drawn side
+// by side (docs/specs/07-word-choice.md §6). Everything it does to the page happens between switchOn
+// and switchOff; while OFF it only listens for settings changes.
 import {
   DEFAULT_SETTINGS,
+  fitSideBySide,
   fitStrokes,
   isBlankCanvas,
   LATE_START_MIN_SECONDS,
   parseClockSeconds,
   planSchedule,
   resolveBrush,
+  splitCombination,
   type AbortReason,
   type GetDrawingReply,
+  type Point,
+  type QDDrawing,
   type Settings,
   type Status,
 } from "@autosketch/shared";
 import { contain, describeError } from "../contain";
 import { drawPlan } from "../drawing/driver";
-import { SELECTORS } from "../skribbl/selectors";
+import { COMBINATION_JOINER, SELECTORS } from "../skribbl/selectors";
 import { createSelfCheck, SKRIBBL_CHANGED_STATUS } from "../skribbl/self-check";
 import { createTurnDetector, readDrawerWord, type Turn } from "../skribbl/turn-detector";
 
@@ -199,6 +204,15 @@ export function createController(options: ControllerOptions): Controller {
     return canvas !== null && canvas.tagName === "CANVAS" ? (canvas as HTMLCanvasElement) : null;
   }
 
+  /** GET_DRAWING for one word. A rejection (no background to answer) becomes an error reply. */
+  async function ask(word: string): Promise<GetDrawingReply> {
+    try {
+      return await getDrawing(word);
+    } catch (error) {
+      return { error: `AutoSketch couldn't get a drawing: ${describeError(error)}` };
+    }
+  }
+
   async function playTurn(current: ActiveTurn): Promise<void> {
     const { turn, abort } = current;
     const { signal } = abort;
@@ -216,15 +230,22 @@ export function createController(options: ControllerOptions): Controller {
 
     current.working = true;
     report({ kind: "fetching", word });
-    let reply: GetDrawingReply;
-    try {
-      reply = await getDrawing(word);
-    } catch (error) {
-      reply = { error: `AutoSketch couldn't get a drawing: ${describeError(error)}` };
-    }
+    // Spec 07 §6: a Combination word asks for each of its two parts, together.
+    const parts = splitCombination(word, COMBINATION_JOINER);
+    if (parts === "malformed") return finish({ kind: "no-match", word });
+    const replies = await Promise.all(
+      (parts === null ? [word] : [parts.first, parts.second]).map(ask),
+    );
     if (signal.aborted) return;
-    if ("error" in reply) return finish({ kind: "error", message: reply.error });
-    if (!reply.matched) return finish({ kind: "no-match", word });
+    // A part with no drawing decides the turn, whatever the other part's answer; then errors.
+    const drawings: QDDrawing[] = [];
+    let failure: string | null = null;
+    for (const reply of replies) {
+      if ("error" in reply) failure ??= reply.error;
+      else if (!reply.matched) return finish({ kind: "no-match", word });
+      else drawings.push(reply.drawing);
+    }
+    if (failure !== null) return finish({ kind: "error", message: failure });
 
     report({ kind: "drawing", word, progress: 0 });
     const [minDelay, maxDelay] = settings.startDelayMs;
@@ -237,7 +258,7 @@ export function createController(options: ControllerOptions): Controller {
     if (canvas === null) return finish(SKRIBBL_CHANGED_STATUS);
     // Planned after the delay, so the clock reading is the time actually left.
     const secondsLeft = parseClockSeconds(doc.querySelector(SELECTORS.clock)?.textContent) ?? 0;
-    const strokes = fitStrokes(reply.drawing, canvas.width, canvas.height);
+    const strokes = fitDrawings(drawings, canvas.width, canvas.height);
     const plan = planSchedule(strokes, { secondsLeft, speed, random });
     if (plan.strokes.length === 0) return finish({ kind: "no-time", word });
 
@@ -290,6 +311,15 @@ export function createController(options: ControllerOptions): Controller {
       enabled = false;
     },
   };
+}
+
+/** One drawing fitted to the canvas, or a Combination turn's two side by side (spec 03 §2a). */
+function fitDrawings(drawings: readonly QDDrawing[], width: number, height: number): Point[][] {
+  const [first, second] = drawings;
+  if (first === undefined) return [];
+  return second === undefined
+    ? fitStrokes(first, width, height)
+    : fitSideBySide(first, second, width, height);
 }
 
 /** Resolves after `ms`, or as soon as `signal` aborts. */
