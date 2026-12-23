@@ -13,6 +13,8 @@
 - Throw from `setPointerCapture` for unknown pointer ids, like a real browser.
 - Expose helpers: `startMyTurn(word, seconds)`, `endTurn()`, `getSegments()` (the rest, such as the
   event log and trusted user input, are listed in `fake-game.ts`).
+- *(v1.1, T8.4)* Have the choose phase of spec 07 §2: the canvas overlay, `offerWords(words,
+  { combination })`, `pickWord(i)`, `pickSecond(i)` and `othersChoosing(name)`.
 Tests:
 1. Switch OFF → no events dispatched during a turn.
 2. Switch ON → segments recorded; none dropped by the throttle; all inside the canvas.

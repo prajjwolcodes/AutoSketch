@@ -21,15 +21,17 @@ Points marked *(seen live 2026-12-21)* were checked on the live site by the smok
 | `colors` | `#game-toolbar .colors .color` | Palette swatches; select primary with `pointerdown`, `button: 0` |
 | `sizes` | `#game-toolbar .sizes .size` | Brush presets in order 4, 10, 20, 32, 40 (listen on `click`) |
 | `gameRoot` | `#game` | Visible (`display: flex`) while in a room |
+| `wordChoices` | `#game-canvas .overlay-content .words` | The box of words offered to the drawer (spec 07 §2). Always in the page; `display: none` unless it has class `show` |
+| `wordChoice` | `#game-canvas .overlay-content .words .word` | One offered word: a `div` whose text is the word. Read and marked by the highlight (spec 07 §4), never clicked |
 
 *(Seen live 2026-12-21)*: in a room every selector above matched on both players' pages: `tools` 2,
 `colors` 26 (black among them), `sizes` 5. The toolbar shows only **one** size button, so the 5
 `sizes` are probably inside a picker that it opens. Clicking a preset that isn't shown still selects
 it *(seen live 2026-12-22, §6)*.
 
-*(M8, 2026-12-22)*: the choose phase adds `wordChoices` and `wordChoice`, defined in spec 07 §2.
-T8.4 adds them to this table and to `selectors.ts` together, since `selectors.test.ts` checks that
-the two match.
+*(M8, T8.4, 2026-12-23)*: `wordChoices` and `wordChoice` are the choose phase's, seen live on
+2026-12-22 (spec 07 §2). `LOBBY_SELECTORS.wordChoice` (§9) is the same element, written shorter, for
+the smoke test's click.
 
 ## 2. Turn detection
 "My turn to draw" is true when **all** hold:
@@ -211,9 +213,9 @@ The page counts as changed, and the status becomes
 1. **`gameRoot` (`#game`) is not in the page 5 s or more after load.** It is always in the DOM, hidden
    on the home screen *(confirmed from code)*, so its absence means the markup changed.
 2. **In a room (`gameRoot` displayed), a selector the bot depends on matches nothing for 5 s:**
-   `canvas`, `wrapper`, `wordContainer`, `wordText`, `clock`, `tools`, `colors`, `sizes`. A selector
-   counts as present if it matches at least one element. *(v1.1: `wordChoices` joins this list,
-   spec 07 §3, T8.4.)*
+   `canvas`, `wrapper`, `wordContainer`, `wordText`, `clock`, `tools`, `colors`, `sizes`,
+   `wordChoices`. A selector counts as present if it matches at least one element. *(`wordChoices`
+   since v1.1, T8.4: it is always in the page, spec 07 §3.)*
 
 Behavior (`apps/extension/src/skribbl/self-check.ts`, T3.5; approved 2026-12-19, extended 2026-12-20):
 - It runs whenever the switch is ON, also when switched on later, started and stopped with the turn

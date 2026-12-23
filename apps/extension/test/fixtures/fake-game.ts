@@ -11,6 +11,13 @@
 //   still down when the turn ends stays active (and blocks the next turn) until it is released.
 // - endTurn() hides the word but leaves its text in place, so "word has text" alone is not a turn.
 // - Color swatches react only to pointerdown with button 0.
+//
+// The choose phase, from docs/specs/07-word-choice.md §2 (seen live 2026-12-22):
+// - The drawer's offered words are `div.word`s in `.overlay-content .words`, which has class "show";
+//   every overlay state first removes "show" from all of .overlay-content's children.
+// - Picking a word changes nothing in `.words`: it keeps "show" and its words into the turn.
+// - Combination mode interleaves first and second candidates; the second ones have inline
+//   `display: none` until a first word is picked, which hides the first ones the same way.
 import html from "./fake-skribbl.html?raw";
 
 /** The game drops a pointermove sooner than this after the last one it accepted (spec 02 §4). */
@@ -116,6 +123,21 @@ export type FakeGame = {
   userPointerDown(x: number, y: number): void;
   /** Release the real mouse at its last position. */
   userPointerUp(): void;
+  /**
+   * The drawer's choose phase (spec 07 §2): `words` are offered in the overlay, and `#game-wrapper`
+   * keeps toolbar-hidden. With `combination` (the second words, one per first word) it is
+   * Combination mode: each second word follows its first word in the DOM, hidden until a first word
+   * is picked. Not during your turn.
+   */
+  offerWords(words: string[], options?: { combination?: string[] }): void;
+  /** Another player is choosing: the overlay shows "<name> is choosing a word!" and no words. */
+  othersChoosing(name: string): void;
+  /** The user clicks the i-th offered word (the i-th first word in Combination mode); returns it. */
+  pickWord(i: number): string;
+  /** Combination mode, after pickWord: the user clicks the i-th second word; returns it. */
+  pickSecond(i: number): string;
+  /** The words the game got a click for, in order. */
+  getPicks(): string[];
   /** Stop the clock, remove listeners, restore the patched pointer-capture methods, empty the page. */
   dispose(): void;
 };
@@ -140,6 +162,15 @@ export function createFakeGame(options: FakeGameOptions = {}): FakeGame {
   const tools = Array.from(document.querySelectorAll<HTMLElement>(".toolbar-group-tools .tool"));
   const colors = Array.from(document.querySelectorAll<HTMLElement>(".colors .color"));
   const sizes = Array.from(document.querySelectorAll<HTMLElement>(".sizes .size"));
+  const overlay = find<HTMLElement>("#game-canvas .overlay-content");
+  const overlayText = find<HTMLElement>("#game-canvas .overlay-content .text");
+  const wordsBox = find<HTMLElement>("#game-canvas .overlay-content .words");
+  const reveal = find<HTMLElement>("#game-canvas .overlay-content .reveal");
+  const revealWord = find<HTMLElement>("#game-canvas .overlay-content .reveal .word");
+  /** The offered words' elements, in DOM order; first and second words for Combination mode. */
+  let firstWords: HTMLElement[] = [];
+  let secondWords: HTMLElement[] = [];
+  const picks: string[] = [];
 
   canvas.width = options.canvasSize?.width ?? 800;
   canvas.height = options.canvasSize?.height ?? 600;
@@ -272,6 +303,7 @@ export function createFakeGame(options: FakeGameOptions = {}): FakeGame {
       ["tool", tools],
       ["color", colors],
       ["size", sizes],
+      ["word", Array.from(wordsBox.children)],
     ] as const) {
       const i = list.indexOf(target as HTMLElement);
       if (i >= 0) return `${name}:${i}`;
@@ -313,13 +345,51 @@ export function createFakeGame(options: FakeGameOptions = {}): FakeGame {
     gameRoot.style.display = "flex";
   }
 
+  /** A new overlay state: "show" comes off every child of .overlay-content first (spec 07 §2). */
+  function showOverlay(...shown: HTMLElement[]): void {
+    for (const child of Array.from(overlay.children)) child.classList.remove("show");
+    for (const element of shown) element.classList.add("show");
+  }
+
   function endTurn(): void {
     if (clockTimer !== undefined) clearInterval(clockTimer);
     clockTimer = undefined;
+    if (myTurn) {
+      revealWord.textContent = wordText.textContent;
+      showOverlay(reveal);
+    }
     myTurn = false;
     wrapper.classList.add(HIDDEN_CLASS);
     wordText.style.display = "none";
     description.textContent = "WAITING";
+  }
+
+  function offeredWord(word: string, hidden: boolean): HTMLElement {
+    const element = document.createElement("div");
+    element.className = "word";
+    element.textContent = word;
+    if (hidden) element.style.display = "none";
+    element.addEventListener("click", () => {
+      picks.push(word);
+      // Combination mode's first pick swaps the candidates; nothing else changes in .words.
+      if (secondWords.length > 0 && firstWords.includes(element)) {
+        for (const first of firstWords) first.style.display = "none";
+        for (const second of secondWords) second.style.display = "";
+        overlayText.textContent = "Choose the second word";
+      }
+    });
+    return element;
+  }
+
+  /** A user's click: trusted, like userPointerDown. */
+  function userClick(element: HTMLElement | undefined, what: string): string {
+    if (element === undefined || getComputedStyle(element).display === "none") {
+      throw new Error(`fake skribbl: no ${what} is shown to pick`);
+    }
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+    Object.defineProperty(event, "isTrusted", { value: true });
+    element.dispatchEvent(event);
+    return element.textContent ?? "";
   }
 
   const game: FakeGame = {
@@ -345,6 +415,39 @@ export function createFakeGame(options: FakeGameOptions = {}): FakeGame {
     },
     endTurn,
     joinRoom,
+    offerWords(words, { combination } = {}) {
+      if (myTurn) throw new Error("fake skribbl: words are offered between turns; endTurn() first");
+      if (words.length === 0) throw new Error("fake skribbl: offer at least one word");
+      if (combination !== undefined && combination.length !== words.length) {
+        throw new Error("fake skribbl: Combination mode offers one second word per first word");
+      }
+      joinRoom();
+      wrapper.classList.add(HIDDEN_CLASS);
+      firstWords = words.map((word) => offeredWord(word, false));
+      secondWords = (combination ?? []).map((word) => offeredWord(word, true));
+      // First and second candidates interleaved, in DOM order.
+      wordsBox.replaceChildren(
+        ...firstWords.flatMap((first, i) => [first, ...secondWords.slice(i, i + 1)]),
+      );
+      overlayText.textContent = combination ? "Choose the first word" : "Choose a word";
+      showOverlay(overlayText, wordsBox);
+    },
+    othersChoosing(name) {
+      if (myTurn) throw new Error("fake skribbl: endTurn() first");
+      joinRoom();
+      wrapper.classList.add(HIDDEN_CLASS);
+      firstWords = [];
+      secondWords = [];
+      wordsBox.replaceChildren();
+      overlayText.textContent = `${name} is choosing a word!`;
+      showOverlay(overlayText);
+    },
+    pickWord: (i) => userClick(firstWords[i], `word ${i}`),
+    pickSecond(i) {
+      if (secondWords.length === 0) throw new Error("fake skribbl: not Combination mode");
+      return userClick(secondWords[i], `second word ${i}`);
+    },
+    getPicks: () => [...picks],
     leaveRoom() {
       endTurn();
       gameRoot.style.display = "none";

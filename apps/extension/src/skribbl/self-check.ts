@@ -16,6 +16,7 @@ export const REQUIRED_IN_ROOM = [
   "tools",
   "colors",
   "sizes",
+  "wordChoices",
 ] as const satisfies readonly SelectorName[];
 
 /** `gameRoot` is always in the page (hidden on the home screen); the rest only matter in a room. */

@@ -87,6 +87,7 @@ describe("each selector the bot depends on, in a room", () => {
     ["tools", ["tools"]],
     ["colors", ["colors"]],
     ["sizes", ["sizes"]],
+    ["wordChoices", ["wordChoices"]],
   ];
 
   it.each(cases)("%s missing for 5 s is reported", async (name, expected) => {

@@ -26,6 +26,10 @@ export const SELECTORS = {
   sizes: "#game-toolbar .sizes .size",
   /** Displayed (`display: flex`) while in a room. */
   gameRoot: "#game",
+  /** The words offered to the drawer (spec 07 §2). Always in the page; displayed only with class `show`. */
+  wordChoices: "#game-canvas .overlay-content .words",
+  /** One offered word; its text is the word. Read and marked (spec 07 §4), never clicked. */
+  wordChoice: "#game-canvas .overlay-content .words .word",
 } as const;
 
 export type SelectorName = keyof typeof SELECTORS;

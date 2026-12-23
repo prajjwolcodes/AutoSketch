@@ -98,6 +98,8 @@ describe("markup vs selectors.ts", () => {
       colors: 13,
       sizes: BRUSH_SIZES.length,
       gameRoot: 1,
+      wordChoices: 1,
+      wordChoice: 0, // until words are offered
     };
     for (const name of Object.keys(SELECTORS) as SelectorName[]) {
       expect($$(name), name).toHaveLength(counts[name]);
@@ -191,6 +193,96 @@ describe("turn state", () => {
     game.startMyTurn("cat", 80);
     game.endTurn();
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("choose phase (spec 07 §2)", () => {
+  const texts = (elements: HTMLElement[]) => elements.map((e) => e.textContent);
+  const shown = () => $$("wordChoice").filter(displayed);
+  const overlayText = () => document.querySelector(".overlay-content .text")?.textContent;
+
+  it("offers the drawer's words in .words, which is shown only while it has class show", () => {
+    setup();
+    expect(displayed($("wordChoices"))).toBe(false);
+    game.offerWords(["Wales", "run", "puppet"]);
+    expect($("wordChoices")?.classList.contains("show")).toBe(true);
+    expect(displayed($("wordChoices"))).toBe(true);
+    expect(texts($$("wordChoice"))).toEqual(["Wales", "run", "puppet"]);
+    expect(shown()).toHaveLength(3);
+    expect($("wrapper")?.classList.contains(TOOLBAR_HIDDEN_CLASS)).toBe(true);
+    expect(game.isMyTurn()).toBe(false);
+  });
+
+  it("after the pick and into the turn, .words keeps show and its words; nothing in it changes", async () => {
+    setup();
+    game.offerWords(["Wales", "run", "puppet"]);
+    const mutations: MutationRecord[] = [];
+    const observer = new MutationObserver((records) => mutations.push(...records));
+    observer.observe($("wordChoices")!, { subtree: true, childList: true, attributes: true });
+    expect(game.pickWord(1)).toBe("run");
+    expect(game.getPicks()).toEqual(["run"]);
+    game.startMyTurn("run", 80);
+    await Promise.resolve(); // MutationObserver callbacks run as microtasks
+    observer.disconnect();
+    expect(mutations).toEqual([]);
+    expect(displayed($("wordChoices"))).toBe(true);
+    expect(texts($$("wordChoice"))).toEqual(["Wales", "run", "puppet"]);
+    expect($("wrapper")?.classList.contains(TOOLBAR_HIDDEN_CLASS)).toBe(false);
+  });
+
+  it("the next overlay state takes show away: the reveal at the turn's end", () => {
+    setup();
+    game.offerWords(["cat"]);
+    game.pickWord(0);
+    game.startMyTurn("cat", 80);
+    game.endTurn();
+    expect(displayed($("wordChoices"))).toBe(false);
+    expect(document.querySelector(".overlay-content .reveal span.word")?.textContent).toBe("cat");
+    // The reveal's word is a .word in #game-canvas too: only selectors with .words leave it out.
+    expect(document.querySelectorAll("#game-canvas .word")).toHaveLength(2);
+    expect($$("wordChoice")).toHaveLength(1);
+  });
+
+  it("guessers see who is choosing, and no words", () => {
+    setup();
+    game.offerWords(["cat", "dog"]);
+    game.othersChoosing("Bob");
+    expect(displayed($("wordChoices"))).toBe(false);
+    expect($$("wordChoice")).toEqual([]);
+    expect(overlayText()).toBe("Bob is choosing a word!");
+  });
+
+  it("Combination mode interleaves the candidates and hides the second ones until a first pick", () => {
+    setup();
+    game.offerWords(["eye", "cloud"], { combination: ["baseball bat", "London Eye"] });
+    expect(texts($$("wordChoice"))).toEqual(["eye", "baseball bat", "cloud", "London Eye"]);
+    expect(texts(shown())).toEqual(["eye", "cloud"]);
+    expect($$("wordChoice")[1]?.style.display).toBe("none");
+    expect(overlayText()).toBe("Choose the first word");
+
+    expect(game.pickWord(0)).toBe("eye");
+    expect(texts(shown())).toEqual(["baseball bat", "London Eye"]);
+    expect(overlayText()).toBe("Choose the second word");
+    expect(game.pickSecond(0)).toBe("baseball bat");
+    expect(game.getPicks()).toEqual(["eye", "baseball bat"]);
+    game.startMyTurn("eye+baseball bat", 80);
+    expect($("wordText")?.textContent).toBe("eye+baseball bat");
+    expect(displayed($("wordChoices"))).toBe(true);
+  });
+
+  it("logs the user's pick as a trusted click on word:<i>, and refuses hidden words", () => {
+    setup();
+    game.offerWords(["eye"], { combination: ["bat"] });
+    expect(() => game.pickSecond(0)).toThrow(/no second word 0 is shown/);
+    game.pickWord(0);
+    expect(game.getEvents()).toMatchObject([{ type: "click", target: "word:0", isTrusted: true }]);
+    expect(() => game.pickWord(0)).toThrow(/no word 0 is shown/);
+  });
+
+  it("refuses to offer words during your turn", () => {
+    setup();
+    game.startMyTurn("cat", 80);
+    expect(() => game.offerWords(["dog"])).toThrow(/between turns/);
   });
 });
 

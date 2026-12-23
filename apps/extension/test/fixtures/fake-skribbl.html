@@ -6,7 +6,9 @@
   fake-game.ts loads this markup and adds the game's behavior.
 
   Starting state: not in a room (#game hidden), not drawing (#game-wrapper has toolbar-hidden,
-  the word is hidden). Visibility is set with inline styles, as the spec's "display" wording implies.
+  the word is hidden). Visibility is set with inline styles, as the spec's "display" wording implies,
+  except in the canvas overlay (docs/specs/07-word-choice.md §2): there, as in the game, a child of
+  .overlay-content is displayed only while it has class "show", which the <style> below says.
   Colors use rgb() because happy-dom's getComputedStyle returns inline colors as written, whereas a
   browser would normalize them to rgb().
 -->
@@ -16,6 +18,11 @@
     <title>Fake skribbl.io</title>
   </head>
   <body>
+    <style>
+      #game-canvas .overlay-content > :not(.show) {
+        display: none;
+      }
+    </style>
     <div id="game" style="display: none">
       <div id="game-wrapper" class="toolbar-hidden">
         <div id="game-bar">
@@ -27,6 +34,11 @@
         </div>
         <div id="game-canvas">
           <canvas width="800" height="600"></canvas>
+          <div class="overlay-content">
+            <div class="text"></div>
+            <div class="words"></div>
+            <div class="reveal">The word was <span class="word"></span></div>
+          </div>
         </div>
         <div id="game-toolbar">
           <div class="colors">
