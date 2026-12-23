@@ -1,5 +1,6 @@
 // review/deny.json: what the review by eye rejected (docs/specs/08-icon-source.md §8). Written by
 // the review page's "Export rejects" button (review.ts) and honoured by every pipeline command.
+import { createHash } from "node:crypto";
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { normalizeWord } from "@autosketch/shared";
@@ -61,6 +62,14 @@ export function formatDenyList(list: DenyList): string {
       ? "[]"
       : `[\n${items.map((i) => `    ${JSON.stringify(i)}`).join(",\n")}\n  ]`;
   return `{\n  "version": 1,\n  "words": ${block(list.words)},\n  "icons": ${block(list.icons)}\n}\n`;
+}
+
+/**
+ * A short fingerprint of the list's content: the review server's ETag, so a page can only save over
+ * the list it loaded (spec 08 §8). Two files with the same entries have the same revision.
+ */
+export function denyRevision(list: DenyList): string {
+  return createHash("sha256").update(formatDenyList(list)).digest("hex").slice(0, 16);
 }
 
 /** Writes the file whole or not at all (a temporary file, then a rename). */

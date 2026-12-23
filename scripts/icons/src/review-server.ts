@@ -2,8 +2,10 @@
 // review page and lets its "Export rejects" button write review/deny.json. It listens on 127.0.0.1
 // only, and accepts a write only from its own page: the Host and Origin must be this server, and the
 // body JSON (which a cross-site form can't send without a CORS preflight, never answered here).
+// A save must name the revision of the list it started from (If-Match), so a page loaded before
+// another save can't silently overwrite it: it gets the newer list back instead (412).
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { parseDenyList, readDenyList, writeDenyList } from "./deny";
+import { denyRevision, parseDenyList, readDenyList, writeDenyList, type DenyList } from "./deny";
 
 export type ReviewServerOptions = {
   /** The page, as `renderReviewPage` made it. */
@@ -18,8 +20,15 @@ export type ReviewServerOptions = {
 const MAX_BODY = 1024 * 1024;
 
 export function createReviewServer(options: ReviewServerOptions): Server {
+  /** Saves run one at a time, so a check of the revision and its write can't interleave. */
+  let saves: Promise<unknown> = Promise.resolve();
+  const exclusive = <T>(task: () => Promise<T>): Promise<T> => {
+    const result = saves.then(task);
+    saves = result.catch(() => undefined);
+    return result;
+  };
   const server = createServer((request, response) => {
-    handle(server, options, request, response).catch((error: unknown) => {
+    handle(server, options, exclusive, request, response).catch((error: unknown) => {
       send(response, 500, { error: error instanceof Error ? error.message : String(error) });
     });
   });
@@ -29,6 +38,7 @@ export function createReviewServer(options: ReviewServerOptions): Server {
 async function handle(
   server: Server,
   options: ReviewServerOptions,
+  exclusive: <T>(task: () => Promise<T>) => Promise<T>,
   request: IncomingMessage,
   response: ServerResponse,
 ): Promise<void> {
@@ -48,7 +58,10 @@ async function handle(
     return;
   }
   if (path !== "/api/deny") return send(response, 404, { error: "not found" });
-  if (request.method === "GET") return send(response, 200, await readDenyList(options.denyFile));
+  if (request.method === "GET") {
+    const current = await readDenyList(options.denyFile);
+    return send(response, 200, current, etag(current));
+  }
   if (request.method !== "POST") return send(response, 405, { error: "method not allowed" });
 
   if (request.headers.origin !== `http://${host}`) {
@@ -59,19 +72,49 @@ async function handle(
   }
   const body = await readBody(request);
   if (body === null) return send(response, 413, { error: "too large" });
-  let list;
+  let list: DenyList;
   try {
     list = parseDenyList(JSON.parse(body));
   } catch (error) {
     return send(response, 400, { error: error instanceof Error ? error.message : "bad JSON" });
   }
-  await writeDenyList(list, options.denyFile);
-  send(response, 200, {
-    ok: true,
-    file: options.denyLabel,
-    words: list.words.length,
-    icons: list.icons.length,
+  const ifMatch = request.headers["if-match"];
+  if (ifMatch === undefined) {
+    return send(response, 428, {
+      error: "send If-Match: the revision of the list the page loaded",
+    });
+  }
+
+  await exclusive(async () => {
+    const current = await readDenyList(options.denyFile);
+    if (ifMatch !== etag(current)) {
+      // Someone saved since this page loaded: hand back the newer list for the page to merge with.
+      return send(
+        response,
+        412,
+        { error: "changed", list: current, revision: denyRevision(current) },
+        etag(current),
+      );
+    }
+    await writeDenyList(list, options.denyFile);
+    send(
+      response,
+      200,
+      {
+        ok: true,
+        file: options.denyLabel,
+        words: list.words.length,
+        icons: list.icons.length,
+        revision: denyRevision(list),
+      },
+      etag(list),
+    );
   });
+}
+
+/** The list's revision as an HTTP entity tag (quoted). */
+function etag(list: DenyList): string {
+  return `"${denyRevision(list)}"`;
 }
 
 /**
@@ -89,11 +132,12 @@ async function readBody(request: IncomingMessage): Promise<string | null> {
   return size > MAX_BODY ? null : Buffer.concat(chunks).toString("utf8");
 }
 
-function send(response: ServerResponse, status: number, body: unknown): void {
+function send(response: ServerResponse, status: number, body: unknown, tag?: string): void {
   if (response.headersSent) return;
   response.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",
+    ...(tag === undefined ? {} : { ETag: tag }),
   });
   response.end(JSON.stringify(body));
 }

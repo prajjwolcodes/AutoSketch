@@ -154,7 +154,8 @@ drawings; the rejects were saved through the review server's export (spec 08 §8
 symbol, a bare shape, the wrong sense of the word, or an emblem. Borderline drawings that a
 guesser could plausibly get are kept.
 
-**Rejected icons (44):**
+**Rejected icons (45):** 44 by Claude, plus `tabler:robot`, rejected by the user on the review page
+(Phosphor's robot is used instead).
 - **UI symbols and bare shapes:** `tabler:background`, `tabler:braille` (dots), `tabler:capsule`
   (an oval), `tabler:capture`, `tabler:cast` and `lucide:cast` (screen casting),
   `tabler:cell` (hexagons), `tabler:contrast` and `lucide:contrast`, `tabler:direction`
@@ -174,8 +175,8 @@ guesser could plausibly get are kept.
 "ring" (gymnastic rings, from `rings`), "sunshine" (Tabler's `sunset`, by an Iconify alias).
 
 **Effect:**
-- 4 words moved to a better icon: bubble → `lucide:bubbles`, grid → `lucide:grid-3x3`, DNA →
-  `ph:dna`, grain → `ph:grains`.
+- 5 words moved to another set's icon: bubble → `lucide:bubbles`, grid → `lucide:grid-3x3`, DNA →
+  `ph:dna`, grain → `ph:grains`, robot → `ph:robot`.
 - 38 words lost their icon: background, braille, capsule, capture, cardboard, cast, cell,
   contrast, direction, dots, empty, frame, graph, group, hop, intersection, lane, laser, lens,
   library, Mars, mask, mist, network, new, Olympics, paper plane, path, queue, ring, row, seal,
@@ -279,7 +280,7 @@ are now decided:
 
 | Set | Clean names | Not drawable | Dropped: category | Dropped: lettering | Rejected in the review | Left |
 |---|---|---|---|---|---|---|
-| Tabler | 5,423 | 1 | 2,372 | 257 | 25 | 2,768 |
+| Tabler | 5,423 | 1 | 2,372 | 257 | 26 | 2,767 |
 | Lucide | 2,441 | 0 | 529 | 157 | 14 | 1,741 |
 | Phosphor | 1,440 | 0 | 261 | 122 | 10 | 1,047 |
 

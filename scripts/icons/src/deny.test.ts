@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   DENY_FILE,
+  denyRevision,
   emptyDenyList,
   formatDenyList,
   parseDenyList,
@@ -79,5 +80,25 @@ describe("readDenyList and writeDenyList", () => {
   it("the committed review/deny.json is valid and already in its written form", async () => {
     const list = await readDenyList(DENY_FILE);
     expect(await readFile(DENY_FILE, "utf8")).toBe(formatDenyList(list));
+  });
+});
+
+describe("denyRevision", () => {
+  it("is a 16-hex fingerprint of the entries, the same however the file was spelled", () => {
+    const a = parseDenyList({ version: 1, words: ["Ring", "new"], icons: ["tabler:lane"] });
+    const b = parseDenyList({ version: 1, words: ["new", "ring", "ring"], icons: ["tabler:lane"] });
+    expect(denyRevision(a)).toMatch(/^[0-9a-f]{16}$/);
+    expect(denyRevision(a)).toBe(denyRevision(b));
+  });
+
+  it("changes with any entry", () => {
+    const base = parseDenyList({ version: 1, words: ["new"], icons: ["tabler:lane"] });
+    const revisions = new Set([
+      denyRevision(base),
+      denyRevision(emptyDenyList()),
+      denyRevision({ ...base, words: [] }),
+      denyRevision({ ...base, icons: ["tabler:lane", "tabler:robot"] }),
+    ]);
+    expect(revisions.size).toBe(4);
   });
 });

@@ -350,11 +350,22 @@ Nothing from them reaches the extension. The API gets only the built JSON.
 **Saving:**
 - **Unsaved choices** are kept in the browser (`localStorage`) until exported, and restored on
   reload. Leaving with unsaved choices asks first; "Discard unsaved changes" drops them.
+  - The draft keeps the list it started from, and is restored as its changes (rejects added and
+    undone) applied to the current file, so rejects saved meanwhile are kept. A draft from before
+    this (2026-12-23) only adds its rejects.
 - **Export rejects:**
   - Served by `review`: it POSTs the list to the local server, which checks it and writes
-    `scripts/icons/review/deny.json` (a temporary file, then a rename). The page then reads it
-    back.
+    `scripts/icons/review/deny.json` (a temporary file, then a rename).
   - Opened as a file (`preview`): it downloads `deny.json`, to move into `scripts/icons/review/`.
+- **No lost saves** *(2026-12-23)*. A page only saves over the list it loaded:
+  - `GET /api/deny` gives the list's revision as its `ETag`: the first 16 hex digits of the
+    SHA-256 of its written form (`denyRevision`).
+  - A save must send it as `If-Match`: without it, 428; if the file has changed since, 412 with the
+    newer list. Saves run one at a time.
+  - On 412 the page applies its own changes to the newer list and asks for another Export, so
+    nothing anyone saved is lost.
+  - Why: on 2026-12-23 a tab opened before another save exported its old state and overwrote 47
+    rejects (TASKS T8.8).
 
 **`review/deny.json`:**
 ```json
@@ -381,9 +392,10 @@ Nothing from them reaches the extension. The API gets only the built JSON.
 - It writes only for a JSON POST whose Origin is itself. A cross-site form can't send JSON without
   a preflight, which is never answered.
 - Bodies are capped at 1 MB.
+- If its port is taken, `review` says so and stops; another review server is probably running.
 
 ## 9. Tests
-**72 tests** in `scripts/icons/src/*.test.ts`:
+**84 tests** in `scripts/icons/src/*.test.ts`:
 - **Flattening and conversion:**
   - every path command, including arcs;
   - body parsing: inheritance, transforms, hidden shapes, refused features;
@@ -397,20 +409,27 @@ Nothing from them reaches the extension. The API gets only the built JSON.
   - the tar reader (ustar prefix, pax and GNU long names, checksums);
   - Lucide extraction and hashing;
   - installed versions equal the Iconify packages'.
-- **The deny list:** parsing, normalization, the written form, read and write, the committed file.
+- **The deny list:** parsing, normalization, the written form, read and write, the committed file,
+  the revision.
 - **Analysis:** fallback to the next set, rejected icons and words, icon-drawn words.
-- **The review page:** words, dropped words, coverage counts, escaping and embedded JSON.
+- **The review page:** words, dropped words, coverage counts, escaping and embedded JSON; the
+  merge rules it embeds, run as the page runs them (a stale page's changes applied to the newer
+  list, drafts old and new).
 - **The review server:** serving, saving, refusing other hosts and origins, bad bodies, sizes,
-  paths and methods.
+  paths and methods; the ETag, a save without `If-Match`, a stale save, two saves at once.
+- **In a browser** (2026-12-23, Playwright, not in CI): two tabs on the same list; the second
+  tab's export is refused and merged, then saved with both rejects; a draft is restored on top of
+  the file.
 
-**Mutation checks (2026-12-22),** 8, all caught:
+**Mutation checks,** 10, all caught:
 - the Origin and Host checks;
 - every → some in the category rule;
 - the deny list ignored;
 - no word normalization;
 - variant numbers counted;
 - the lettering list ignored;
-- the page's coverage double-counting.
+- the page's coverage double-counting;
+- *(2026-12-23)* the revision check skipped; the merge ignoring the newer list.
 
 **The spike's flattener and limits** have no mutation checks yet (T8.8).
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { analyzeWords, type LoadedSet } from "./coverage";
 import { emptyDenyList } from "./deny";
 import { makeFilter } from "./filter";
-import { json, renderReviewPage } from "./preview";
+import { json, renderReviewPage, REVIEW_LOGIC } from "./preview";
 import { buildReview } from "./review-data";
 import { buildCleanIndex, type IconSet } from "./sets";
 import type { UpstreamMeta } from "./upstream";
@@ -118,5 +118,66 @@ describe("renderReviewPage", () => {
   it("keeps embedded JSON from closing its script element", () => {
     expect(json({ word: "</script><script>alert(1)</script>" })).not.toContain("</script>");
     expect(JSON.parse(json({ a: "</script>" }))).toEqual({ a: "</script>" });
+  });
+});
+
+describe("the page's merge rules (REVIEW_LOGIC)", () => {
+  type List = { words: string[]; icons: string[] };
+  // The same code the page runs, taken from the string it embeds.
+  const { mergeChanges, restoreDraft } = new Function(
+    `${REVIEW_LOGIC}; return { mergeChanges, restoreDraft };`,
+  )() as {
+    mergeChanges(current: List, base: List, state: List): List;
+    restoreDraft(text: string, current: List): List;
+  };
+  const list = (icons: string[], words: string[] = []): List => ({ words, icons });
+  const reviewed = list(["lucide:cast", "tabler:lane"], ["new", "ring"]);
+
+  it("the page embeds them", () => {
+    const page = buildReview(results, sets, emptyDenyList(), {
+      generatedAt: new Date(0),
+      notes: [],
+    });
+    expect(renderReviewPage(page)).toContain(REVIEW_LOGIC.trim());
+  });
+
+  it("a page that loaded the empty list keeps the newer rejects it never saw (the 2026-12-23 loss)", () => {
+    // Another tab saved `reviewed`; this page loaded the empty list and rejected tabler:robot.
+    expect(mergeChanges(reviewed, list([]), list(["tabler:robot"]))).toEqual(
+      list(["lucide:cast", "tabler:lane", "tabler:robot"], ["new", "ring"]),
+    );
+  });
+
+  it("applies undone rejects too, and leaves everything else as the newer list has it", () => {
+    const base = list(["lucide:cast", "tabler:lane"]);
+    const state = list(["tabler:lane"], ["ring"]); // restored lucide:cast, rejected the word ring
+    const current = list(["lucide:cast", "ph:seal", "tabler:lane"], ["new"]);
+    expect(mergeChanges(current, base, state)).toEqual(
+      list(["ph:seal", "tabler:lane"], ["new", "ring"]),
+    );
+  });
+
+  it("no changes: the newer list as it is", () => {
+    expect(mergeChanges(reviewed, list([]), list([]))).toEqual(reviewed);
+  });
+
+  it("restores a draft by applying its changes to the current list", () => {
+    const draft = JSON.stringify({ version: 2, base: list([]), state: list(["tabler:robot"]) });
+    expect(restoreDraft(draft, reviewed)).toEqual(
+      list(["lucide:cast", "tabler:lane", "tabler:robot"], ["new", "ring"]),
+    );
+  });
+
+  it("an old draft without its base only adds, so it can't undo newer rejects", () => {
+    const old = JSON.stringify(list(["tabler:robot"]));
+    expect(restoreDraft(old, reviewed)).toEqual(
+      list(["lucide:cast", "tabler:lane", "tabler:robot"], ["new", "ring"]),
+    );
+  });
+
+  it("refuses anything that isn't a draft", () => {
+    expect(() => restoreDraft('{"version":2,"base":{}}', reviewed)).toThrow();
+    expect(() => restoreDraft('"text"', reviewed)).toThrow();
+    expect(() => restoreDraft("{", reviewed)).toThrow();
   });
 });

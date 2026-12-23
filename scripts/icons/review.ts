@@ -21,6 +21,14 @@ async function main(): Promise<void> {
     denyFile: fileURLToPath(DENY_FILE),
     denyLabel: "scripts/icons/review/deny.json",
   });
+  server.on("error", (error: NodeJS.ErrnoException) => {
+    console.error(
+      error.code === "EADDRINUSE"
+        ? `Port ${values.port} is in use: is a review server already running? Use it, stop it, or pass --port=.`
+        : error.message,
+    );
+    process.exitCode = 1;
+  });
   server.listen(Number(values.port), "127.0.0.1", () => {
     console.log(
       `${page.words.length} words to review, ${page.dropped.length} dropped by the filter.`,
