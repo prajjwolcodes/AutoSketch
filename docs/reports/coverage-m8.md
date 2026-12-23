@@ -1,23 +1,23 @@
 # Coverage report: how many skribbl.io words AutoSketch can draw (M8)
 
 *2026-12-22. Updated the same day after the review of specs 07–08: the sets are Tabler, Lucide and
-Phosphor, and the automatic filter (spec 08 §2) is applied. The first version's numbers were before
-the filter, and are kept below as "before the filter". Rerun with `pnpm --filter icons coverage`;
-it prints every table below and writes `scripts/icons/out/coverage.json`.*
+Phosphor, and the automatic filter (spec 08 §2) is applied. Updated again on 2026-12-23 after the
+review by eye (`scripts/icons/review/deny.json`). Earlier numbers are kept below as "before the
+filter" and "after the filter". Rerun with `pnpm --filter icons coverage`; it prints every table
+below and writes `scripts/icons/out/coverage.json`.*
 
 ## Summary
 | | Drawable words | Share of the list | At least 1 of 3 offered is drawable |
 |---|---|---|---|
 | **Today** (Quick, Draw! + aliases) | 381 | **10.3%** | **27.9%** |
 | Icons from Tabler, Lucide and Phosphor, before the filter | 865 | 23.4% | 55.2% |
-| **Icons, after the automatic filter** | **799** | **21.7%** | **51.9%** |
-| After the review by eye (rough estimate, see "Quality") | ≈ 715 | ≈ 19.4% | ≈ 47.6% |
+| Icons, after the automatic filter | 799 | 21.7% | 51.9% |
+| **Icons, after the filter and the review by eye (v1.1)** | **761** | **20.6%** | **50.0%** |
 
-- Today, about 1 turn in 4 offers a word AutoSketch can draw. With the filtered icons it is about
-  1 in 2.
-- The filter removes 66 of the 865 (§ "The automatic filter"). The review by eye (T8.8) will
-  remove more; the 799 is the ceiling until then.
-- **Combination mode** (both words drawable, spec 07 §6): a random pair 4.7% of the time, today
+- Today, about 1 turn in 4 offers a word AutoSketch can draw. With the reviewed icons it is 1 in 2.
+- The filter removed 66 of the 865 words (§ "The automatic filter"), and the review 38 more (§ "The
+  review by eye").
+- **Combination mode** (both words drawable, spec 07 §6): a random pair 4.3% of the time, today
   1.1%.
 
 ## The word list
@@ -145,23 +145,65 @@ Icons that show letters or digits, of any script, or a currency sign:
     abacus and pendulum (Math), Bible (Text). Keeping them would need an allow list (spec 08 §10).
 - **Rule 5 conflicts:** all 8 icons that beat rule 5 pass the filter (see below).
 
+## The review by eye (2026-12-23)
+Every one of the 426 icon-drawn list words was looked at, with each set's icon drawn as
+AutoSketch draws it. Done by Claude at the user's request, on a contact sheet of the converted
+drawings; the rejects were saved through the review server's export (spec 08 §8).
+
+**The rule:** reject an icon when a skribbl.io guesser is unlikely to get the word from it: a UI
+symbol, a bare shape, the wrong sense of the word, or an emblem. Borderline drawings that a
+guesser could plausibly get are kept.
+
+**Rejected icons (44):**
+- **UI symbols and bare shapes:** `tabler:background`, `tabler:braille` (dots), `tabler:capsule`
+  (an oval), `tabler:capture`, `tabler:cast` and `lucide:cast` (screen casting),
+  `tabler:cell` (hexagons), `tabler:contrast` and `lucide:contrast`, `tabler:direction`
+  (chevrons), `lucide:dot` (a big circle for "dots"), `ph:empty` (∅), `tabler:frame` and
+  `lucide:frame` (crop marks), `tabler:grain` (dots), `ph:graph` (nodes), `tabler:layout-grid-add`,
+  `lucide:group`, `ph:intersection` (∩), `tabler:lane` (two lines), `lucide:laser` (a burst),
+  `lucide:lens` (a circle), `lucide:library` (lines), `tabler:mask` (a square with a circle),
+  `tabler:mist` (dashes), `tabler:network`, `ph:path`, `ph:queue`, `lucide:rows-2` and `ph:rows`,
+  `tabler:section`, `tabler:shadow`, `ph:stop` (a square, not a stop sign), `tabler:vector`;
+- **wrong sense:** `tabler:bubble` (a thought bubble), `tabler:cardboards` (VR goggles),
+  `lucide:hop` (the plant), `ph:seal` (a badge, not the animal), `ph:paper-plane` (reads as a
+  pointer arrow), `tabler:dna` and `lucide:dna` (odd shapes; Phosphor's is good);
+- **signs:** `lucide:mars` and `lucide:venus` (♂ and ♀ for the planets);
+- **emblem:** `tabler:olympics` (the rings are a protected emblem).
+
+**Rejected words (3),** whose icon is right for another word: "new" (a newspaper, from `news`),
+"ring" (gymnastic rings, from `rings`), "sunshine" (Tabler's `sunset`, by an Iconify alias).
+
+**Effect:**
+- 4 words moved to a better icon: bubble → `lucide:bubbles`, grid → `lucide:grid-3x3`, DNA →
+  `ph:dna`, grain → `ph:grains`.
+- 38 words lost their icon: background, braille, capsule, capture, cardboard, cast, cell,
+  contrast, direction, dots, empty, frame, graph, group, hop, intersection, lane, laser, lens,
+  library, Mars, mask, mist, network, new, Olympics, paper plane, path, queue, ring, row, seal,
+  section, shadow, stop, sunshine, vector, Venus.
+- Icons draw **388** list words. None of the 8 that beat rule 5 was rejected.
+- **Kept as borderline:** repeat, share, broadcast, power, code (`</>`), asterisk, blueprint (with
+  a `#`), memory (a RAM stick), tablet, wallpaper, dessert, hole, tray, club and spade (the card
+  suits), blind (a person with a cane), Windows (a window), Lego (a minifigure head).
+- The sample's estimate (about 715 words) was low: the review rejected 9% of the icon words, not
+  the sample's 20%.
+
 ## The chance of a drawable word
 At least one of the k offered words is drawable:
 
-| Words offered (k) | Today | Before the filter | **After the filter** |
-|---|---|---|---|
-| 1 | 10.3% | 23.4% | **21.7%** |
-| 2 | 19.6% | 41.4% | **38.6%** |
-| **3 (default)** | **27.9%** | 55.2% | **51.9%** |
-| 4 | 35.4% | 65.7% | **62.4%** |
-| 5 | 42.0% | 73.7% | **70.5%** |
+| Words offered (k) | Today | Before the filter | After the filter | **After the review** |
+|---|---|---|---|---|
+| 1 | 10.3% | 23.4% | 21.7% | **20.6%** |
+| 2 | 19.6% | 41.4% | 38.6% | **37.0%** |
+| **3 (default)** | **27.9%** | 55.2% | 51.9% | **50.0%** |
+| 4 | 35.4% | 65.7% | 62.4% | **60.3%** |
+| 5 | 42.0% | 73.7% | 70.5% | **68.5%** |
 
 **Combination mode** (spec 07 §6), both words drawable:
 
-| | Today | After the filter |
-|---|---|---|
-| A random pair | 1.1% | **4.7%** |
-| A drawable pair is on offer (3 choices for each word) | 7.8% | 27.0% |
+| | Today | After the filter | **After the review** |
+|---|---|---|---|
+| A random pair | 1.1% | 4.7% | **4.3%** |
+| A drawable pair is on offer (3 choices for each word) | 7.8% | 27.0% | 25.0% |
 
 The second row is reachable only if the drawer knows which words are drawable. The highlight
 skips Combination mode, so the drawer picks without that help.
@@ -207,40 +249,45 @@ icon is the better drawing in 9 of 10. So spec 08 §2 tries icons before rule 5 
 | electric car | car | (Material Symbols only: rule 5 stays) |
 | conveyor belt | belt | (Material Symbols only: rule 5 stays) |
 
-So the 799 are 325 words from rules 1–4, 426 from icons (these 8 included) and 48 from rule 5.
+So the 799 after the filter are 325 words from rules 1–4, 426 from icons (these 8 included) and
+48 from rule 5. After the review, the 761 are 325, 388 and 48.
 
 ## Names that need a decision
-These came from reviewing the capitalized list words icons match, plus the conflicts above. Where
-they stand after the filter:
+These came from reviewing the capitalized list words icons match, plus the conflicts above. All
+are now decided:
 - **Planets drawn as astrology signs:** Neptune, Mercury, Uranus, Pluto, Saturn and Jupiter are
-  dropped (Tabler "Zodiac"). Mars and Venus fall back to Lucide's gender signs: **the review should
-  reject** `lucide:mars` and `lucide:venus`.
-- **Steam** (`tabler:steam`, not steam): dropped (System).
-- **Lettering:** `ph:virtual-reality`, `lucide:coins` and Bitcoin (₿) are dropped.
-- **Still for the review:** Olympics (`tabler:olympics`, a protected emblem); Windows (draws a
-  window); Lego (a brick, not the logo); DNA (Phosphor's is good, Tabler's, which is used, is odd);
-  Segway.
-- **Fine:** USB, SIM card, Hula Hoop, CPU, Earth.
+  dropped by the filter (Tabler "Zodiac"). Mars and Venus fell back to Lucide's gender signs, which
+  the review rejected.
+- **Steam** (`tabler:steam`, not steam): dropped by the filter (System).
+- **Lettering:** `ph:virtual-reality`, `lucide:coins` and Bitcoin (₿) are dropped by the filter.
+- **Olympics:** rejected in the review (a protected emblem).
+- **DNA:** Phosphor's, after the review rejected Tabler's and Lucide's.
+- **Kept:** Windows (draws a window, not the logo), Lego (a minifigure head, not the logo),
+  Segway, USB, SIM card, Hula Hoop, CPU, Earth.
 - **Gone with Material Symbols:** South America, Coronavirus, `material-symbols:android`,
   `material-symbols:lan`.
 
 ## Index size (spec 08 §4)
-| | Before the filter (3 sets) | **After the filter** |
-|---|---|---|
-| Keys served | 7,974 | **4,837** |
-| Icons that failed conversion | 1 (`tabler:file-isr`, `<defs>`) | 1 |
-| Data, one drawing per key | 2.5 MB in 29 bucket files (largest 391 KB) | **about 1.5 MB in 25 files (largest `c`, 210 KB)** |
-| Key list in `index.json` | 122 KB | **72 KB** |
+| | Before the filter (3 sets) | After the filter | **After the review** |
+|---|---|---|---|
+| Keys served | 7,974 | 4,837 | **4,795** |
+| Icons that failed conversion | 1 (`tabler:file-isr`, `<defs>`) | 1 | 1 |
+| Data, one drawing per key | 2.5 MB in 29 bucket files (largest 391 KB) | about 1.5 MB in 25 files (largest `c`, 210 KB) | **about the same** |
+| Key list in `index.json` | 122 KB | 72 KB | **about 72 KB** |
 
-**Over every clean name** (not only list words):
+**Over every clean name** (not only list words), after the review:
 
-| Set | Clean names | Not drawable | Dropped: category | Dropped: lettering | Left |
-|---|---|---|---|---|---|
-| Tabler | 5,423 | 1 | 2,372 | 257 | 2,793 |
-| Lucide | 2,441 | 0 | 529 | 157 | 1,755 |
-| Phosphor | 1,440 | 0 | 261 | 122 | 1,057 |
+| Set | Clean names | Not drawable | Dropped: category | Dropped: lettering | Rejected in the review | Left |
+|---|---|---|---|---|---|---|
+| Tabler | 5,423 | 1 | 2,372 | 257 | 25 | 2,768 |
+| Lucide | 2,441 | 0 | 529 | 157 | 14 | 1,741 |
+| Phosphor | 1,440 | 0 | 261 | 122 | 10 | 1,047 |
 
-- 7,975 distinct clean names; 4,837 keys are served (Tabler 2,793, Lucide 1,388, Phosphor 656).
+- 7,975 distinct clean names; 4,795 keys are served after the review (4,837 after the filter).
+- "Rejected in the review" counts the clean names whose icon was rejected, Iconify aliases of it
+  included, plus a clean name that is itself a rejected word (Tabler's `sunshine`). "new" and "ring"
+  remove no key: they reach `news` and `rings` only by the plural rule, and those stay served for
+  their own words. So the icon index also lists the rejected words (spec 08 §4).
 - The name rule for lettering drops 536 icons, mostly names with modifiers no word matches anyway
   (`basket-x`, `camera-dollar`, `message-2-ai`).
 - Before the filter, over every clean name of the three sets and Material Symbols: points median

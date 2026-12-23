@@ -1,8 +1,8 @@
 # Spec 08 — Icon source: line drawings from open icon sets
 
-*Status: decisions approved 2026-12-22 (M8, v1.1); the review by eye is next. The pipeline's spike
-(T8.1) is in `scripts/icons/`, with the automatic filter and the review tool. Nothing is served
-yet.*
+*Status: decisions approved 2026-12-22 (M8, v1.1); the review by eye was done on 2026-12-23
+(`scripts/icons/review/deny.json`, §8). The pipeline's spike (T8.1) is in `scripts/icons/`, with
+the automatic filter and the review tool. Nothing is served yet.*
 
 Quick, Draw! covers 381 of skribbl.io's 3,689 English words (10.3%). Outline icon sets name
 thousands of everyday things, and their icons are already line drawings. This spec turns them into
@@ -29,8 +29,8 @@ Numbers here come from `docs/reports/coverage-m8.md`.
      system/UI…) and icons with lettering.
    - The review rejects what is left that doesn't read as the word.
    - Both are applied when the data is built, so the API serves only filtered, reviewed data.
-7. **Every clean name that passes the filter is served**: 4,837 words, so custom words work too.
-   Only the words on the list are reviewed by eye.
+7. **Every clean name that passes the filter and the review is served**: 4,795 words, so custom
+   words work too. Only the words on the list are reviewed by eye.
 
 **Open:** some good pictures are lost to whole categories, e.g. Tabler's "System" holds stopwatch,
 spray, search and pray, and its "Development" a canary. 15 list words lose a good picture this way;
@@ -168,7 +168,7 @@ the word, or a hint of it, is what skribbl.io players report.
    still tried: the deny list exists for wrong partial matches.
 3. Quick, Draw! rules 1–4: exact, alias, plural, run together.
 4. **Icons** (above), using the served keys (§4), so a filtered, rejected or unconvertible icon is
-   never matched.
+   never matched. A word in `deniedWords` (§4) skips this step.
 5. Quick, Draw! rule 5: partial, the last word of a 2–3 word phrase.
 6. No match.
 
@@ -177,9 +177,10 @@ the word, or a hint of it, is what skribbl.io players report.
 - `{ source: "icons", key, via: "icon" }`;
 - or `null`.
 
-**On the word list,** after the filter, before the review: 799 drawable words.
+**On the word list,** after the filter and the review (2026-12-23): 761 drawable words (799 after
+the filter alone).
 - 325 from Quick, Draw! rules 1–4.
-- 426 from icons, 8 of them words rule 5 would otherwise take.
+- 388 from icons, 8 of them words rule 5 would otherwise take (426 before the review).
 - 48 from rule 5.
 
 ## 3. From an icon to strokes (`scripts/icons/src/`)
@@ -236,10 +237,15 @@ each line, so the drawing outlines every line, a "tube". The review page marks s
       "attribution": "Tabler Icons by Paweł Kuna, MIT" },
     …
   ],
-  "keys": ["abacus", "accessible", "…"] }
+  "keys": ["abacus", "accessible", "…"],
+  "deniedWords": ["new", "ring", "sunshine"] }
 ```
 - **`keys`:** every served key, sorted; about 72 KB. The API bundles this file, so it can resolve
   words without reading a bucket.
+- **`deniedWords`:** `review/deny.json`'s `words`, sorted. `resolveWord` gives these no icon,
+  whatever key they would reach. It is needed because a word can reach a key that stays served for
+  its own word: "ring" → `rings` (gymnastic rings) by the plural rule. *(Added 2026-12-23, with
+  the first review.)*
 - **`dataHash` and `generatedAt`:** as for Quick, Draw!'s `index.json`. The hash covers the bucket
   files' bytes, in bucket order.
 
@@ -250,7 +256,8 @@ each line, so the drawing outlines every line, a "tube". The review page marks s
 } }
 ```
 - **Drawing id:** `<set>:<icon>`, e.g. `lucide:lock`.
-- **Size:** about **1.5 MB** in all after the filter. The largest bucket is `c`, 210 KB.
+- **Size:** about **1.5 MB** in all after the filter and the review. The largest bucket is `c`,
+  about 210 KB.
 
 **Deterministic:** the same packages, lettering list and deny list give the same bytes.
 
@@ -361,10 +368,11 @@ Nothing from them reaches the extension. The API gets only the built JSON.
   ]
 }
 ```
-- **`words`:** normalized words (spec 04 §3) that get no icon.
+- **`words`:** normalized words (spec 04 §3) that get no icon. Served as `deniedWords` (§4).
 - **`icons`:** `<set>:<icon>` (the real icon name, after Iconify aliases) never used for any word.
 - **Format:** one entry per line, sorted and without duplicates, so a review shows in `git diff` as
-  the lines it changed.
+  the lines it changed. Prettier skips the file (`.prettierignore`), since it would fold short
+  arrays onto one line.
 - **Validation:** a malformed file stops every command, rather than being read as empty.
 
 **The local server:**

@@ -4,3 +4,7 @@ apps/api/public/data/
 
 # Docs and specs are hand-formatted; Prettier would reflow their lists and tables.
 *.md
+
+# Written by the icon review tool, one entry per line for clean diffs (spec 08 §8); Prettier
+# would fold short arrays onto one line.
+scripts/icons/review/deny.json
