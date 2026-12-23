@@ -13,6 +13,7 @@
     "check:build": "wxt build && wxt build -b edge && node scripts/check-build.ts",
     "test": "vitest run --passWithNoTests",
     "e2e:live": "wxt build && node e2e/live-smoke.ts",
+    "e2e:v11": "wxt build && node e2e/live-v11.ts",
     "typecheck": "tsc --noEmit",
     "postinstall": "wxt prepare",
     "icons": "node scripts/make-icons.ts"

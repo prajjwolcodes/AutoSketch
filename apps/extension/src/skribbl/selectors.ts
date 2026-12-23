@@ -36,8 +36,8 @@ export type SelectorName = keyof typeof SELECTORS;
 
 /**
  * Home screen and private-room lobby (spec 02 §9, one entry per table row, same order). Only the
- * live smoke test (`e2e/live-smoke.ts`) uses these, to set up a game; the extension acts only
- * during your turn and never touches them.
+ * live tests (`e2e/live-smoke.ts`, `e2e/live-v11.ts`) use these, to set up a game; the extension
+ * acts only during your turn and never touches them.
  */
 export const LOBBY_SELECTORS = {
   nameInput: "input.input-name",
@@ -52,11 +52,24 @@ export const LOBBY_SELECTORS = {
   customWords: "#item-settings-customwords",
   /** Lobby checkbox "Use custom words only". */
   customWordsOnly: "#item-settings-customwordsonly",
+  /** Lobby select "Rounds", values "2" to "10" (T8.11). */
+  rounds: "#item-settings-rounds",
+  /** Lobby select "Drawtime", in seconds, values "15" to "240" (T8.11). */
+  drawTime: "#item-settings-drawtime",
+  /** Lobby select "Word Mode", values in `WORD_MODES` (T8.11). */
+  wordMode: "#item-settings-mode",
+  /** Lobby select "Word Count", values "1" to "5" (T8.11). */
+  wordCount: "#item-settings-wordcount",
   /** The chat box; a guess is typed here and sent with Enter. */
   chatInput: "#game-chat .chat-form input",
+  /** The chat column, messages and box (T8.11): a right guess shows as "<name> guessed the word!". */
+  chat: "#game-chat",
   /** Store screenshots only (T7.3): the page's frames, where its third-party ads load. */
   adFrames: "iframe",
 } as const;
+
+/** The values of `LOBBY_SELECTORS.wordMode`'s options (spec 02 §9; live smoke test only). */
+export const WORD_MODES = { normal: "0", hidden: "1", combination: "2" } as const;
 
 /** The pages our content scripts run on (spec 05 §1). */
 export const SKRIBBL_MATCHES = ["https://skribbl.io/*"] as const;

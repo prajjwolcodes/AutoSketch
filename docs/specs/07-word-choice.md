@@ -328,10 +328,20 @@ The words AutoSketch couldn't draw, kept on this device only, so you can grow
 - **Missed words:** de-duplication, order, the 100 cap, the `turn` flag; nothing written for
   errors, a joined Combination word or OFF; a Combination part with no drawing written as a turn
   word; the popup section (list, copy, clear, hidden when empty).
-- **Live** (`e2e/live-smoke.ts`, T8.11): with custom words mixing drawable and undrawable ones, B's
-  offered words are marked as expected before the pick, the screenshot shows it, and no mark is left
-  after the pick. Then Combination-mode turns: two drawable words are drawn side by side (screenshot);
-  a pair with an undrawable word gets `no-match` and draws nothing.
+- **Live** (`e2e/live-v11.ts`, T8.11; `live-smoke.ts` stays v1.0's one-turn test): with custom words
+  mixing drawable and undrawable ones, B's offered words are marked as expected before the pick, the
+  screenshot shows it, and no mark is left after the pick. Then Combination-mode turns: two drawable
+  words are drawn side by side (screenshot); a pair with an undrawable word gets `no-match` and draws
+  nothing.
+  *As built (2026-12-23):* "as expected" means the API's own `/api/v1/resolve` answer for the
+  offered words, which the script fetches itself. The script also checks:
+  - one `RESOLVE_WORDS` per choice, and the marks' green outline and pencil badge (computed styles);
+  - a whole choice with the switch OFF: no mark, no message to the background, no API request,
+    nothing drawn;
+  - an icon word and a Quick, Draw! word, each drawn and guessed; a no-match turn;
+  - the popup's "Missed words", with Copy and Clear;
+  - nothing marked or sent during a Combination choice, and the no-match part listed as a turn word;
+  - the About line's icon credits and its licence link.
 
 ## 10. Later
 - Mark drawable words in Combination mode too: both rounds of the choice (§6).

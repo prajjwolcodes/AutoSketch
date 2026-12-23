@@ -100,6 +100,7 @@ pnpm --filter api dev                 # the API on http://localhost:3001
 pnpm --filter extension zip           # zips for a GitHub release (fixed extension ID)
 pnpm --filter extension zip:store     # zips for the stores (no key), checked against spec 05 §1
 pnpm --filter extension e2e:live      # one real turn on skribbl.io in a private room
+pnpm --filter extension e2e:v11       # v1.1's live check: marks, icon and Combination turns (needs an API with icons)
 pnpm --filter icons coverage          # how many skribbl.io words can be drawn (docs/reports/)
 pnpm --filter icons review            # review icon matches at http://127.0.0.1:3200 (writes review/deny.json)
 pnpm --filter icons preview           # the same page as a file, scripts/icons/out/preview.html

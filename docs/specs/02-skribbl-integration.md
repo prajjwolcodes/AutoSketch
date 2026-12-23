@@ -232,8 +232,9 @@ Behavior (`apps/extension/src/skribbl/self-check.ts`, T3.5; approved 2026-12-19,
 
 ## 9. Lobby (live smoke test only)
 Observed on the live site on 2026-12-21 (T3.1). The extension never uses these: it acts only during
-your turn. The live smoke test (`apps/extension/e2e/live-smoke.ts`) uses them to set up a private
-room. They live in `LOBBY_SELECTORS` in `selectors.ts`.
+your turn. The live smoke test (`apps/extension/e2e/live-smoke.ts`) and v1.1's live check
+(`apps/extension/e2e/live-v11.ts`, T8.11) use them to set up a private room. They live in
+`LOBBY_SELECTORS` in `selectors.ts`.
 
 | Name | Selector | Meaning |
 |---|---|---|
@@ -245,7 +246,12 @@ room. They live in `LOBBY_SELECTORS` in `selectors.ts`.
 | `wordChoice` | `#game-canvas .words .word` | The words offered to the drawer in the canvas overlay; click one |
 | `customWords` | `#item-settings-customwords` | Lobby textarea (creator only): "Minimum of 10 words. 1-32 characters per word! 20000 characters maximum. Separated by a , (comma)" |
 | `customWordsOnly` | `#item-settings-customwordsonly` | Lobby checkbox "Use custom words only" |
+| `rounds` | `#item-settings-rounds` | *(T8.11, 2026-12-23)* Lobby select "Rounds": values `2` to `10`, default `3` |
+| `drawTime` | `#item-settings-drawtime` | *(T8.11)* Lobby select "Drawtime", in seconds: `15`, `20`, `30` to `100` in tens, `120` to `240` in thirties; default `80` |
+| `wordMode` | `#item-settings-mode` | *(T8.11)* Lobby select "Word Mode": `0` Normal (default), `1` Hidden, `2` Combination (`WORD_MODES` in `selectors.ts`) |
+| `wordCount` | `#item-settings-wordcount` | *(T8.11)* Lobby select "Word Count": `1` to `5`, default `3` |
 | `chatInput` | `#game-chat .chat-form input` | The chat box ("Type your guess here..."); a guess is typed here and sent with Enter |
+| `chat` | `#game-chat` | *(T8.11)* The chat column: the messages and the box. A right guess shows as "<name> guessed the word!" |
 | `adFrames` | `iframe` | *(T7.3, 2026-12-22)* The page's frames, where its third-party ads load (seen in the chat column and above the game). The store screenshots hide them (visibility only, so nothing moves) |
 
 Observed on 2026-12-21 (not relied on by the extension):
@@ -269,3 +275,13 @@ Observed on 2026-12-22 (the extension's live run):
   creator drawing first: it picks a word, and the other player types it in `chatInput` to end that
   turn.
 - **Canvas:** 800×600 shown at 672×504 again, and pure white at the first turn.
+
+Observed on 2026-12-23 (T8.11: three runs of v1.1's live check, two games each):
+- **Settings:** the creator set `rounds`, `drawTime`, `wordMode` and `wordCount` before the other
+  player joined, and the game used them (5 words offered; Combination's two rounds of choice).
+- **Guesses:** with one guesser, a right guess ends the turn at once. The chat then reads
+  "<name> guessed the word!" and "The word was '<word>'".
+- **Combination guesses:** the guesser types the drawer's word as shown, `+` included ("lock+cat").
+  It was taken at the first try in all 9 Combination turns.
+- **Combination with 10 custom words:** the 10 candidates (5 first, 5 second) were the 10 entries,
+  each once, in every choice seen. In Normal mode, 5 of the 10 were offered, none twice.

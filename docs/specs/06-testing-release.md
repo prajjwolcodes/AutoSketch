@@ -33,12 +33,17 @@ Use two Chrome profiles in a **private** skribbl.io room you create.
 - [ ] Natural speed looks slower; Fast finishes quickly.
 - [ ] Resize the window mid-game → next strokes still land correctly.
 - [ ] Extension OFF for a whole game → no console errors.
-- [ ] *(v1.1)* ON, choosing a word → the drawable choices are outlined in green with a pencil
+- [x] *(v1.1)* ON, choosing a word → the drawable choices are outlined in green with a pencil
   badge; picking one removes every mark; OFF → no marks, no request (spec 07).
-- [ ] *(v1.1)* An icon word (e.g. "lock") draws.
-- [ ] *(v1.1)* Combination mode: two drawable words → both drawn side by side; a pair with an
+- [x] *(v1.1)* An icon word (e.g. "lock") draws.
+- [x] *(v1.1)* Combination mode: two drawable words → both drawn side by side; a pair with an
   undrawable word → no-match, nothing drawn.
-- [ ] *(v1.1)* A word with no drawing shows up in the popup's "Missed words"; Copy and Clear work.
+- [x] *(v1.1)* A word with no drawing shows up in the popup's "Missed words"; Copy and Clear work.
+
+*(T8.11, 2026-12-23)* The four v1.1 lines were ticked from `apps/extension/e2e/live-v11.ts`
+(`pnpm --filter extension e2e:v11`). It plays them on the live site in Chrome, against a local API
+built from this checkout. Two runs in a row passed every check (TASKS T8.11's notes). The other
+lines are v1.0's and are still done by hand before each release.
 
 ## 4. Release
 1. Bump `version` in `apps/extension/package.json` (semver).
