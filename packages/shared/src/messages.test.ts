@@ -10,6 +10,13 @@ describe("MessageResponse", () => {
     expectTypeOf<MessageResponse<{ type: "GET_STATUS" }>>().toEqualTypeOf<Status>();
     expectTypeOf<MessageResponse<{ type: "STATUS"; status: Status }>>().toEqualTypeOf<void>();
   });
+
+  it("answers RESOLVE_WORDS with one result per word or an error (spec 07 §5)", () => {
+    expectTypeOf<MessageResponse<{ type: "RESOLVE_WORDS"; words: string[] }>>().toEqualTypeOf<
+      | { results: { word: string; drawable: boolean; source: "quickdraw" | "icons" | null }[] }
+      | { error: string }
+    >();
+  });
 });
 
 describe("Settings", () => {

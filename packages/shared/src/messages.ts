@@ -1,5 +1,5 @@
 // Extension settings, status and runtime messages (docs/specs/01-architecture.md).
-import type { DrawingResponse } from "./api";
+import type { DrawingResponse, SourceKind } from "./api";
 
 export type Speed = "fast" | "natural";
 
@@ -43,16 +43,24 @@ export type Status =
 export type GetDrawingMessage = { type: "GET_DRAWING"; word: string };
 /** The API's answer, or why the background couldn't get one (network, HTTP 429/5xx, bad JSON). */
 export type GetDrawingReply = DrawingResponse | { error: string };
+/** Content script → background: which of the offered words can be drawn (spec 07 §5). */
+export type ResolveWordsMessage = { type: "RESOLVE_WORDS"; words: string[] };
+/** Whether one word can be drawn, and from which source. */
+export type WordResolution = { word: string; drawable: boolean; source: SourceKind | null };
+/** One result per word asked, or why the background couldn't tell (the `GET_DRAWING` error texts). */
+export type ResolveReply = { results: WordResolution[] } | { error: string };
 /** Content script → background: report the current status. */
 export type StatusMessage = { type: "STATUS"; status: Status };
 /** Popup → background: read the current status. */
 export type GetStatusMessage = { type: "GET_STATUS" };
 
-export type ExtensionMessage = GetDrawingMessage | StatusMessage | GetStatusMessage;
+export type ExtensionMessage =
+  GetDrawingMessage | ResolveWordsMessage | StatusMessage | GetStatusMessage;
 
 /** The reply to each message type. Adding a message type without an entry here is a type error. */
 export type MessageResponses = {
   GET_DRAWING: GetDrawingReply;
+  RESOLVE_WORDS: ResolveReply;
   STATUS: void;
   GET_STATUS: Status;
 };

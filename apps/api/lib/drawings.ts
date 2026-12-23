@@ -12,17 +12,6 @@ export const aliases: AliasTable = aliasesJson;
 export const categories: readonly string[] = index.categories.map((c) => c.name);
 const slugs = new Map(index.categories.map((c) => [c.name, c.slug]));
 
-/** Longest accepted `word`, in Unicode characters. */
-export const MAX_WORD_LENGTH = 64;
-
-/**
- * skribbl.io joins a Combination-mode word's two parts with this (spec 02 §2; the extension's copy is
- * `COMBINATION_JOINER` in its `skribbl/selectors.ts`). A `word` containing it never matches (spec 04
- * §3, spec 07 §6): v1.1 sends each part on its own, and a v1.0 copy sending the joined word would
- * otherwise get a wrong drawing ("eye+baseball bat" → bat).
- */
-export const COMBINATION_JOINER = "+";
-
 /**
  * public/data/, relative to the app's directory (the working directory of `next dev`/`next start`
  * and of the Vercel function). next.config.ts's outputFileTracingIncludes ships it with the route.

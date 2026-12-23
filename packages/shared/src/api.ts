@@ -39,8 +39,27 @@ export type CategoriesResponse = DataIndex & {
   aliases: string[];
 };
 
-/** Error body: 400 from `GET /api/v1/drawing`, 429 from any `/api/*` route (spec 04 §4). */
-export type ApiError = { error: "missing-word" | "word-too-long" | "rate-limited" };
+/** Where a drawing comes from (spec 07 §5, spec 08 §5). */
+export type SourceKind = "quickdraw" | "icons";
+
+/** One word's answer from `GET /api/v1/resolve` (spec 04 §4, spec 07 §5): `word` is the entry as sent, trimmed. */
+export type ResolveResult =
+  | { word: string; drawable: true; source: "quickdraw"; category: string; via: MatchVia }
+  | { word: string; drawable: false; source: null };
+
+/** 200 body of `GET /api/v1/resolve`: one result per entry, in order, duplicates included. */
+export type ResolveResponse =
+  | { results: ResolveResult[] }
+  | { results: Extract<ResolveResult, { drawable: false }>[]; reason: "unsupported-language" };
+
+/**
+ * Error body: 400 from `GET /api/v1/drawing` (`missing-word`, `word-too-long`) and
+ * `GET /api/v1/resolve` (`missing-words`, `too-many-words`, `word-too-long`); 429 from any
+ * `/api/*` route (spec 04 §4).
+ */
+export type ApiError = {
+  error: "missing-word" | "missing-words" | "too-many-words" | "word-too-long" | "rate-limited";
+};
 
 /** 200 body of `GET /api/health` (spec 04 §4), from the deployed `index.json`. */
 export type HealthResponse = {

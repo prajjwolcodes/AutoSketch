@@ -33,7 +33,7 @@ const passesThrough = (response: Response) => response.headers.get("x-middleware
 
 describe("proxy config", () => {
   it("runs on /api/* only, not on the static data files", () => {
-    for (const url of ["/api/v1/drawing", "/api/v1/categories", "/api/health"]) {
+    for (const url of ["/api/v1/drawing", "/api/v1/resolve", "/api/v1/categories", "/api/health"]) {
       expect(unstable_doesMiddlewareMatch({ config, url }), url).toBe(true);
     }
     for (const url of ["/data/cat.json", "/", "/favicon.ico"]) {

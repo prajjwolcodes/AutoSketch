@@ -1,7 +1,7 @@
 # Spec 07 — Word choices: highlight what AutoSketch can draw; missed words
 
 *Status: approved 2026-12-22 (M8, v1.1), with one change in review: Combination turns are drawn
-side by side (§6). Nothing here is built yet.*
+side by side (§6). Built so far: §6's Combination turns (T8.2), §5's API route (T8.3).*
 
 While you choose your word, AutoSketch outlines in green the words it can draw, with a small
 pencil badge. **You still click**: the extension never picks a word (PRD §3 keeps auto-picking a
@@ -158,6 +158,9 @@ type ResolveReply =
 ### API: `GET /api/v1/resolve?words=<w1>,<w2>,…&lang=en` (`app/api/v1/resolve/route.ts`)
 - **`words`** is split on commas and each entry trimmed. Commas can't be inside a word: skribbl.io's
   custom words are comma-separated (spec 02 §9).
+  - Empty entries are skipped, and the limits below count the others: `cat,,dog,` is two entries.
+    *(Settled 2026-12-23 in T8.3; the draft didn't say. The extension never sends one.)*
+  - Built in T8.3; spec 04 §4 now has the route.
 - **400** (`Cache-Control: no-store`, type `ApiError`), checked in this order:
   - `{ "error": "missing-words" }`: no non-empty entry;
   - `{ "error": "too-many-words" }`: more than **10** entries (the game offers at most 5);

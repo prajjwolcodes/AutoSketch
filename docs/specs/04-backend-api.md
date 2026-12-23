@@ -1,10 +1,10 @@
 # Spec 04 — Data pipeline and API
 
 *v1.1 (M8, drafted 2026-12-22):*
-- `GET /api/v1/resolve` and the Combination rule are in spec 07 §5–6.
+- `GET /api/v1/resolve` and the Combination rule: spec 07 §5–6, now in §3 and §4 here (T8.2,
+  T8.3).
 - The icon source, the new resolution order and the response's `source` and `set` fields are in
-  spec 08 §2 and §5.
-- This spec takes them over as T8.2, T8.3 and T8.9 land.
+  spec 08 §2 and §5. This spec takes them over when T8.9 lands.
 
 ## 1. Data source
 Google Quick, Draw! dataset, simplified ndjson (one file per category, 345 categories):
@@ -123,7 +123,7 @@ Returns `{ category, via: "exact" | "alias" | "plural" | "compact" | "partial" }
 drop the `+`). skribbl.io joins a Combination-mode word's parts with `+` (spec 02 §2), and
 `resolveCategory` would match the joined word wrongly: "eye+baseball bat" → "bat" by rule 5. v1.1
 sends each part on its own (spec 07 §6); the rule protects v1.0 copies. `resolveCategory` itself
-is unchanged. The constant is `COMBINATION_JOINER` in `apps/api/lib/drawings.ts`, matching the
+is unchanged. The constant is `COMBINATION_JOINER` in `apps/api/lib/words.ts`, matching the
 extension's in `selectors.ts`.
 
 **Alias file** `apps/api/data/aliases.json` (type `AliasTable` in `packages/shared`):
@@ -138,9 +138,10 @@ Unit tests cover each rule with fixtures. Seed `aliases.json` with ~50 entries f
 
 ## 4. API (Next.js App Router, `apps/api/app/api/v1/...`)
 
-### `GET /api/v1/drawing?word=<string>&lang=en` (`app/api/v1/drawing/route.ts`, `lib/drawings.ts`)
+### `GET /api/v1/drawing?word=<string>&lang=en` (`app/api/v1/drawing/route.ts`, `lib/drawings.ts`, `lib/words.ts`)
 - 400 if `word` is missing, empty or only whitespace → `{ "error": "missing-word" }`; or longer than
-  64 Unicode characters → `{ "error": "word-too-long" }`. Checked before `lang`. (Type `ApiError`.)
+  64 Unicode characters → `{ "error": "word-too-long" }`. Checked before `lang`. (Type `ApiError`,
+  which also holds `/resolve`'s codes and the 429's.)
 - `lang` defaults to `en` and is compared case-insensitively; `en` and any `en-*` tag (`en-US`,
   `en-GB`, …) count as English. Anything else (including `en_US` and `eng`) → 200
   `{ matched: false, reason: "unsupported-language" }`.
@@ -176,6 +177,34 @@ in the data file's order, instead of one at random. The extension picks among th
 - **Headers:** every 200 with `all=1` has `Cache-Control: public, s-maxage=86400`. The answer has
   no random part and changes only with a deploy, as for `/api/v1/categories`.
 - **Size:** a category file is about 10 KB (3.4 MB for all 346 files), so one answer is about that.
+
+### `GET /api/v1/resolve?words=<w1>,<w2>,…&lang=en` (`app/api/v1/resolve/route.ts`, `lib/words.ts`) *(T8.3, 2026-12-23)*
+Which of up to 10 words can be drawn, without sending any drawing. The extension asks it while the
+user picks a word (spec 07 §5). Types `ResolveResponse` and `ResolveResult` in `packages/shared`.
+- **`words`:** split on commas; each entry trimmed; empty entries skipped (`cat,,dog,` is two
+  entries). A comma can't be part of a word: skribbl.io's custom words are comma-separated.
+- **400** (`Cache-Control: no-store`, type `ApiError`), checked in this order, before `lang`:
+  - `{ "error": "missing-words" }`: no non-empty entry;
+  - `{ "error": "too-many-words" }`: more than **10** entries (`MAX_RESOLVE_WORDS`);
+  - `{ "error": "word-too-long" }`: an entry over 64 Unicode characters.
+- **`lang`:** as for `/drawing`. Not English → 200 with every result
+  `{ word, drawable: false, source: null }` and a top-level `"reason": "unsupported-language"`.
+- **Resolution:** `matchWord` (`lib/words.ts`), the same function `/drawing` uses: the Combination
+  rule, then `resolveCategory` (§3). No data file is read.
+- **200:** one result per entry, in order, duplicates kept; `word` is the entry, trimmed:
+  ```json
+  { "results": [
+    { "word": "puppet", "drawable": false, "source": null },
+    { "word": "cat", "drawable": true, "source": "quickdraw", "category": "cat", "via": "exact" }
+  ] }
+  ```
+  Until icons ship (T8.9) `source` is always `"quickdraw"`.
+- **Headers:** `Cache-Control: public, s-maxage=86400` on every 200; the answer changes only with a
+  deploy.
+- **CORS and the rate limit** apply as for every `/api/*` route (below).
+- **Tests:** `test/resolve.test.ts`: each 400 and limit, order and duplicates, trimming, `lang`,
+  `+` words, the cache header, the rate limit, and the same answer as `/drawing` for every
+  category, alias key and deny entry.
 
 ### `GET /api/health`
 - 200 `{ "ok": true, "categories": 345, "dataVersion": 1, "dataHash": "78865bc4bfeea77b" }`:
