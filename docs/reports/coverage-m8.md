@@ -47,7 +47,7 @@ below and writes `scripts/icons/out/coverage.json`.*
   - Each matched icon is converted the way the pipeline will convert it (spec 08 §3). "Drawable"
     means it passed: every matched icon did.
   - The word gets the icon of the first set, in the order Tabler → Lucide → Phosphor, whose icon
-    passes the filter and isn't in `scripts/icons/review/deny.json` (empty today).
+    passes the filter and isn't in `scripts/icons/review/deny.json` (§ "The review by eye").
 - **"At least 1 of k offered":** 1 − C(n−d, k) / C(n, k), with n = 3,689 and d drawable words. This
   assumes the game offers k distinct words, uniformly at random from the list.
   - Custom words (private rooms) aren't counted.
@@ -154,8 +154,8 @@ drawings; the rejects were saved through the review server's export (spec 08 §8
 symbol, a bare shape, the wrong sense of the word, or an emblem. Borderline drawings that a
 guesser could plausibly get are kept.
 
-**Rejected icons (45):** 44 by Claude, plus `tabler:robot`, rejected by the user on the review page
-(Phosphor's robot is used instead).
+**Rejected icons (47):** 44 by Claude, plus 3 rejected by the user on the review page:
+`tabler:robot`, then `tabler:plug` and `lucide:plug` (Phosphor's robot and plug are used instead).
 - **UI symbols and bare shapes:** `tabler:background`, `tabler:braille` (dots), `tabler:capsule`
   (an oval), `tabler:capture`, `tabler:cast` and `lucide:cast` (screen casting),
   `tabler:cell` (hexagons), `tabler:contrast` and `lucide:contrast`, `tabler:direction`
@@ -175,8 +175,8 @@ guesser could plausibly get are kept.
 "ring" (gymnastic rings, from `rings`), "sunshine" (Tabler's `sunset`, by an Iconify alias).
 
 **Effect:**
-- 5 words moved to another set's icon: bubble → `lucide:bubbles`, grid → `lucide:grid-3x3`, DNA →
-  `ph:dna`, grain → `ph:grains`, robot → `ph:robot`.
+- 6 words moved to another set's icon: bubble → `lucide:bubbles`, grid → `lucide:grid-3x3`, DNA →
+  `ph:dna`, grain → `ph:grains`, robot → `ph:robot`, plug → `ph:plug`.
 - 38 words lost their icon: background, braille, capsule, capture, cardboard, cast, cell,
   contrast, direction, dots, empty, frame, graph, group, hop, intersection, lane, laser, lens,
   library, Mars, mask, mist, network, new, Olympics, paper plane, path, queue, ring, row, seal,
@@ -280,8 +280,8 @@ are now decided:
 
 | Set | Clean names | Not drawable | Dropped: category | Dropped: lettering | Rejected in the review | Left |
 |---|---|---|---|---|---|---|
-| Tabler | 5,423 | 1 | 2,372 | 257 | 26 | 2,767 |
-| Lucide | 2,441 | 0 | 529 | 157 | 14 | 1,741 |
+| Tabler | 5,423 | 1 | 2,372 | 257 | 27 | 2,766 |
+| Lucide | 2,441 | 0 | 529 | 157 | 15 | 1,740 |
 | Phosphor | 1,440 | 0 | 261 | 122 | 10 | 1,047 |
 
 - 7,975 distinct clean names; 4,795 keys are served after the review (4,837 after the filter).
