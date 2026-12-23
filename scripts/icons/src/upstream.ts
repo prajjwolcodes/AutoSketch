@@ -141,7 +141,7 @@ export async function readUpstream(
  * An installed package's version. Read from its package.json next to its entry point, since
  * `@phosphor-icons/core` doesn't export `./package.json`.
  */
-function packageVersion(name: string): string {
+export function packageVersion(name: string): string {
   let dir = dirname(require.resolve(name));
   for (;;) {
     try {

@@ -101,8 +101,15 @@ function parseAttributes(text: string): Map<string, string> {
   return attributes;
 }
 
+/**
+ * An opacity below 0.5. A number or a percentage; an empty value counts as absent. Anything else is
+ * refused rather than drawn (hardened in T8.8: "abc" used to count as opaque).
+ */
 function isTransparent(opacity: string | undefined): boolean {
-  return opacity !== undefined && Number(opacity) < 0.5;
+  if (opacity === undefined || opacity === "") return false;
+  const value = opacity.endsWith("%") ? Number(opacity.slice(0, -1)) / 100 : Number(opacity);
+  if (!Number.isFinite(value)) throw new UnsupportedSvgError(`opacity "${opacity}"`);
+  return value < 0.5;
 }
 
 function num(attributes: Map<string, string>, key: string, fallback = 0): number {

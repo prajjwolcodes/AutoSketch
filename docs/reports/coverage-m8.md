@@ -273,8 +273,8 @@ are now decided:
 |---|---|---|---|
 | Keys served | 7,974 | 4,837 | **4,795** |
 | Icons that failed conversion | 1 (`tabler:file-isr`, `<defs>`) | 1 | 1 |
-| Data, one drawing per key | 2.5 MB in 29 bucket files (largest 391 KB) | about 1.5 MB in 25 files (largest `c`, 210 KB) | **about the same** |
-| Key list in `index.json` | 122 KB | 72 KB | **about 72 KB** |
+| Data, one drawing per key | 2.5 MB in 29 bucket files (largest 391 KB) | about 1.5 MB in 25 files (largest `c`, 210 KB) | **1.56 MB in 25 files (largest `c`, 208 KB), as built** |
+| Key list in `index.json` | 122 KB | 72 KB | **72 KB (the file: 72 KB)** |
 
 **Over every clean name** (not only list words), after the review:
 
@@ -285,6 +285,9 @@ are now decided:
 | Phosphor | 1,440 | 0 | 261 | 122 | 10 | 1,047 |
 
 - 7,975 distinct clean names; 4,795 keys are served after the review (4,837 after the filter).
+- **As built by `build-data` (T8.8, 2026-12-23):** the same 4,795 keys. Each key's icon is the
+  first set's that is left: Tabler serves 2,766, Lucide 1,379 (361 more are behind Tabler's),
+  Phosphor 650 (397 behind). `dataHash` `cec42a642f03bd35`.
 - "Rejected in the review" counts the clean names whose icon was rejected, Iconify aliases of it
   included, plus a clean name that is itself a rejected word (Tabler's `sunshine`). "new" and "ring"
   remove no key: they reach `news` and `rings` only by the plural rule, and those stay served for

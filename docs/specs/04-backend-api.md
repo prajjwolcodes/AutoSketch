@@ -25,6 +25,10 @@ Category list: `https://raw.githubusercontent.com/googlecreativelab/quickdraw-da
 (Both URLs verified 2026-12-18, T1.1.)
 
 ## 2. Offline pipeline — `scripts/quickdraw/build-data.ts`
+*Icon data (v1.1):* `public/data/icons/` comes from another pipeline, `scripts/icons`
+(`pnpm --filter icons build-data`). Its sets, filter, review and files are in spec 08 §1–4 and
+§7–8. *(T8.8, 2026-12-23)*
+
 For each category:
 1. Stream the ndjson (files are about 50–135 MB; never load a whole file into memory).
 2. Keep a line only if: `recognized === true`; **1–25 strokes**; **2–400 total points** (bounds inclusive).

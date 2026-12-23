@@ -86,4 +86,25 @@ describe("toDrawing", () => {
     const zigzags = Array.from({ length: 25 }, () => zigzag);
     expect(toDrawing(zigzags)).toMatchObject({ ok: false, reason: "too-many-points", points: 425 });
   });
+
+  it("refuses non-finite coordinates, and handles shapes too big to spread into Math.min (T8.8)", () => {
+    expect(() =>
+      toDrawing([
+        [
+          { x: 0, y: 0 },
+          { x: Number.NaN, y: 1 },
+        ],
+      ]),
+    ).toThrow(SyntaxError);
+    expect(() =>
+      toDrawing([
+        [
+          { x: 0, y: 0 },
+          { x: Infinity, y: 1 },
+        ],
+      ]),
+    ).toThrow(SyntaxError);
+    const long = Array.from({ length: 300_000 }, (_, i) => ({ x: i % 2, y: i / 1000 }));
+    expect(toDrawing([long])).toMatchObject({ ok: true, points: 2 }); // a straight line, wobbling 1 unit
+  });
 });

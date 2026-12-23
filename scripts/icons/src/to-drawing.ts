@@ -25,7 +25,8 @@ export type DrawingResult =
 /**
  * Scales the polylines so the larger side spans 0..255 with the top-left corner at 0, rounds to
  * integers, drops repeated points, then simplifies with RDP (the smallest epsilon of `EPSILONS`
- * that brings it within `LIMITS`). A polyline that rounds to one point stays as a dot.
+ * that brings it within `LIMITS`). A polyline that rounds to one point stays as a dot. Throws
+ * `SyntaxError` on a coordinate that isn't finite, so the icon is skipped as unsupported.
  */
 export function toDrawing(
   polylines: readonly (readonly Pt[])[],
@@ -36,11 +37,21 @@ export function toDrawing(
 ): DrawingResult {
   const all = polylines.flat();
   if (all.length === 0) return { ok: false, reason: "empty", strokes: 0, points: 0 };
-  const xs = all.map((p) => p.x);
-  const ys = all.map((p) => p.y);
-  const minX = Math.min(...xs);
-  const minY = Math.min(...ys);
-  const size = Math.max(Math.max(...xs) - minX, Math.max(...ys) - minY);
+  // A loop, not Math.min(...xs): spreading a very large shape would overflow the stack (T8.8).
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const { x, y } of all) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      throw new SyntaxError(`non-finite coordinate (${x}, ${y})`);
+    }
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  }
+  const size = Math.max(maxX - minX, maxY - minY);
   if (!(size > 0)) return { ok: false, reason: "empty", strokes: 1, points: 1 };
   const scale = BOX_MAX / size;
   const rounded: Point[][] = polylines
@@ -64,6 +75,8 @@ export function toDrawing(
     const points = count(simple);
     last = { strokes: simple.length, points };
     if (points > maxPoints) continue;
+    // Not reached once size > 0 (two points end up 255 apart); kept as a guard, and
+    // build-data's drawingProblem checks it again (T8.8).
     if (points < LIMITS.minPoints) return { ok: false, reason: "empty", ...last };
     return { ok: true, strokes: simple.map(toStroke), points, epsilon };
   }

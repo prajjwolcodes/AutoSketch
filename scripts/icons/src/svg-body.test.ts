@@ -116,6 +116,10 @@ describe("parseBody", () => {
       [],
     );
     expect(ends('<path fill-opacity=".2" d="M0 0h1"/>')).toEqual([]);
+    // Percentages count; an empty value is absent (T8.8).
+    expect(ends('<path opacity="40%" d="M0 0h1"/>')).toEqual([]);
+    expect(ends('<path opacity="60%" d="M0 0h1"/>')).toHaveLength(1);
+    expect(ends('<path opacity="" d="M0 0h1"/>')).toHaveLength(1);
   });
 
   it("refuses what it doesn't draw", () => {
@@ -127,6 +131,7 @@ describe("parseBody", () => {
       '<text x="0">A</text>',
       "not markup",
       '<path d="M0 0" transform="perspective(2)"/>',
+      '<path opacity="abc" d="M0 0h1"/>', // used to count as opaque (T8.8)
     ]) {
       expect(() => parseBody(body, 1), body).toThrow(UnsupportedSvgError);
     }

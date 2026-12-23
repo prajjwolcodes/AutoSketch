@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build-data": "tsx build-data.ts",
     "coverage": "tsx coverage.ts",
     "preview": "tsx preview.ts",
     "review": "tsx review.ts",

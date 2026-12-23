@@ -83,6 +83,11 @@ describe("flattenPath: lines", () => {
     expect(() => flattenPath("M1 2 L", 1)).toThrow(SyntaxError);
     expect(() => flattenPath("M0 0", 0)).toThrow(RangeError);
   });
+
+  it("refuses numbers too large to be finite (T8.8)", () => {
+    expect(() => flattenPath("M0 0L1e999 0", 1)).toThrow(/out of range/);
+    expect(flattenPath("M0 0L1e3 0", 1)[0]!.points.at(-1)).toEqual({ x: 1000, y: 0 });
+  });
 });
 
 describe("flattenPath: curves", () => {
@@ -130,6 +135,20 @@ describe("flattenPath: curves", () => {
     const small = flattenPath("M0 0A10 10 0 0 1 10 10", 0.5)[0]!.points;
     const large = flattenPath("M0 0A10 10 0 1 1 10 10", 0.5)[0]!.points;
     expect(large.length).toBeGreaterThan(small.length * 2);
+  });
+
+  it("arc: the sweep flag picks the side, the long way and the short (T8.8)", () => {
+    // From (0,0) to (10,0) with radius 10: the centers are 8.66 from the chord, so the long way
+    // reaches 18.66 from it and the short way 1.34. Sweep 1 goes up (y < 0), sweep 0 down.
+    const extent = (d: string) => {
+      const ys = flattenPath(d, 0.5)[0]!.points.map((p) => p.y);
+      const hundredths = (v: number) => Math.round(v * 100) / 100 + 0; // + 0 turns -0 into 0
+      return [hundredths(Math.min(...ys)), hundredths(Math.max(...ys))];
+    };
+    expect(extent("M0 0A10 10 0 1 0 10 0")).toEqual([0, 18.66]);
+    expect(extent("M0 0A10 10 0 1 1 10 0")).toEqual([-18.66, 0]);
+    expect(extent("M0 0A10 10 0 0 0 10 0")).toEqual([0, 1.34]);
+    expect(extent("M0 0A10 10 0 0 1 10 0")).toEqual([-1.34, 0]);
   });
 
   it("arc: radii too small are scaled up; zero radius is a line; same point is nothing", () => {

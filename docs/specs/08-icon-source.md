@@ -2,7 +2,8 @@
 
 *Status: decisions approved 2026-12-22 (M8, v1.1); the review by eye was done on 2026-12-23
 (`scripts/icons/review/deny.json`, §8). The pipeline's spike (T8.1) is in `scripts/icons/`, with
-the automatic filter and the review tool. Nothing is served yet.*
+the automatic filter and the review tool. `build-data` (T8.8, 2026-12-23) writes the served data,
+`apps/api/public/data/icons/`; the API serves it from T8.9.*
 
 Quick, Draw! covers 381 of skribbl.io's 3,689 English words (10.3%). Outline icon sets name
 thousands of everyday things, and their icons are already line drawings. This spec turns them into
@@ -209,7 +210,9 @@ the filter alone).
   small (§F.6.6). A zero radius makes a line; an arc ending where it starts is dropped.
 - **Step:** the icon's larger side ÷ 128, so about 2 units of the 256 box.
 - **Circles and ellipses** become 8–128 points, starting at the top.
-- Bad path data throws. The icon is skipped, as for refused elements.
+- Bad path data throws. The icon is skipped, as for refused elements. So does a number too large
+  to be finite ("1e999"), and an `opacity` that is neither a number nor a percentage *(hardened in
+  T8.8; an unreadable opacity used to count as opaque)*. An empty `opacity` counts as absent.
 
 **3. Make a drawing** (`to-drawing.ts`, `toDrawing`). This is the same format and limits as the
 Quick, Draw! pipeline (spec 04 §2):
@@ -246,8 +249,11 @@ each line, so the drawing outlines every line, a "tube". The review page marks s
   whatever key they would reach. It is needed because a word can reach a key that stays served for
   its own word: "ring" → `rings` (gymnastic rings) by the plural rule. *(Added 2026-12-23, with
   the first review.)*
-- **`dataHash` and `generatedAt`:** as for Quick, Draw!'s `index.json`. The hash covers the bucket
-  files' bytes, in bucket order.
+- **`dataHash`:** the first 16 hex digits of the SHA-256 of the bucket files' bytes, in bucket
+  order, then `deniedWords`, one per line. *(Changed 2026-12-23, T8.8: a new denied word can change
+  what is served without changing a bucket, and health's `iconsHash` must show it.)*
+- **`generatedAt`:** when the index last changed. `build-data` leaves `index.json` as it is when
+  everything but this field is the same.
 
 **`<c>.json`**, one per first character of the key; 25 files after the filter. Type `IconBucket`:
 ```json
@@ -256,10 +262,24 @@ each line, so the drawing outlines every line, a "tube". The review page marks s
 } }
 ```
 - **Drawing id:** `<set>:<icon>`, e.g. `lucide:lock`.
-- **Size:** about **1.5 MB** in all after the filter and the review. The largest bucket is `c`,
-  about 210 KB.
+- **Size, as built (2026-12-23):** 4,795 keys; **1.56 MB** in 25 buckets, the largest `c` at
+  208 KB; `index.json` 72 KB.
+- **Which icon:** the first set in order whose icon converts, passes the filter and isn't rejected.
+  As built: Tabler 2,766 keys, Lucide 1,379, Phosphor 650.
 
-**Deterministic:** the same packages, lettering list and deny list give the same bytes.
+**Deterministic:** the same packages, lettering list and deny list give the same bytes. Checked:
+two runs of `build-data` leave every file unchanged.
+
+**What `build-data` refuses** (the run stops, nothing half-written):
+- a set whose licence, category or palette fails §1;
+- a `deny.json` or `lettering.json` entry naming an icon no shipped set has, so a typo can't
+  silently reject nothing;
+- a converted drawing outside the format: integers 0–255, x and y of the same length, §3's limits;
+- an unexpected error converting an icon, with the icon's id.
+
+**Writing:** each file goes to a temporary name, then is renamed. Buckets left without keys are
+deleted; other files in the folder (`NOTICE.txt`, T8.10) are left alone. `index.json` is written
+last.
 
 ## 5. API changes
 ### `GET /api/v1/drawing` (spec 04 §4)
@@ -314,7 +334,7 @@ drawings are derived from the icons, so:
 | `pnpm --filter icons review` | Serves the review page (§8) at http://127.0.0.1:3200 (`--port=`), with "Export rejects" saving `review/deny.json`. Stop it with Ctrl+C. |
 | `pnpm --filter icons preview` | The same page as a file, `out/preview.html`. Its export downloads `deny.json`. `--count=30 --seed=8` or `--words=a,b` show some words only. |
 | `pnpm --filter icons coverage` | The report's numbers: before and after the filter, per-set drops, lost words, Combination odds, whole-index counts. Writes `out/coverage.json`. `--extra=<prefixes> --extra-dir=<dir>` compares more sets, unfiltered. |
-| `pnpm --filter icons build-data` | Writes `apps/api/public/data/icons/` (§4). *(T8.8)* |
+| `pnpm --filter icons build-data` | Writes `apps/api/public/data/icons/` (§4) and prints, per set, what happened to its clean names and which keys it serves. |
 
 **Every command:**
 - checks licences (§1) and upstream versions (§2);
@@ -395,7 +415,7 @@ Nothing from them reaches the extension. The API gets only the built JSON.
 - If its port is taken, `review` says so and stops; another review server is probably running.
 
 ## 9. Tests
-**84 tests** in `scripts/icons/src/*.test.ts`:
+**109 tests** in `scripts/icons/src/*.test.ts` *(84 before T8.8)*:
 - **Flattening and conversion:**
   - every path command, including arcs;
   - body parsing: inheritance, transforms, hidden shapes, refused features;
@@ -417,6 +437,17 @@ Nothing from them reaches the extension. The API gets only the built JSON.
   list, drafts old and new).
 - **The review server:** serving, saving, refusing other hosts and origins, bad bodies, sizes,
   paths and methods; the ETag, a save without `If-Match`, a stale save, two saves at once.
+- **The build** *(T8.8)*: set order and fallback past an unconvertible, filtered or rejected
+  icon; per-set counts; buckets by first character; denied words' keys (phrases hyphenated);
+  licence refusal; deny and lettering typos; the drawing check; the index's fields; determinism
+  (the same bytes, `generatedAt` kept); a rewrite when only `deniedWords` or a set's metadata
+  changes; stale buckets deleted, `NOTICE.txt` kept.
+- **The committed data** *(T8.8)*: only the expected files; the sets in order; the `dataHash`;
+  keys sorted, well formed, each in its bucket; nothing rejected or lettered served;
+  `deniedWords` equal to `deny.json`'s words; every drawing in the format. It doesn't rebuild
+  (Lucide's metadata comes from the network), so a `deny.json` change without a rebuild fails it.
+- **The hardening** *(T8.8)*: numbers too large, unreadable and percentage opacities, non-finite
+  coordinates, a 300,000-point shape.
 - **In a browser** (2026-12-23, Playwright, not in CI): two tabs on the same list; the second
   tab's export is refused and merged, then saved with both rejects; a draft is restored on top of
   the file.
@@ -431,10 +462,23 @@ Nothing from them reaches the extension. The API gets only the built JSON.
 - the page's coverage double-counting;
 - *(2026-12-23)* the revision check skipped; the merge ignoring the newer list.
 
-**The spike's flattener and limits** have no mutation checks yet (T8.8).
+**T8.8's mutation checks,** 40: 39 caught, 1 that can't change anything.
+- **Flattener (11):** relative L, extra pairs after M, S and T reflection, Z closing and resetting
+  the point, the sweep flag (missed at first: no test had sweep 0 on a long arc; one added), the
+  large-arc flag, radius scaling, the segment cap, infinite numbers.
+- **Limits (7):** 26 strokes, one point over 400, the box size, ε 2 skipped, repeated points kept,
+  non-finite coordinates. The seventh, "a single point is a drawing", can't be caught: once a
+  shape has a size, it has two points 255 apart. The guard stays, and `drawingProblem` checks it
+  again.
+- **The drawing check (3):** over 255, fractions, unequal x and y.
+- **Matching (5):** no hyphens, no normalization, no "-es", no "+s", a longer name matching.
+- **The build (13):** rejected icons served, the filter ignored, a later set winning, denied words
+  keeping their keys, phrases not hyphenated, deny and lettering typos, the licence check, the hash
+  without `deniedWords`, the index kept on an equal hash alone, stale buckets kept, other files
+  deleted, no upstream version.
+- **The data (1):** `deny.json` changed without a rebuild.
 
-**To add in T8.8 and T8.9:**
-- the bucket writer and determinism;
+**To add in T8.9:**
 - `resolveWord` for each step of §2's order;
 - the API's icon responses;
 - health;

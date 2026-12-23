@@ -300,7 +300,10 @@ class Scanner {
     const match = NUMBER.exec(this.s);
     if (match === null) throw new SyntaxError(`expected a number at "${this.rest()}"`);
     this.i = NUMBER.lastIndex;
-    return Number(match[0]);
+    const value = Number(match[0]);
+    // "1e999" is Infinity: no drawing can use it (hardened in T8.8).
+    if (!Number.isFinite(value)) throw new SyntaxError(`number out of range: "${match[0]}"`);
+    return value;
   }
 
   flag(): 0 | 1 {
