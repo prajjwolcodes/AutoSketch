@@ -1,4 +1,4 @@
-# Store listing (T7.3)
+# Store listing (T7.3; updated for 0.2.0 in T8.12)
 
 Text and images for the Chrome Web Store and Edge Add-ons listings (spec 06 §4). Nothing here is
 uploaded automatically. Check each store's current form when you fill it in; field names change.
@@ -18,6 +18,10 @@ The screenshots come from the live smoke test in a private room with two test pl
 third-party ad is in them. The popup in screenshot 2 is the real popup page, laid over the game
 where it opens.
 
+*(T8.12, 2026-12-23)* Screenshot 3 was retaken for 0.2.0 on its own: the production build's welcome
+page in Chrome at 1280×800, scaled to fit 800 px high as the live test does. Screenshots 1 and 2 are
+v1.0's and still true.
+
 ## Name
 
 AutoSketch
@@ -36,8 +40,12 @@ for the others to guess.
 
 • On or off any time: click the toolbar button, or press Alt+Shift+D. The button shows a green ON
 badge while it's on. It starts off, and while it's off it does nothing on the page.
-• Knows about 345 everyday things: cats, bicycles, houses, the sun and more. For other words it
-tells you to draw that one yourself.
+• Can draw about 760 of skribbl.io's words: cats, bicycles, houses and the sun, and with open
+icons things like a lock, a rocking chair or a cable car. For other words it tells you to draw that
+one yourself.
+• With 3 words to choose from, about half of your turns offer one it can draw. While you choose,
+it outlines those in green. You still pick the word.
+• Combination mode: it draws both words side by side when it can draw both.
 • Speed: Fast, or Natural for a more hand-drawn pace.
 • Brush size: Auto, or one of the game's sizes.
 • Start delay: it waits a moment after your turn starts before drawing.

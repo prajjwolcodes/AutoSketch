@@ -147,3 +147,10 @@ skribbl.io's rules, and the Quick, Draw! attribution. Switch defaults to OFF.
 *(T5.5, 2026-12-22.)* `entrypoints/welcome/index.html` (WXT builds it as `welcome.html`, not listed in
 the manifest). The background opens it on `runtime.onInstalled` with reason `install` only. The
 shortcut on the page is read from `commands.getAll` like the popup's (`src/shortcut.ts`).
+
+*(T8.12, 2026-12-23, for 0.2.0.)* "How it draws" says what v1.1 can draw: about 760 of
+skribbl.io's words; with 3 to choose from, about half of your turns offer one, outlined in green
+while you choose (spec 07), and you still pick; Combination turns draw both words side by side
+(spec 07 §6). The footer adds the icon sets' credit (spec 08 §6): the popup's text from
+`ICON_CREDITS` and a "Licences" link to `<API base>/data/icons/NOTICE.txt`, set by the page's
+script. The markup holds the same text and the production link, for when the script doesn't run.

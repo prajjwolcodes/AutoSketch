@@ -342,6 +342,7 @@ drawings are derived from the icons, so:
   > Icons: Tabler Icons (MIT), Lucide (ISC), Phosphor (MIT). Licences
   - "Licences" links to NOTICE.txt.
   - The list is a constant checked by a test against the icon `index.json`'s `sets`.
+- **Welcome page** *(T8.12)*: the popup's line and link, in its footer (spec 05 §4).
 - **README credits:** the same sets and licences, and a link to NOTICE.txt.
 - **Store listing:** the long description says "and open icon sets".
 

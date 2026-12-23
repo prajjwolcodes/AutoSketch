@@ -43,9 +43,17 @@ progress bar, "Drew 'flower'") and has its settings:
   (1–2.5 s at first).
 - **Stop when I draw:** press on the canvas while it draws and it stops, so you can take over.
 
-**What it can draw.** About 345 everyday things: the categories of Google's Quick, Draw! dataset,
-plus common other names for them. For any other word the popup says "No drawing for '…'. You'll have
-to draw this one." Switched on in the middle of your turn, it draws only if the canvas is still
+**What it can draw.** About 760 of the 3,700 words in skribbl.io's English list: the categories of
+Google's Quick, Draw! dataset and common other names for them, plus simple pictures from three open
+icon sets. With the usual 3 words to choose from, about half of your turns offer at least one it
+can draw. While you choose, it outlines those in green, with a small pencil badge; you still pick
+the word yourself.
+- **Combination mode** (two words joined by "+"): it draws both side by side, the first on the
+  left, if it can draw both. It doesn't mark words while you choose in this mode.
+- For any other word the popup says "No drawing for '…'. You'll have to draw this one." The
+  popup's "Missed words" lists the words it couldn't draw.
+
+Switched on in the middle of your turn, it draws only if the canvas is still
 blank and at least 10 seconds are left; otherwise it waits for your next turn.
 
 ## Risks
@@ -86,8 +94,8 @@ AutoSketch is not affiliated with skribbl.io or Google.
 ## Development
 
 A pnpm monorepo: the extension (`apps/extension`, WXT + TypeScript), the API on Vercel (`apps/api`,
-Next.js), shared code (`packages/shared`), the data pipeline (`scripts/quickdraw`) and the icon pipeline for
-v1.1 (`scripts/icons`, in progress). Start with
+Next.js), shared code (`packages/shared`), the data pipeline (`scripts/quickdraw`) and the icon pipeline
+(`scripts/icons`). Start with
 [`CLAUDE.md`](CLAUDE.md), then [`docs/PRD.md`](docs/PRD.md), [`docs/specs/`](docs/specs/) and
 [`docs/TASKS.md`](docs/TASKS.md).
 
