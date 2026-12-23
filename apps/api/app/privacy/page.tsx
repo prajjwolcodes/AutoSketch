@@ -1,5 +1,6 @@
 // The privacy statement (T7.3; docs/specs/04-backend-api.md §4 "/privacy"), linked from the store
 // listings and the README. Static: prerendered at build time.
+import { MISSED_WORDS_LIMIT } from "@autosketch/shared";
 import type { Metadata } from "next";
 import { RATE_LIMIT, RATE_WINDOW_MS } from "../../lib/rate-limit";
 
@@ -8,7 +9,7 @@ export const metadata: Metadata = {
   description: "What data the AutoSketch extension and its server use, and where it goes.",
 };
 
-const UPDATED = "22 December 2026";
+const UPDATED = "23 December 2026";
 
 const WINDOW_SECONDS = RATE_WINDOW_MS / 1000;
 
@@ -24,17 +25,27 @@ export default function Privacy() {
 
       <h2>What leaves your browser</h2>
       <p>
-        Only <strong>the word you are asked to draw</strong>. When the switch is on and it is your
-        turn, the extension sends that word to the AutoSketch server (auto-sketch.vercel.app) to get
-        a drawing for it. Nothing else from the page is sent: not your name, the other players, the
-        chat or the room. While the switch is off, the extension sends nothing at all.
+        Only <strong>the words you are offered and the word you are asked to draw</strong>, and only
+        while the switch is on. The extension sends them to the AutoSketch server
+        (auto-sketch.vercel.app):
       </p>
-
-      <h2>What the server does with it</h2>
       <ul>
         <li>
-          <strong>The word</strong> is used to find a matching drawing. The server does not store
-          it.
+          while you choose your word, the 1 to 5 words skribbl.io offers you, to find out which ones
+          it can draw, so it can mark them for you;
+        </li>
+        <li>when it is your turn, the word you are drawing, to get a drawing for it.</li>
+      </ul>
+      <p>
+        Nothing else from the page is sent: not your name, the other players, the chat or the room.
+        While the switch is off, the extension sends nothing at all.
+      </p>
+
+      <h2>What the server does with them</h2>
+      <ul>
+        <li>
+          <strong>The words</strong> are used to find matching drawings. The server does not store
+          them.
         </li>
         <li>
           <strong>Your IP address</strong> is used to limit each address to {RATE_LIMIT} requests a
@@ -51,8 +62,8 @@ export default function Privacy() {
       <ul>
         <li>
           <strong>Vercel</strong> hosts the server. Like any web host, it keeps short-lived request
-          logs for running the service. They include the address requested, and so the word, and may
-          include your IP address. Vercel deletes them under its own rules (
+          logs for running the service. They include the address requested, and so the words, and
+          may include your IP address. Vercel deletes them under its own rules (
           <a href="https://vercel.com/legal/privacy-policy">Vercel&apos;s privacy policy</a>).
           Answers are also cached in Vercel&apos;s network for up to a day, by word, not by who
           asked.
@@ -71,8 +82,14 @@ export default function Privacy() {
           browser account. They are never sent to AutoSketch.
         </li>
         <li>
-          The latest status and the drawings fetched since the browser started, in session storage.
-          They are deleted when the browser closes.
+          The latest status, the drawings fetched since the browser started, and which offered words
+          could be drawn, in session storage. They are deleted when the browser closes.
+        </li>
+        <li>
+          A list of up to {MISSED_WORDS_LIMIT} words AutoSketch couldn&apos;t draw (missed words),
+          in the browser&apos;s local extension storage, so you can see which words it is missing.
+          It stays on this device and is never sent anywhere. The popup shows it, and its Clear
+          button empties it.
         </li>
       </ul>
 

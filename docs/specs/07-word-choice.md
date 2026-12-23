@@ -284,7 +284,7 @@ The words AutoSketch couldn't draw, kept on this device only, so you can grow
   - Hidden when the list is empty.
 - **Privacy:** never sent anywhere. The /privacy page says it exists and stays local.
 
-## 8. Privacy and scope changes (land with T8.7)
+## 8. Privacy and scope changes (landed with T8.7, 2026-12-23)
 - **PRD NFR6:** "The only data sent off-device is the word being drawn and, while you choose, the
   words you're offered (1–5). Only while the switch is ON."
 - **`/privacy`** (spec 04 §4): the same, plus the local missed-words list; new date. Its test

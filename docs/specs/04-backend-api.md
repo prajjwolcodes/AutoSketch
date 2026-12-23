@@ -226,14 +226,18 @@ The privacy statement, linked from the store listings and the README.
 - **Serving:** static, prerendered at build time. It is outside the proxy's matcher (`/api/:path*`),
   so it is never rate-limited.
 - **What it says:**
-  - Only the word leaves the browser, and only while the switch is on.
-  - The server uses the word to find a drawing and doesn't store it.
+  - Only the offered words (1 to 5, while you choose) and the word to draw leave the browser, and
+    only while the switch is on *(v1.1, T8.7; spec 07 §8; the PRD's NFR6)*.
+  - The server uses the words to find drawings and doesn't store them.
   - The IP address is used for the rate limit (60 a minute) and deleted within 60 s. These numbers
     come from `RATE_LIMIT` and `RATE_WINDOW_MS` in `lib/rate-limit.ts`.
   - Vercel's own request logs hold the URL (so the word) and maybe the IP for a short time, under
     Vercel's rules. Answers are cached in its network by word for up to a day.
   - Upstash runs the rate-limit counter.
-  - Settings are in the browser's sync storage; status and drawings are in session storage.
+  - Settings are in the browser's sync storage; status, drawings and which offered words are
+    drawable are in session storage.
+  - *(v1.1)* The missed-words list (up to `MISSED_WORDS_LIMIT`, 100) is in local storage and never
+    leaves the device.
   - Quick, Draw! credit; not affiliated with skribbl.io or Google.
 - **Tests:** `test/privacy.test.tsx` renders the page and checks these statements against the
   code's values.

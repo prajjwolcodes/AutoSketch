@@ -59,8 +59,10 @@ blank and at least 10 seconds are left; otherwise it waits for your next turn.
 
 ## Privacy
 
-The only thing AutoSketch sends anywhere is the word you're drawing, to its own server
-(`auto-sketch.vercel.app`), to get a drawing. While it's off it sends nothing. The server uses your
+AutoSketch sends only two things, to its own server (`auto-sketch.vercel.app`), and only while it's
+on: the 1–5 words you're offered while you choose, to mark the ones it can draw, and the word
+you're drawing, to get a drawing. While it's off it sends nothing. The list of words it couldn't
+draw (the popup's "Missed words") stays on your device. The server uses your
 IP address only to limit requests to 60 a minute, and deletes it within 60 seconds. No accounts, no
 analytics. The full statement is at <https://auto-sketch.vercel.app/privacy>.
 

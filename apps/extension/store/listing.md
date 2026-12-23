@@ -49,8 +49,9 @@ tools like this one. Check skribbl.io's rules, and use AutoSketch where the othe
 with it, such as a private room with friends.
 
 Privacy
-The only thing AutoSketch sends anywhere is the word you are drawing, to its own server, to get a
-drawing. No accounts, no analytics. Details: https://auto-sketch.vercel.app/privacy
+AutoSketch sends only the words you are offered and the word you are drawing, to its own server,
+to mark the ones it can draw and to get a drawing, and only while it's on. No accounts, no
+analytics. Details: https://auto-sketch.vercel.app/privacy
 
 Drawings from the Quick, Draw! dataset by Google Creative Lab, used under CC BY 4.0
 (https://creativecommons.org/licenses/by/4.0/). AutoSketch is not affiliated with skribbl.io or
@@ -66,14 +67,18 @@ Google.
 - **Single purpose:** Draws the word on skribbl.io for the player whose turn it is, when the user has
   switched it on.
 - **Permission `storage`:** Keeps the user's settings (on or off, speed, brush size, start delay,
-  stop when I draw), and the current status and fetched drawings for the browser session.
+  stop when I draw); the current status, fetched drawings and which offered words are drawable,
+  for the browser session; and a local list of up to 100 words it couldn't draw, which never
+  leaves the device.
 - **Host permission `https://skribbl.io/*`:** The content scripts run on skribbl.io to see when it is
-  the user's turn, read the word, and draw it on the game's canvas.
+  the user's turn, read the word, and draw it on the game's canvas; and, while the user chooses a
+  word, read the words offered and outline the ones it can draw.
 - **Host permission `https://auto-sketch.vercel.app/*`:** The extension's own server, which returns a
-  drawing for a word.
+  drawing for a word, and says which offered words it has drawings for.
 - **Remote code:** No. All code is in the package; the server returns drawing data (JSON), not code.
-- **Data collected:** Website content: the word to draw, read from the page and sent to the
-  extension's server to fetch a drawing. Nothing else. The server also sees the user's IP address,
+- **Data collected:** Website content: the words offered to the user and the word being drawn, read
+  from the page and sent to the extension's server, only while the switch is on: the offered words
+  to find which ones can be drawn, the word being drawn to fetch its drawing. Nothing else. The server also sees the user's IP address,
   as any web request does, and keeps it in a rate-limit counter for at most 60 seconds; the privacy
   page says so.
 - **Certifications:** not sold to third parties; not used or transferred for purposes unrelated to
