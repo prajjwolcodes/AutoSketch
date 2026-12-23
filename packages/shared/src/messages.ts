@@ -40,8 +40,11 @@ export type Status =
   /** Includes the "skribbl.io changed" self-check failure. */
   | { kind: "error"; message: string };
 
-/** Content script → background: get a drawing for the word. */
-export type GetDrawingMessage = { type: "GET_DRAWING"; word: string };
+/**
+ * Content script → background: get a drawing for the word. `another`: a different one than the word
+ * got last, for "Draw another" *(v1.2)*.
+ */
+export type GetDrawingMessage = { type: "GET_DRAWING"; word: string; another?: true };
 /** A drawing, the API's no-match, or why the background couldn't get one (network, HTTP 429/5xx, bad JSON). */
 export type GetDrawingReply =
   TurnDrawing | Extract<DrawingResponse, { matched: false }> | { error: string };
@@ -58,6 +61,8 @@ export type TurnDrawing = {
   source: SourceKind;
   drawing: QDDrawing;
   attribution: string;
+  /** How many drawings the word has: with 1 there is no other one to draw *(v1.2)*. */
+  choices: number;
 };
 /** Content script → background: which of the offered words can be drawn (spec 07 §5). */
 export type ResolveWordsMessage = { type: "RESOLVE_WORDS"; words: string[] };
@@ -90,3 +95,9 @@ export type MessageResponses = {
 };
 
 export type MessageResponse<M extends ExtensionMessage> = MessageResponses[M["type"]];
+
+/**
+ * Background → content script, in the tab the "draw-another" shortcut was pressed in (v1.2, spec 01
+ * "Draw another"). No reply. The only message in this direction.
+ */
+export type DrawAnotherMessage = { type: "DRAW_ANOTHER" };

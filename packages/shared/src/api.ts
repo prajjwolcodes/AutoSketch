@@ -5,8 +5,11 @@ import type { QDDrawing } from "./drawing";
 /** Which Quick, Draw! rule found the category (spec 04 §3). */
 export type QuickDrawVia = "exact" | "alias" | "plural" | "compact" | "partial";
 
-/** How a word was matched: a Quick, Draw! rule, or an icon key (spec 08 §2). */
-export type MatchVia = QuickDrawVia | "icon";
+/** How an icon matched: by its key, or through the alias file's `icons` *(v1.2)* (spec 04 §3). */
+export type IconVia = "icon" | "icon-alias";
+
+/** How a word was matched: a Quick, Draw! rule, or an icon (spec 08 §2). */
+export type MatchVia = QuickDrawVia | IconVia;
 
 /**
  * An icon word's `category`: `icons:<key>`, kept apart from Quick, Draw!'s names (spec 08 §5).
@@ -29,7 +32,7 @@ export type IconSetAttribution = Pick<
  */
 export type MatchedFields = { matched: true; word: string; attribution: string } & (
   | { source: "quickdraw"; category: string; via: QuickDrawVia }
-  | { source: "icons"; category: IconCategory; via: "icon"; set: IconSetAttribution }
+  | { source: "icons"; category: IconCategory; via: IconVia; set: IconSetAttribution }
 );
 
 /** 200 body of `GET /api/v1/drawing` (spec 04 §4). */
@@ -38,12 +41,20 @@ export type DrawingResponse =
   | { matched: false; word: string; reason: "no-category" }
   | { matched: false; reason: "unsupported-language" };
 
+/** A further picture of an icon word, with its own set's credit (v1.2, spec 04 §4). */
+export type OtherDrawing = { drawing: QDDrawing; attribution: string; set: IconSetAttribution };
+
 /**
  * 200 body of `GET /api/v1/drawing?all=1` (spec 04 §4): every drawing the category has (30), in
  * the data file's order, instead of one picked at random. The no-match bodies are the same.
+ *
+ * An icon word's `drawings` holds its first one only. The rest are in `others` *(v1.2)*, left out
+ * when there are none: extensions up to 0.2.0 pick at random from `drawings`, and must keep
+ * getting the first.
  */
 export type AllDrawingsResponse =
-  (MatchedFields & { drawings: QDDrawing[] }) | Extract<DrawingResponse, { matched: false }>;
+  | (MatchedFields & { drawings: QDDrawing[]; others?: OtherDrawing[] })
+  | Extract<DrawingResponse, { matched: false }>;
 
 /** 200 body of `GET /api/v1/categories` (spec 04 §4): index.json plus the alias keys. */
 export type CategoriesResponse = DataIndex & {
@@ -54,7 +65,7 @@ export type CategoriesResponse = DataIndex & {
 /** One word's answer from `GET /api/v1/resolve` (spec 04 §4, spec 07 §5): `word` is the entry as sent, trimmed. */
 export type ResolveResult =
   | { word: string; drawable: true; source: "quickdraw"; category: string; via: QuickDrawVia }
-  | { word: string; drawable: true; source: "icons"; category: IconCategory; via: "icon" }
+  | { word: string; drawable: true; source: "icons"; category: IconCategory; via: IconVia }
   | { word: string; drawable: false; source: null };
 
 /** 200 body of `GET /api/v1/resolve`: one result per entry, in order, duplicates included. */

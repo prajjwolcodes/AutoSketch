@@ -17,6 +17,8 @@ export const SELECTORS = {
   canvas: "#game-canvas canvas",
   /** Seconds left in the current phase. */
   clock: "#game-clock .text",
+  /** The bar above the canvas, for our "Draw another" button (§6a, spec 05 §5). */
+  gameBar: "#game-bar",
   toolbar: "#game-toolbar",
   /** In `TOOL_INDEX` order. */
   tools: "#game-toolbar .toolbar-group-tools .tool",
@@ -24,6 +26,8 @@ export const SELECTORS = {
   colors: "#game-toolbar .colors .color",
   /** In `BRUSH_SIZES` order. */
   sizes: "#game-toolbar .sizes .size",
+  /** In `ACTION_INDEX` order (§6a). */
+  actions: "#game-toolbar .toolbar-group-actions .tool",
   /** Displayed (`display: flex`) while in a room. */
   gameRoot: "#game",
   /** The words offered to the drawer (spec 07 §2). Always in the page; displayed only with class `show`. */
@@ -80,6 +84,9 @@ export const TOOLBAR_HIDDEN_CLASS = "toolbar-hidden";
 /** Position of each tool among the `tools` elements (spec 02 §1). */
 export const TOOL_INDEX = { brush: 0, fill: 1 } as const;
 
+/** Position of each action among the `actions` elements (spec 02 §1, §6a). */
+export const ACTION_INDEX = { undo: 0, clear: 1 } as const;
+
 /** Brush presets in the order of the `sizes` elements, smallest first (spec 02 §1). */
 export const BRUSH_SIZES = [4, 10, 20, 32, 40] as const;
 
@@ -87,7 +94,12 @@ export const BRUSH_SIZES = [4, 10, 20, 32, 40] as const;
 export const BLACK = "rgb(0, 0, 0)";
 
 /** The event type each toolbar control reacts to (spec 02 §1). Colors take `button: 0` for primary. */
-export const TOOLBAR_EVENTS = { tool: "click", color: "pointerdown", size: "click" } as const;
+export const TOOLBAR_EVENTS = {
+  tool: "click",
+  color: "pointerdown",
+  size: "click",
+  action: "click",
+} as const;
 
 /** The game drops a `pointermove` sooner than this after the last one it accepted (spec 02 §4). */
 export const GAME_MOVE_THROTTLE_MS = 1000 / 90;

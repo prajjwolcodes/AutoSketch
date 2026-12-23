@@ -1,0 +1,167 @@
+[
+  {
+    "name": "Tabler Icons",
+    "licence": "MIT"
+  },
+  {
+    "name": "Lucide",
+    "licence": "ISC"
+  },
+  {
+    "name": "Phosphor",
+    "licence": "MIT"
+  },
+  {
+    "name": "Fluent Emoji High Contrast",
+    "licence": "MIT"
+  },
+  {
+    "name": "Material Design Icons",
+    "licence": "Apache-2.0"
+  },
+  {
+    "name": "Game Icons",
+    "licence": "CC-BY-3.0",
+    "authors": [
+      {
+        "name": "Delapouite",
+        "icons": 1945
+      },
+      {
+        "name": "Lorc",
+        "icons": 1387
+      },
+      {
+        "name": "Skoll",
+        "icons": 156
+      },
+      {
+        "name": "Viscious Speed",
+        "licence": "CC0-1.0",
+        "icons": 121
+      },
+      {
+        "name": "Caro Asercion",
+        "icons": 104
+      },
+      {
+        "name": "Sbed",
+        "icons": 82
+      },
+      {
+        "name": "Cathelineau",
+        "icons": 29
+      },
+      {
+        "name": "DarkZaitzev",
+        "icons": 27
+      },
+      {
+        "name": "Quoting",
+        "icons": 11
+      },
+      {
+        "name": "Faithtoken",
+        "icons": 9
+      },
+      {
+        "name": "Lord Berandas",
+        "icons": 8
+      },
+      {
+        "name": "PriorBlue",
+        "icons": 7
+      },
+      {
+        "name": "Willdabeast",
+        "icons": 7
+      },
+      {
+        "name": "Carl Olsen",
+        "icons": 6
+      },
+      {
+        "name": "Felbrigg",
+        "icons": 5
+      },
+      {
+        "name": "Lucas",
+        "icons": 5
+      },
+      {
+        "name": "SeregaCthtuf",
+        "icons": 5
+      },
+      {
+        "name": "Guard13007",
+        "icons": 3
+      },
+      {
+        "name": "Kier Heyl",
+        "icons": 3
+      },
+      {
+        "name": "Pierre Leducq",
+        "icons": 3
+      },
+      {
+        "name": "Rihlsul",
+        "icons": 3
+      },
+      {
+        "name": "Andy Meneely",
+        "icons": 2
+      },
+      {
+        "name": "GeneralAce135",
+        "icons": 2
+      },
+      {
+        "name": "HeavenlyDog",
+        "icons": 2
+      },
+      {
+        "name": "Various artists",
+        "licence": "CC0-1.0",
+        "icons": 2
+      },
+      {
+        "name": "Zajkonur",
+        "icons": 2
+      },
+      {
+        "name": "Zeromancer",
+        "licence": "CC0-1.0",
+        "icons": 2
+      },
+      {
+        "name": "Catsu",
+        "icons": 1
+      },
+      {
+        "name": "Irongamer",
+        "icons": 1
+      },
+      {
+        "name": "John Colburn",
+        "icons": 1
+      },
+      {
+        "name": "Pepijn Poolman",
+        "icons": 1
+      },
+      {
+        "name": "Sparker",
+        "icons": 1
+      },
+      {
+        "name": "SpencerDub",
+        "icons": 1
+      },
+      {
+        "name": "Starseeker",
+        "icons": 1
+      }
+    ]
+  }
+]

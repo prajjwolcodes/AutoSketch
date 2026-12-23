@@ -1,5 +1,5 @@
 // T4.6: the content script's state machine (docs/specs/01-architecture.md) on the fake page, with
-// fake timers, a fake background (getDrawing, reportStatus) and in-memory settings.
+// fake timers, a fake background (getDrawing, reportStatus, the shortcut) and in-memory settings.
 import {
   DEFAULT_SETTINGS,
   fitSideBySide,
@@ -13,7 +13,13 @@ import {
   type Stroke,
 } from "@autosketch/shared";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
-import { createController, type Controller } from "../src/content/controller";
+import {
+  ANOTHER_MIN_GAP_MS,
+  createController,
+  type Controller,
+  type ControllerOptions,
+} from "../src/content/controller";
+import { ANOTHER_BUTTON_ID } from "../src/skribbl/another-button";
 import { installPointerCaptureShim, SYNTHETIC_POINTER_ID } from "../src/skribbl/pointer-shim";
 import { SELECTORS } from "../src/skribbl/selectors";
 import { SKRIBBL_CHANGED_STATUS, SELF_CHECK_GRACE_MS } from "../src/skribbl/self-check";
@@ -61,6 +67,7 @@ function matched(word: string): TurnDrawing {
     source: "quickdraw",
     drawing: { id: "1", strokes: STROKES, width: 256, height: 256 },
     attribution: "Quick, Draw! by Google, CC BY 4.0",
+    choices: 30,
   };
 }
 
@@ -73,7 +80,9 @@ let statuses: Status[];
 let afterReport: ((status: Status) => void) | null;
 let stored: Settings;
 let listeners: Set<(settings: Settings) => void>;
-let getDrawing: Mock<(word: string) => Promise<GetDrawingReply>>;
+/** Called when the "draw-another" shortcut is pressed in the tab. */
+let shortcutListeners: Set<() => void>;
+let getDrawing: Mock<ControllerOptions["getDrawing"]>;
 let resolveWords: Mock<(words: string[]) => Promise<ResolveReply>>;
 let controller: Controller;
 
@@ -88,10 +97,11 @@ beforeEach(() => {
   afterReport = null;
   stored = { ...DEFAULT_SETTINGS };
   listeners = new Set();
-  getDrawing = vi.fn((word: string) => Promise.resolve<GetDrawingReply>(matched(word)));
+  shortcutListeners = new Set();
+  getDrawing = vi.fn<ControllerOptions["getDrawing"]>(async (word) => matched(word));
   resolveWords = vi.fn(() => Promise.resolve<ResolveReply>({ error: "not in these tests" }));
   controller = createController({
-    getDrawing: (word) => getDrawing(word),
+    getDrawing: (...args) => getDrawing(...args),
     resolveWords: (words) => resolveWords(words),
     reportStatus(status) {
       statuses.push(status);
@@ -101,6 +111,10 @@ beforeEach(() => {
     watchSettings(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
+    },
+    onDrawAnother(listener) {
+      shortcutListeners.add(listener);
+      return () => shortcutListeners.delete(listener);
     },
     now: Date.now,
     random: () => 0.5,
@@ -164,6 +178,8 @@ describe("switched OFF", () => {
     await wait(10_000);
 
     expect(CountingObserver.created).toBe(0);
+    expect(shortcutListeners.size).toBe(0);
+    expect(document.getElementById(ANOTHER_BUTTON_ID)).toBeNull();
     expect(statuses).toEqual([]);
     expect(getDrawing).not.toHaveBeenCalled();
     expect(resolveWords).not.toHaveBeenCalled();
@@ -714,6 +730,547 @@ describe("Combination turns (spec 07 §6)", () => {
 
     expect(statuses.at(-1)).toEqual({ kind: "aborted", reason: "turn-ended" });
     expect(pageEvents()).toEqual([]);
+  });
+});
+
+describe("Draw another (spec 01, T9.2)", () => {
+  /** A different picture than STROKES: a cross. */
+  const CROSS: Stroke[] = [
+    [
+      [0, 255],
+      [0, 255],
+    ],
+    [
+      [255, 0],
+      [0, 255],
+    ],
+  ];
+  const cross = (word: string): TurnDrawing => ({
+    ...matched(word),
+    drawing: { ...matched(word).drawing, id: "2", strokes: CROSS },
+  });
+  const button = () =>
+    document.getElementById(ANOTHER_BUTTON_ID)?.shadowRoot?.querySelector("button") ?? null;
+  const label = () => button()?.textContent ?? null;
+  const READY = "Draw another";
+  const NO_TIME = "Not enough time";
+  const ASKED_AGAIN = ["cat", { another: true }];
+
+  /** The user's click on the button. */
+  function press(): void {
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true, composed: true });
+    Object.defineProperty(event, "isTrusted", { value: true });
+    button()!.dispatchEvent(event);
+  }
+  const pressShortcut = () => shortcutListeners.forEach((listener) => listener());
+
+  /** Where each stroke on the canvas starts, in order. */
+  const inkStarts = () => {
+    const starts = new Map<number, { x: number; y: number }>();
+    for (const { stroke, from } of game.getInk()) {
+      if (!starts.has(stroke)) starts.set(stroke, from);
+    }
+    return [...starts.values()];
+  };
+  const startsOf = (strokes: Stroke[]) =>
+    fitStrokes({ strokes }, game.canvas.width, game.canvas.height).map((stroke) => stroke[0]);
+
+  /** The next request with `another` waits for the returned function's reply. */
+  function holdAnother(): (reply: GetDrawingReply) => void {
+    let answer!: (reply: GetDrawingReply) => void;
+    getDrawing.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    return (reply) => answer(reply);
+  }
+
+  /** ON, "cat" drawn, the button there. */
+  async function drawFirst(seconds = 80): Promise<void> {
+    stored = { ...ON, ...stored, enabled: true, startDelayMs: ON.startDelayMs };
+    await controller.start();
+    await startTurn("cat", seconds);
+    await waitFor("done");
+  }
+
+  beforeEach(() => {
+    getDrawing.mockImplementation((word, options) =>
+      Promise.resolve<GetDrawingReply>(options?.another ? cross(word) : matched(word)),
+    );
+  });
+
+  it("is offered from the start of the drawing until the turn ends", async () => {
+    stored = { ...ON };
+    await controller.start();
+    await startTurn("cat");
+    await wait(DELAY_MS - 1);
+    expect(button()).toBeNull(); // fetched, waiting the start delay
+    await wait(1);
+    expect(label()).toBe(READY);
+    await waitFor("done");
+    expect(label()).toBe(READY);
+
+    game.endTurn();
+    await wait(0);
+    expect(button()).toBeNull();
+    pressShortcut();
+    await wait(1_000);
+    expect(getDrawing).toHaveBeenCalledTimes(1);
+    await startTurn("dog");
+    expect(button()).toBeNull();
+    await wait(DELAY_MS);
+    expect(label()).toBe(READY);
+  });
+
+  it("after the drawing: clears once, then only the new drawing is on the canvas", async () => {
+    await drawFirst();
+    expect(inkStarts()).toEqual(startsOf(STROKES));
+    statuses = [];
+    press();
+    await wait(0);
+    expect(getDrawing.mock.calls).toEqual([["cat"], ASKED_AGAIN]);
+    expect(game.getClears()).toHaveLength(1);
+    expect(statuses).toEqual([{ kind: "drawing", word: "cat", progress: 0 }]); // no start delay
+    expect(game.getInk()).toHaveLength(1);
+
+    await waitFor("done");
+    expect(inkStarts()).toEqual(startsOf(CROSS));
+    expect(statuses.map((s) => (s.kind === "drawing" ? s.progress : s.kind))).toEqual([
+      0,
+      0.5,
+      1,
+      "done",
+    ]);
+    expect(game.getClears()).toHaveLength(1);
+    expect(label()).toBe(READY);
+    expect(game.getErrors()).toEqual([]);
+  });
+
+  it("in the middle of a drawing: our pointer is released, then the canvas cleared", async () => {
+    stored = { ...ON };
+    await controller.start();
+    await startTurn("cat");
+    await wait(DELAY_MS + 100); // into the circle
+    expect(game.activePointer()).toBe(SYNTHETIC_POINTER_ID);
+    statuses = [];
+    press();
+    await wait(0);
+    expect(game.getClears()).toEqual([{ time: Date.now(), midStroke: false }]);
+
+    await waitFor("done");
+    expect(inkStarts()).toEqual(startsOf(CROSS)); // nothing more of the first drawing
+    // The cut-short drawing reports nothing: neither "aborted" nor its progress.
+    expect(statuses.map((s) => (s.kind === "drawing" ? s.progress : s.kind))).toEqual([
+      0,
+      0.5,
+      1,
+      "done",
+    ]);
+    expect(game.activePointer()).toBeNull();
+  });
+
+  it("the shortcut does the same as the button, also without the game's bar", async () => {
+    document.querySelector("#game-bar")!.removeAttribute("id");
+    await drawFirst();
+    expect(button()).toBeNull();
+    pressShortcut();
+    await wait(0);
+    await waitFor("done");
+    expect(getDrawing.mock.calls).toEqual([["cat"], ASKED_AGAIN]);
+    expect(inkStarts()).toEqual(startsOf(CROSS));
+  });
+
+  it("a double click is one press; a second later the next one counts", async () => {
+    await drawFirst();
+    press();
+    press();
+    await wait(ANOTHER_MIN_GAP_MS - 1);
+    press();
+    pressShortcut();
+    await wait(0);
+    expect(getDrawing).toHaveBeenCalledTimes(2);
+    expect(game.getClears()).toHaveLength(1);
+    await wait(1);
+    press();
+    await wait(0);
+    expect(getDrawing).toHaveBeenCalledTimes(3);
+    expect(game.getClears()).toHaveLength(2);
+  });
+
+  it("while a press waits for its drawing, more presses do nothing", async () => {
+    await drawFirst();
+    const answer = holdAnother();
+    press();
+    await wait(3 * ANOTHER_MIN_GAP_MS);
+    press();
+    pressShortcut();
+    await wait(0);
+    expect(getDrawing).toHaveBeenCalledTimes(2);
+    expect(game.getClears()).toEqual([]);
+    answer(cross("cat"));
+    await wait(0);
+    expect(game.getClears()).toHaveLength(1);
+  });
+
+  it("a word with one drawing: the button says so, and a press does nothing", async () => {
+    getDrawing.mockImplementation(async (word) => ({ ...matched(word), choices: 1 }));
+    await drawFirst();
+    expect(label()).toBe("No other drawing");
+    expect(button()!.getAttribute("aria-disabled")).toBe("true");
+    press();
+    pressShortcut();
+    await wait(1_000);
+    expect(getDrawing).toHaveBeenCalledTimes(1);
+    expect(game.getClears()).toEqual([]);
+  });
+
+  it("under 10 s left: nothing is asked or cleared, and it stays so this turn", async () => {
+    await drawFirst();
+    clockText().textContent = "9";
+    press();
+    await wait(0);
+    expect(label()).toBe(NO_TIME);
+    expect(button()!.getAttribute("aria-disabled")).toBe("true");
+    clockText().textContent = "80";
+    await wait(ANOTHER_MIN_GAP_MS);
+    press();
+    pressShortcut();
+    await wait(0);
+    expect(getDrawing).toHaveBeenCalledTimes(1);
+    expect(game.getClears()).toEqual([]);
+    expect(statuses.at(-1)).toEqual({ kind: "done", word: "cat" });
+
+    game.endTurn();
+    await wait(0);
+    await startTurn("dog");
+    await waitFor("done");
+    expect(label()).toBe(READY);
+  });
+
+  it("10 s exactly is enough", async () => {
+    await drawFirst();
+    clockText().textContent = "10";
+    press();
+    await wait(0);
+    expect(game.getClears()).toHaveLength(1);
+  });
+
+  it("planned before clearing: with no time left when the drawing comes, the canvas stays", async () => {
+    await drawFirst();
+    const answer = holdAnother();
+    press();
+    await wait(0);
+    clockText().textContent = "0";
+    answer(cross("cat"));
+    await wait(0);
+    expect(label()).toBe(NO_TIME);
+    expect(game.getClears()).toEqual([]);
+    expect(statuses.at(-1)).toEqual({ kind: "done", word: "cat" });
+  });
+
+  it("an error reply: the error status, the canvas stays, and it can be pressed again", async () => {
+    await drawFirst();
+    getDrawing.mockResolvedValueOnce({ error: "The AutoSketch server is busy" });
+    press();
+    await wait(0);
+    expect(statuses.at(-1)).toEqual({ kind: "error", message: "The AutoSketch server is busy" });
+    expect(game.getClears()).toEqual([]);
+    expect(label()).toBe(READY);
+
+    await wait(ANOTHER_MIN_GAP_MS);
+    press();
+    await wait(0);
+    await waitFor("done");
+    expect(inkStarts()).toEqual(startsOf(CROSS));
+  });
+
+  it("no drawing any more: no-match, the canvas stays", async () => {
+    await drawFirst();
+    getDrawing.mockResolvedValueOnce({ matched: false, word: "cat", reason: "no-category" });
+    press();
+    await wait(0);
+    expect(statuses.at(-1)).toEqual({ kind: "no-match", word: "cat" });
+    expect(game.getClears()).toEqual([]);
+  });
+
+  it("the turn ends while a press waits: its drawing is dropped", async () => {
+    await drawFirst();
+    const answer = holdAnother();
+    press();
+    game.endTurn();
+    await wait(0);
+    expect(statuses.at(-1)).toEqual({ kind: "idle" });
+    await startTurn("dog"); // already the next turn
+    statuses = [];
+    answer(cross("cat"));
+    await wait(0);
+    expect(statuses).toEqual([]);
+    expect(game.getClears()).toEqual([]);
+  });
+
+  it("the drawer's word is gone before the detector notices: nothing is cleared", async () => {
+    await drawFirst();
+    const answer = holdAnother();
+    press();
+    document.querySelector<HTMLElement>("#game")!.style.display = "none"; // not observed
+    answer(cross("cat"));
+    await wait(0);
+    expect(game.getClears()).toEqual([]);
+    expect(statuses.at(-1)).toEqual({ kind: "done", word: "cat" });
+  });
+
+  it("the user starts to draw while a press waits: it is dropped, their stroke stays", async () => {
+    await drawFirst();
+    const answer = holdAnother();
+    press();
+    game.userPointerDown(400, 300);
+    answer(cross("cat"));
+    await wait(0);
+    expect(game.getClears()).toEqual([]);
+    expect(statuses.at(-1)).toEqual({ kind: "done", word: "cat" }); // nothing was under way
+    game.userPointerUp();
+
+    await wait(ANOTHER_MIN_GAP_MS);
+    press(); // a new press clears it all, the user's stroke too
+    await wait(0);
+    await waitFor("done");
+    expect(inkStarts()).toEqual(startsOf(CROSS));
+  });
+
+  it("with stopWhenUserDraws off, that press goes on", async () => {
+    stored = { ...stored, stopWhenUserDraws: false };
+    await drawFirst();
+    const answer = holdAnother();
+    press();
+    game.userPointerDown(400, 300);
+    game.userPointerUp();
+    answer(cross("cat"));
+    await wait(0);
+    expect(game.getClears()).toHaveLength(1);
+  });
+
+  it("after the user stopped the drawing, it is still offered", async () => {
+    stored = { ...ON };
+    await controller.start();
+    await startTurn("cat");
+    await wait(DELAY_MS + 100);
+    game.userPointerDown(400, 300);
+    game.userPointerUp();
+    expect(statuses.at(-1)).toEqual({ kind: "aborted", reason: "user-drew" });
+    expect(label()).toBe(READY);
+    press();
+    await wait(0);
+    await waitFor("done");
+    expect(inkStarts()).toEqual(startsOf(CROSS));
+  });
+
+  it.each([
+    ["the turn's end", () => game.endTurn(), "turn-ended"],
+    [
+      "the user's press",
+      () => {
+        game.userPointerDown(10, 10);
+        game.userPointerUp();
+      },
+      "user-drew",
+    ],
+  ] as const)("the second drawing stops like the first: %s", async (_, stop, reason) => {
+    getDrawing.mockImplementation(async (word) => matched(word)); // the circle again: a long stroke
+    await drawFirst();
+    press();
+    await wait(100);
+    expect(game.activePointer()).toBe(SYNTHETIC_POINTER_ID);
+    stop();
+    await wait(0);
+    expect(game.activePointer()).toBeNull();
+    expect(statuses.at(-1)).toEqual({ kind: "aborted", reason });
+    const sent = canvasEvents().length;
+    await wait(10_000);
+    expect(canvasEvents()).toHaveLength(sent);
+  });
+
+  it("switching OFF: no button and no shortcut at once, and a waiting press is dropped", async () => {
+    await drawFirst();
+    const answer = holdAnother();
+    press();
+    change({ enabled: false });
+    expect(button()).toBeNull();
+    expect(shortcutListeners.size).toBe(0);
+    answer(cross("cat"));
+    await wait(1_000);
+    expect(game.getClears()).toEqual([]);
+    expect(statuses.at(-1)).toEqual({ kind: "off" });
+
+    change({ enabled: true });
+    expect(shortcutListeners.size).toBe(1);
+    controller.stop();
+    expect(shortcutListeners.size).toBe(0);
+  });
+
+  it("stop() (extension reloaded) takes the button away", async () => {
+    await drawFirst();
+    controller.stop();
+    expect(document.getElementById(ANOTHER_BUTTON_ID)).toBeNull();
+    expect(vi.getTimerCount()).toBe(1); // the fake's clock
+  });
+
+  it("an unexpected error takes it away", async () => {
+    await drawFirst();
+    getDrawing.mockResolvedValueOnce(undefined as unknown as GetDrawingReply); // a broken reply
+    press();
+    await wait(0);
+    expect((statuses.at(-1) as { message: string }).message).toMatch(/^AutoSketch hit an error: /);
+    expect(button()).toBeNull();
+    expect(game.getClears()).toEqual([]);
+  });
+
+  describe("the page isn't as expected", () => {
+    const actions = () => document.querySelector(".toolbar-group-actions")!;
+
+    it("no Clear control: not offered, and the turn is drawn as before", async () => {
+      actions().remove();
+      await drawFirst();
+      expect(button()).toBeNull();
+      pressShortcut();
+      await wait(1_000);
+      expect(getDrawing).toHaveBeenCalledTimes(1);
+      expect(statuses.at(-1)).toEqual({ kind: "done", word: "cat" });
+    });
+
+    it("Clear gone since: skribbl.io changed, no longer offered", async () => {
+      await drawFirst();
+      actions().remove();
+      press();
+      await wait(0);
+      expect(statuses.at(-1)).toEqual(SKRIBBL_CHANGED_STATUS);
+      expect(button()).toBeNull();
+      game.endTurn();
+      await wait(0);
+      expect(statuses.at(-1)).toEqual({ kind: "idle" });
+    });
+
+    it("the canvas isn't blank after it: nothing is drawn over the first picture", async () => {
+      await drawFirst();
+      actions().append(actions().firstElementChild!); // Undo is second now
+      const sent = canvasEvents().length;
+      press();
+      await wait(1_000);
+      expect(statuses.at(-1)).toEqual(SKRIBBL_CHANGED_STATUS);
+      expect(canvasEvents()).toHaveLength(sent);
+      expect(button()).toBeNull();
+    });
+
+    it.each([
+      ["there is no 2D context", "no-context"],
+      ["the pixels can't be read", "throws"],
+      ["the browser adds noise to them", 252],
+    ] as const)("it draws when %s", async (_, pixels) => {
+      await drawFirst();
+      stubCanvasPixels(pixels);
+      press();
+      await wait(0);
+      await waitFor("done");
+      expect(inkStarts()).toEqual(startsOf(CROSS));
+    });
+
+    it("the canvas is gone: skribbl.io changed, and nothing goes on", async () => {
+      stored = { ...ON };
+      await controller.start();
+      await startTurn("cat");
+      await wait(DELAY_MS + 100);
+      const answer = holdAnother();
+      press();
+      game.canvas.remove();
+      answer(cross("cat"));
+      await wait(0);
+      const reported = statuses.length;
+      expect(statuses.at(-1)).toEqual(SKRIBBL_CHANGED_STATUS);
+      await wait(2_000);
+      expect(statuses).toHaveLength(reported);
+    });
+
+    it("the self-check's error takes it away", async () => {
+      await drawFirst();
+      clockText().remove();
+      await wait(SELF_CHECK_GRACE_MS + 1_000);
+      expect(statuses.at(-1)).toEqual(SKRIBBL_CHANGED_STATUS);
+      expect(button()).toBeNull();
+    });
+  });
+
+  it.each<[string, () => GetDrawingReply]>([
+    ["no-match", () => ({ matched: false, word: "cat", reason: "no-category" })],
+    ["an error", () => ({ error: "busy" })],
+  ])("never offered after %s", async (_, reply) => {
+    stored = { ...ON };
+    getDrawing.mockImplementation(async () => reply());
+    await controller.start();
+    await startTurn("cat");
+    await wait(DELAY_MS * 2);
+    expect(button()).toBeNull();
+  });
+
+  it("never offered with no time to draw, or after a late start", async () => {
+    stored = { ...ON, startDelayMs: [500, 500] };
+    await controller.start();
+    await startTurn("cat");
+    clockText().textContent = "0";
+    await wait(500);
+    expect(statuses.at(-1)).toEqual({ kind: "no-time", word: "cat" });
+    expect(button()).toBeNull();
+
+    change({ enabled: false });
+    stubCanvasPixels(0);
+    clockText().textContent = "80";
+    change({ enabled: true });
+    await wait(TURN_DEBOUNCE_MS);
+    expect(statuses.at(-1)).toEqual({ kind: "late-start" });
+    expect(button()).toBeNull();
+  });
+
+  describe("in a Combination turn", () => {
+    const WORD = "eye+baseball bat";
+    /** How many drawings each part has. */
+    async function drawParts(eye: number, bat: number): Promise<void> {
+      getDrawing.mockImplementation(async (word, options) => {
+        const choices = word === "eye" ? eye : bat;
+        return { ...(options?.another && choices > 1 ? cross(word) : matched(word)), choices };
+      });
+      stored = { ...ON };
+      await controller.start();
+      await startTurn(WORD);
+      await waitFor("done");
+    }
+
+    it("asks for both parts and draws them side by side; a part with one is drawn again", async () => {
+      await drawParts(1, 2);
+      expect(label()).toBe(READY);
+      press();
+      await wait(0);
+      await waitFor("done");
+      expect(getDrawing.mock.calls).toEqual([
+        ["eye"],
+        ["baseball bat"],
+        ["eye", { another: true }],
+        ["baseball bat", { another: true }],
+      ]);
+      expect(game.getClears()).toHaveLength(1);
+      const { width, height } = game.canvas;
+      const fitted = fitSideBySide({ strokes: STROKES }, { strokes: CROSS }, width, height);
+      expect(inkStarts()).toEqual(fitted.map((stroke) => stroke[0]));
+      expect(statuses.at(-1)).toEqual({ kind: "done", word: WORD });
+    });
+
+    it("has nothing else to draw when both parts have one", async () => {
+      await drawParts(1, 1);
+      expect(label()).toBe("No other drawing");
+    });
+
+    it("an error for one part leaves the canvas alone", async () => {
+      await drawParts(2, 2);
+      getDrawing.mockResolvedValueOnce(cross("eye")).mockResolvedValueOnce({ error: "busy" });
+      press();
+      await wait(0);
+      expect(statuses.at(-1)).toEqual({ kind: "error", message: "busy" });
+      expect(game.getClears()).toEqual([]);
+    });
   });
 });
 

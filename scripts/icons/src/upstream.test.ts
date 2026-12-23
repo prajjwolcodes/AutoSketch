@@ -6,8 +6,10 @@ import {
   lucideIconFiles,
   lucideMetadataText,
   parseLucideMeta,
+  readIconifyMeta,
   readPhosphorMeta,
   readTablerMeta,
+  readUpstream,
 } from "./upstream";
 import { loadSet } from "./sets";
 
@@ -56,6 +58,36 @@ describe("Lucide metadata", () => {
   it("pins the release Iconify's package was built from, by commit and hash", () => {
     expect(LUCIDE_SOURCE.url).toContain(LUCIDE_SOURCE.commit);
     expect(LUCIDE_SOURCE.sha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe("categories from Iconify's own metadata.json", () => {
+  it("turns category → names into icon → categories", () => {
+    const meta = readIconifyMeta("mdi", {
+      categories: { Animal: ["cat", "dog"], "Home Automation": ["dog"] },
+    });
+    expect(meta.icons.get("cat")).toEqual({ categories: ["Animal"], tags: [] });
+    expect(meta.icons.get("dog")?.categories).toEqual(["Animal", "Home Automation"]);
+    expect(meta.source).toMatch(/^@iconify-json\/mdi@1\.\d+\.\d+ metadata\.json$/);
+    expect(meta.version).toBeUndefined();
+    expect(readIconifyMeta("mdi", {}).icons.size).toBe(0);
+  });
+
+  it("are there for Fluent; Game Icons has none; an unknown set stops the run", async () => {
+    const [fluent, game] = await Promise.all(
+      ["fluent-emoji-high-contrast", "game-icons"].map(async (prefix) => ({
+        prefix,
+        metadata: (await loadSet(prefix)).metadata,
+      })),
+    );
+    const upstream = await readUpstream([fluent!, game!]);
+    expect(Object.keys(upstream)).toEqual(["fluent-emoji-high-contrast"]);
+    const icons = upstream["fluent-emoji-high-contrast"]!.icons;
+    expect(icons.get("avocado")?.categories).toEqual(["Food & Drink"]);
+    expect(icons.get("no-entry")?.categories).toEqual(["Symbols"]);
+    await expect(readUpstream([{ prefix: "new-set", metadata: {} }])).rejects.toThrow(
+      /new-set: no upstream metadata reader/,
+    );
   });
 });
 

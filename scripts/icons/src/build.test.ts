@@ -12,6 +12,7 @@ import {
   setInfo,
   writeIconData,
   type BuildInputs,
+  type IconData,
 } from "./build";
 import type { LoadedSet } from "./coverage";
 import { emptyDenyList, type DenyList } from "./deny";
@@ -57,11 +58,17 @@ function inputs(sets: LoadedSet[], extra: Partial<BuildInputs> = {}): BuildInput
   };
 }
 
+/** The ids of a key's icons, in order; empty for a key that isn't served. */
+const iconsOf = (data: IconData, key: string): string[] =>
+  (data.buckets.find(([c]) => c === key[0])?.[1].icons[key] ?? []).map(
+    ({ set, icon }) => `${set}:${icon}`,
+  );
+
 const first = loaded("one", { cat: square, dog: square, bolt: square, broken: "<defs/>" });
 const second = loaded("two", { cat: line, dog: line, broken: line, fish: line, ring: line });
 
 describe("setInfo", () => {
-  it("takes the set's own metadata, and upstream's version where Iconify states none", () => {
+  it("takes the set's own metadata, and another version where Iconify states none", () => {
     expect(setInfo(first, { packageVersion: "1.2.3" })).toEqual({
       prefix: "one",
       name: "ONE",
@@ -76,7 +83,17 @@ describe("setInfo", () => {
     expect(
       setInfo(unversioned, { packageVersion: "1.2.168", upstreamVersion: "1.94.0" }).version,
     ).toBe("1.94.0");
-    expect(() => setInfo(unversioned, { packageVersion: "1" })).toThrow(/no set version/);
+    // Neither Iconify nor upstream: the Iconify package's own (Game Icons, spec 08 §1).
+    expect(setInfo(unversioned, { packageVersion: "1.2.168" }).version).toBe("1.2.168");
+    expect(setInfo(first, { packageVersion: "1", upstreamVersion: "2.0.0" }).version).toBe("1.0.0");
+  });
+
+  it("credits the artists where the config names them", () => {
+    const game = { ...first, config: { ...first.config, author: "Lorc and others" } };
+    expect(setInfo(game, { packageVersion: "1" })).toMatchObject({
+      author: "Lorc and others",
+      attribution: "ONE by Lorc and others, MIT",
+    });
   });
 });
 
@@ -84,24 +101,48 @@ describe("buildIconData", () => {
   it("serves each key from the first set whose icon converts, in set order", () => {
     const data = buildIconData(inputs([first, second]));
     expect(data.keys).toEqual(["bolt", "broken", "cat", "dog", "fish", "ring"]);
-    const icon = (key: string) => data.buckets.find(([c]) => c === key[0])?.[1].icons[key] ?? null;
-    expect(icon("cat")).toMatchObject({ set: "one", icon: "cat" });
-    expect(icon("broken")).toMatchObject({ set: "two", icon: "broken" }); // one's uses <defs>
-    expect(icon("fish")).toMatchObject({ set: "two", icon: "fish" });
-    expect(icon("cat")!.strokes).toEqual([
+    expect(iconsOf(data, "cat")).toEqual(["one:cat", "two:cat"]); // both kept, in set order
+    expect(iconsOf(data, "bolt")).toEqual(["one:bolt"]);
+    expect(iconsOf(data, "broken")).toEqual(["two:broken"]); // one's uses <defs>
+    expect(iconsOf(data, "fish")).toEqual(["two:fish"]);
+    const cat = data.buckets.find(([c]) => c === "c")![1].icons.cat!;
+    expect(cat[0]!.strokes).toEqual([
       [
         [0, 255, 255, 0, 0],
         [0, 0, 255, 255, 0],
       ],
     ]);
-    expect(data.counts.one).toMatchObject({ names: 4, served: 3, notDrawable: 1 });
-    expect(data.counts.two).toMatchObject({ names: 5, served: 3, shadowed: 2 });
+    expect(cat[1]!.strokes).toEqual([
+      [
+        [0, 255],
+        [0, 255],
+      ],
+    ]);
+    expect(data.counts.one).toMatchObject({ names: 4, served: 3, later: 0, notDrawable: 1 });
+    expect(data.counts.two).toMatchObject({ names: 5, served: 3, later: 2 });
+  });
+
+  it("puts the sets in their given order, whichever has the key's only or best icon", () => {
+    const data = buildIconData(inputs([second, first]));
+    expect(iconsOf(data, "cat")).toEqual(["two:cat", "one:cat"]);
+    expect(iconsOf(data, "bolt")).toEqual(["one:bolt"]);
   });
 
   it("puts each key in the bucket of its first character, buckets and keys sorted", () => {
     const data = buildIconData(inputs([first, second]));
     expect(data.buckets.map(([c]) => c)).toEqual(["b", "c", "d", "f", "r"]);
     expect(Object.keys(data.buckets[0]![1].icons)).toEqual(["bolt", "broken"]);
+  });
+
+  it("asks the filter about each key by its name, not only the icon's", () => {
+    // One icon under two names (an Iconify alias), of which the filter passes one.
+    const set = loaded("one", { magnify: square });
+    set.index.set("search", { icon: "magnify", viaAlias: true });
+    const filter: IconFilter = (_prefix, _icon, name) =>
+      name === "search" ? null : { kind: "category", categories: ["System"] };
+    const data = buildIconData(inputs([set], { filter }));
+    expect(data.keys).toEqual(["search"]);
+    expect(iconsOf(data, "search")).toEqual(["one:magnify"]);
   });
 
   it("skips icons the filter drops, by category and by lettering, for the next set's", () => {
@@ -112,30 +153,27 @@ describe("buildIconData", () => {
           ? { kind: "lettering", why: "shows A" }
           : null;
     const data = buildIconData(inputs([first, second], { filter }));
-    const sets = Object.fromEntries(data.buckets.flatMap(([, b]) => Object.entries(b.icons)));
-    expect(sets.cat).toMatchObject({ set: "two" });
-    expect(sets.dog).toMatchObject({ set: "two" });
+    expect(iconsOf(data, "cat")).toEqual(["two:cat"]);
+    expect(iconsOf(data, "dog")).toEqual(["two:dog"]);
     expect(data.counts.one).toMatchObject({ category: 1, lettering: 1, served: 1 });
+    expect(data.counts.two).toMatchObject({ served: 5, later: 0 });
   });
 
-  it("honours the deny list: rejected icons fall back, rejected words' keys are left out", () => {
-    const deny: DenyList = { version: 1, words: ["ring", "bolt"], icons: ["one:cat", "two:fish"] };
+  it("honours the deny list: a rejected icon makes way for the next set's, or for none", () => {
+    const deny: DenyList = { version: 1, words: [], icons: ["one:cat", "two:fish"] };
     const data = buildIconData(inputs([first, second], { deny }));
-    expect(data.keys).toEqual(["broken", "cat", "dog"]);
-    expect(data.deniedKeys).toEqual(["bolt", "ring"]);
-    expect(data.deniedWords).toEqual(["bolt", "ring"]);
-    const cat = data.buckets.find(([c]) => c === "c")![1].icons.cat;
-    expect(cat).toMatchObject({ set: "two" });
+    expect(data.keys).toEqual(["bolt", "broken", "cat", "dog", "ring"]);
+    expect(iconsOf(data, "cat")).toEqual(["two:cat"]);
+    expect(iconsOf(data, "dog")).toEqual(["one:dog", "two:dog"]);
     expect(data.counts.one!.deniedIcon).toBe(1);
   });
 
-  it("turns a denied phrase into its key: 'fish tank' leaves out fish-tank", () => {
-    const set = loaded("one", { "fish-tank": square, fish: square });
-    const data = buildIconData(
-      inputs([set], { deny: { version: 1, words: ["fish tank"], icons: [] } }),
-    );
-    expect(data.keys).toEqual(["fish"]);
-    expect(data.deniedWords).toEqual(["fish tank"]);
+  it("passes rejected words on, and leaves their icons for the words that borrow them", () => {
+    const deny: DenyList = { version: 1, words: ["ring", "bolt"], icons: [] };
+    const data = buildIconData(inputs([first, second], { deny }));
+    expect(data.deniedWords).toEqual(["bolt", "ring"]);
+    expect(data.buckets).toEqual(buildIconData(inputs([first, second])).buckets);
+    expect(iconsOf(data, "ring")).toEqual(["two:ring"]);
   });
 
   it("refuses a set whose licence isn't on the allowlist", () => {
@@ -179,7 +217,8 @@ describe("drawingProblem", () => {
     expect(drawingProblem([stroke(1)])).toMatch(/1 points/);
     expect(drawingProblem(Array.from({ length: 25 }, () => stroke(16)))).toBeNull(); // 400
     expect(drawingProblem(Array.from({ length: 25 }, () => stroke(17)))).toMatch(/425 points/);
-    expect(drawingProblem(Array.from({ length: 26 }, () => stroke(2)))).toMatch(/26 strokes/);
+    expect(drawingProblem(Array.from({ length: 50 }, () => stroke(2)))).toBeNull();
+    expect(drawingProblem(Array.from({ length: 51 }, () => stroke(2)))).toMatch(/51 strokes/);
     expect(drawingProblem([])).toMatch(/0 strokes/);
     expect(drawingProblem([[[1, 2], [1]]])).toMatch(/2\/1 x\/y/);
     expect(drawingProblem([[[], []], stroke(2)])).toMatch(/0\/0/);
@@ -225,7 +264,7 @@ describe("writeIconData", () => {
     expect(out["c.json"]).toBe(jsonText(data.buckets[1]![1]));
     const index = JSON.parse(out["index.json"]!) as IconIndex;
     expect(index).toEqual({
-      version: 1,
+      version: 2,
       dataHash: iconDataHash(data),
       generatedAt: "2026-12-23T10:00:00.000Z",
       sets: data.sets,
@@ -260,15 +299,14 @@ describe("writeIconData", () => {
     const dir = await tempDir();
     const plain = buildIconData(inputs([first, second]));
     await writeIconData(dir, plain, t1);
-    // "rings" reaches no key here, so only deniedWords changes, not a bucket.
     const denied = buildIconData(
-      inputs([first, second], { deny: { version: 1, words: ["rings"], icons: [] } }),
+      inputs([first, second], { deny: { version: 1, words: ["ring"], icons: [] } }),
     );
     expect(denied.buckets).toEqual(plain.buckets);
     const written = await writeIconData(dir, denied, t2);
     expect(written.rewritten).toBe(true);
     expect(written.index.dataHash).not.toBe(iconDataHash(plain));
-    expect(written.index).toMatchObject({ generatedAt: t2.toISOString(), deniedWords: ["rings"] });
+    expect(written.index).toMatchObject({ generatedAt: t2.toISOString(), deniedWords: ["ring"] });
   });
 
   it("rewrites index.json when only a set's metadata changes", async () => {
@@ -287,7 +325,7 @@ describe("writeIconData", () => {
     await writeIconData(dir, buildIconData(inputs([first, second])), t1);
     await writeFile(new URL("NOTICE.txt", dir), "licences\n");
     const fewer = buildIconData(
-      inputs([first, second], { deny: { version: 1, words: ["fish", "ring"], icons: [] } }),
+      inputs([first, second], { deny: { version: 1, words: [], icons: ["two:fish", "two:ring"] } }),
     );
     const written = await writeIconData(dir, fewer, t2);
     expect(written.removed).toEqual(["f.json", "r.json"]);

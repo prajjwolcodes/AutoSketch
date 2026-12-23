@@ -1,6 +1,6 @@
 {
   "name": "@autosketch/extension",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -14,6 +14,7 @@
     "test": "vitest run --passWithNoTests",
     "e2e:live": "wxt build && node e2e/live-smoke.ts",
     "e2e:v11": "wxt build && node e2e/live-v11.ts",
+    "e2e:v12": "wxt build && node e2e/live-v12.ts",
     "typecheck": "tsc --noEmit",
     "postinstall": "wxt prepare",
     "icons": "node scripts/make-icons.ts"

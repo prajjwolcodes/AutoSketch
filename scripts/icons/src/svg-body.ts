@@ -31,12 +31,35 @@ const REFUSED_ATTRIBUTES = [
   "marker-end",
 ];
 
+type Box = { width: number; height: number };
+
+/**
+ * The body without its clips to the icon's whole box, which cut nothing off: drawing programs export
+ * them (71 of Fluent's icons). Any other clip stays, and gets the icon refused.
+ */
+function withoutBoxClips(body: string, { width, height }: Box): string {
+  const whole = `M0 0h${width}v${height}H0z`;
+  const ids = new Set<string>();
+  const clip = /<clipPath id="([^"]+)"><path(?: fill="[^"]*")? d="([^"]*)"\/><\/clipPath>/g;
+  const rest = body.replace(clip, (all, id: string, d: string) => {
+    if (d !== whole) return all;
+    ids.add(id);
+    return "";
+  });
+  if (ids.size === 0) return body;
+  return rest
+    .replaceAll("<defs></defs>", "")
+    .replace(/ clip-path="url\(#([^")]+)\)"/g, (all, id: string) => (ids.has(id) ? "" : all));
+}
+
 /**
  * Every painted shape in the body, in document order, with its transform applied. `step` is the
  * flattening step in the icon's own units (see `flattenPath`). Unpainted shapes (fill and stroke
- * both none) and fully transparent ones are left out.
+ * both none) and fully transparent ones are left out. `box` is the icon's size, to know a clip that
+ * cuts nothing.
  */
-export function parseBody(body: string, step: number): Shape[] {
+export function parseBody(markup: string, step: number, box?: Box): Shape[] {
+  const body = box === undefined ? markup : withoutBoxClips(markup, box);
   const shapes: Shape[] = [];
   // SVG's initial values: shapes are filled black and not stroked.
   const stack: Inherited[] = [

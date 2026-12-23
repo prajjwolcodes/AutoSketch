@@ -1,9 +1,16 @@
-// Selecting brush, black and a size before drawing (docs/specs/02-skribbl-integration.md §6, T4.4).
-// Each control gets the one synthetic event the game listens for; never its hotkeys, which users
-// can rebind.
+// Selecting brush, black and a size before drawing (docs/specs/02-skribbl-integration.md §6, T4.4),
+// and clearing the canvas for "Draw another" (§6a, T9.2). Each control gets the one synthetic event
+// the game listens for; never its hotkeys, which users can rebind.
 import type { BrushSize } from "@autosketch/shared";
 import { SYNTHETIC_POINTER_ID } from "../skribbl/pointer-shim";
-import { BLACK, BRUSH_SIZES, SELECTORS, TOOL_INDEX, TOOLBAR_EVENTS } from "../skribbl/selectors";
+import {
+  ACTION_INDEX,
+  BLACK,
+  BRUSH_SIZES,
+  SELECTORS,
+  TOOL_INDEX,
+  TOOLBAR_EVENTS,
+} from "../skribbl/selectors";
 
 export type ToolbarControl = "brush" | "black" | "size";
 
@@ -38,6 +45,27 @@ export function selectToolbar(size: BrushSize, doc: Document = document): void {
   dispatch(brush, TOOLBAR_EVENTS.tool);
   dispatch(black, TOOLBAR_EVENTS.color);
   dispatch(preset, TOOLBAR_EVENTS.size);
+}
+
+/** Whether the page has the game's Clear control. */
+export function canClearCanvas(doc: Document = document): boolean {
+  return clearControl(doc) !== undefined;
+}
+
+/**
+ * Presses the game's own Clear control: the canvas goes blank at once, for every player (spec 02
+ * §6a). Release our pointer first; a stroke under way would go on over the blank canvas. False if
+ * the page has no such control: nothing was pressed.
+ */
+export function clearCanvas(doc: Document = document): boolean {
+  const clear = clearControl(doc);
+  if (clear === undefined) return false;
+  dispatch(clear, TOOLBAR_EVENTS.action);
+  return true;
+}
+
+function clearControl(doc: Document): HTMLElement | undefined {
+  return doc.querySelectorAll<HTMLElement>(SELECTORS.actions)[ACTION_INDEX.clear];
 }
 
 /** A primary-button click, or a primary pointerdown from our synthetic pointer (spec 02 §6). */

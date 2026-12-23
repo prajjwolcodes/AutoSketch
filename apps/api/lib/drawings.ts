@@ -3,12 +3,12 @@
 // and then cached for the life of the server instance.
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import type { AliasTable, CategoryData, DataIndex, QDDrawing } from "@autosketch/shared";
+import type { AliasFile, CategoryData, DataIndex, QDDrawing } from "@autosketch/shared";
 import aliasesJson from "../data/aliases.json";
 import indexJson from "../public/data/index.json";
 
 export const index: DataIndex = indexJson;
-export const aliases: AliasTable = aliasesJson;
+export const aliases: AliasFile = aliasesJson;
 export const categories: readonly string[] = index.categories.map((c) => c.name);
 const slugs = new Map(index.categories.map((c) => [c.name, c.slug]));
 

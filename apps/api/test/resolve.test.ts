@@ -49,13 +49,13 @@ describe("GET /api/v1/resolve: 400s", () => {
 
 describe("GET /api/v1/resolve: results", () => {
   it("answers each entry in order, duplicates kept, with day-long CDN caching", async () => {
-    const response = await get(words("puppet", "cat", "Kittens", "cat"));
+    const response = await get(words("xyzzy", "cat", "Kittens", "cat"));
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toMatch(/^application\/json/);
     expect(response.headers.get("cache-control")).toBe("public, s-maxage=86400");
     expect(await body(response)).toEqual({
       results: [
-        { word: "puppet", drawable: false, source: null },
+        { word: "xyzzy", drawable: false, source: null },
         { word: "cat", drawable: true, source: "quickdraw", category: "cat", via: "exact" },
         { word: "Kittens", drawable: true, source: "quickdraw", category: "cat", via: "plural" },
         { word: "cat", drawable: true, source: "quickdraw", category: "cat", via: "exact" },
@@ -64,11 +64,11 @@ describe("GET /api/v1/resolve: results", () => {
   });
 
   it("trims each entry and echoes it trimmed, skipping empty entries", async () => {
-    const result = await body(await get("?words=%20polar%20bear%20,,The%20Eiffel%20Tower,"));
+    const result = await body(await get("?words=%20Yogi%20Bear%20,,The%20Eiffel%20Tower,"));
     expect(result).toEqual({
       results: [
         {
-          word: "polar bear",
+          word: "Yogi Bear",
           drawable: true,
           source: "quickdraw",
           category: "bear",
@@ -98,11 +98,12 @@ describe("GET /api/v1/resolve: results", () => {
     ]);
   });
 
-  it("answers a denied word as not drawable", async () => {
-    expect(await body(await get(words("sea lion", "sea lions")))).toEqual({
+  it("answers a word on the alias file's deny list, and its plural, as not drawable", async () => {
+    expect(aliases.deny).toContain("corn dog");
+    expect(await body(await get(words("corn dog", "corn dogs")))).toEqual({
       results: [
-        { word: "sea lion", drawable: false, source: null },
-        { word: "sea lions", drawable: false, source: null },
+        { word: "corn dog", drawable: false, source: null },
+        { word: "corn dogs", drawable: false, source: null },
       ],
     });
   });
@@ -141,9 +142,14 @@ describe("GET /api/v1/resolve agrees with /api/v1/drawing", () => {
       await drawing(new Request(`https://api.test/api/v1/drawing?word=${encodeURIComponent(word)}`))
     ).json()) as DrawingResponse;
 
-  it("for every category, alias key and deny entry", async () => {
-    const all = [...categories, ...Object.keys(aliases.aliases), ...aliases.deny];
-    expect(all.length).toBeGreaterThan(345);
+  it("for every category, alias key of both kinds and deny entry", async () => {
+    const all = [
+      ...categories,
+      ...Object.keys(aliases.aliases),
+      ...Object.keys(aliases.icons),
+      ...aliases.deny,
+    ];
+    expect(all.length).toBeGreaterThan(1500);
     for (let i = 0; i < all.length; i += MAX_RESOLVE_WORDS) {
       const batch = all.slice(i, i + MAX_RESOLVE_WORDS);
       const { results } = await body(await get(words(...batch)));
@@ -154,7 +160,7 @@ describe("GET /api/v1/resolve agrees with /api/v1/drawing", () => {
           expect(result, result.word).toEqual({
             word: result.word,
             drawable: true,
-            source: "quickdraw",
+            source: expected.source,
             category: expected.category,
             via: expected.via,
           });

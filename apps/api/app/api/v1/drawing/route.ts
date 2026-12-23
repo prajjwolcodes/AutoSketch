@@ -5,11 +5,12 @@ import {
   type AllDrawingsResponse,
   type DrawingResponse,
   type MatchedFields,
+  type OtherDrawing,
   type QDDrawing,
   type WordMatch,
 } from "@autosketch/shared";
 import { allDrawings, loadCategory, pickDrawing } from "../../../../lib/drawings";
-import { loadIcon, setAttribution } from "../../../../lib/icons";
+import { loadIcons, setAttribution } from "../../../../lib/icons";
 import { badRequest, isEnglish, matchWord, tooLong } from "../../../../lib/words";
 
 /** A random pick, so CDN caching stays short. */
@@ -32,12 +33,19 @@ export async function GET(request: Request): Promise<Response> {
   const match = matchWord(word);
   if (match === null) return ok({ matched: false, word, reason: "no-category" });
 
-  const { found, drawings, pick } =
-    match.source === "icons" ? await iconMatch(word, match.key) : await quickDrawMatch(word, match);
-  return all ? ok({ ...found, drawings: drawings() }) : ok({ ...found, drawing: pick() });
+  const { found, drawings, pick, others } =
+    match.source === "icons" ? await iconMatch(word, match) : await quickDrawMatch(word, match);
+  if (!all) return ok({ ...found, drawing: pick() });
+  const more = others();
+  return ok({ ...found, drawings: drawings(), ...(more.length === 0 ? {} : { others: more }) });
 }
 
-type Found = { found: MatchedFields; drawings: () => QDDrawing[]; pick: () => QDDrawing };
+type Found = {
+  found: MatchedFields;
+  drawings: () => QDDrawing[];
+  pick: () => QDDrawing;
+  others: () => OtherDrawing[];
+};
 
 async function quickDrawMatch(
   word: string,
@@ -55,23 +63,36 @@ async function quickDrawMatch(
     },
     drawings: () => allDrawings(data),
     pick: () => pickDrawing(data),
+    others: () => [],
   };
 }
 
-/** One drawing per key: `all=1` lists it alone, and a pick is always it. */
-async function iconMatch(word: string, key: string): Promise<Found> {
-  const { drawing, set } = await loadIcon(key);
+/**
+ * An icon word's first drawing is the answer: `all=1` lists it alone in `drawings`, and a pick is
+ * always it. The further ones go in `others`, which extensions up to 0.2.0 ignore (spec 04 §4).
+ */
+async function iconMatch(
+  word: string,
+  match: Extract<WordMatch, { source: "icons" }>,
+): Promise<Found> {
+  const { first, others } = await loadIcons(match.keys);
   return {
     found: {
       matched: true,
       word,
-      category: `${ICON_CATEGORY_PREFIX}${key}` as const,
-      via: "icon",
+      category: `${ICON_CATEGORY_PREFIX}${match.key}` as const,
+      via: match.via,
       source: "icons",
-      attribution: set.attribution,
-      set: setAttribution(set),
+      attribution: first.set.attribution,
+      set: setAttribution(first.set),
     },
-    drawings: () => [drawing],
-    pick: () => drawing,
+    drawings: () => [first.drawing],
+    pick: () => first.drawing,
+    others: () =>
+      others().map(({ drawing, set }) => ({
+        drawing,
+        attribution: set.attribution,
+        set: setAttribution(set),
+      })),
   };
 }

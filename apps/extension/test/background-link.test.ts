@@ -1,7 +1,8 @@
 // T6.1: the content script's messages to the background, including after the extension was
 // reloaded or updated under the page (an orphaned content script).
 import type { ExtensionMessage, Status } from "@autosketch/shared";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeBrowser } from "wxt/testing/fake-browser";
 import { createBackgroundLink, ORPHANED_ERROR } from "../src/content/background-link";
 
 const idle: Status = { kind: "idle" };
@@ -33,6 +34,12 @@ describe("createBackgroundLink", () => {
     ]);
   });
 
+  it("asks for another drawing with another: true (T9.2)", async () => {
+    const { sent, link } = setup(async () => ({ error: "x" }));
+    await link.getDrawing("cat", { another: true });
+    expect(sent.mock.calls).toEqual([[{ type: "GET_DRAWING", word: "cat", another: true }]]);
+  });
+
   it("a STATUS that fails, by rejecting or by throwing at once, is dropped", async () => {
     const rejecting = setup(() => Promise.reject(new Error("worker restarting")));
     expect(() => rejecting.link.reportStatus(idle)).not.toThrow();
@@ -57,5 +64,42 @@ describe("createBackgroundLink", () => {
     expect(await link.getDrawing("cat")).toEqual({ error: ORPHANED_ERROR });
     expect(await link.resolveWords(["cat"])).toEqual({ error: ORPHANED_ERROR });
     expect(sent.mock.calls).toEqual([]);
+  });
+});
+
+describe("onDrawAnother (spec 01, T9.2)", () => {
+  beforeEach(() => fakeBrowser.reset());
+  afterEach(() => vi.restoreAllMocks());
+  const { onMessage } = fakeBrowser.runtime;
+  /** What the listeners return for the message. */
+  const receive = (message: unknown) => onMessage.trigger(message, {}, () => {});
+
+  it("calls the listener for DRAW_ANOTHER only, until unsubscribed", async () => {
+    const { link } = setup(async () => undefined);
+    const listener = vi.fn();
+    const stop = link.onDrawAnother(listener);
+    for (const other of [null, "DRAW_ANOTHER", {}, { type: "GET_STATUS" }]) {
+      await receive(other);
+    }
+    expect(listener).not.toHaveBeenCalled();
+    // Nothing to answer with: the background expects no reply.
+    expect(await receive({ type: "DRAW_ANOTHER" })).toEqual([undefined]);
+    expect(listener).toHaveBeenCalledTimes(1);
+    stop();
+    expect(onMessage.hasListeners()).toBe(false);
+  });
+
+  it("orphaned: listens to nothing, and unsubscribing can't throw into the page", () => {
+    const { ctx, link } = setup(async () => undefined);
+    const stop = link.onDrawAnother(() => {});
+    vi.spyOn(onMessage, "removeListener").mockImplementation(() => {
+      throw new Error("Extension context invalidated.");
+    });
+    expect(stop).not.toThrow();
+    vi.restoreAllMocks();
+    fakeBrowser.reset();
+    ctx.isInvalid = true;
+    link.onDrawAnother(() => {})();
+    expect(onMessage.hasListeners()).toBe(false);
   });
 });

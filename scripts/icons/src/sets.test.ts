@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { iconKey } from "./match";
+import { iconKey } from "@autosketch/shared";
 import { buildCleanIndex, refuseSet, type IconSet, type IconifyInfo } from "./sets";
 
 const body = '<path d="M0 0h1"/>';
@@ -27,13 +27,16 @@ function fakeSet(
 describe("refuseSet", () => {
   it("accepts the permissive licences and refuses the rest, logos and colour sets", () => {
     expect(refuseSet(info)).toBeNull();
-    for (const spdx of ["ISC", "Apache-2.0", "CC-BY-4.0", "CC0-1.0"]) {
+    for (const spdx of ["ISC", "Apache-2.0", "CC-BY-3.0", "CC-BY-4.0", "CC0-1.0"]) {
       expect(refuseSet({ ...info, license: { title: spdx, spdx } })).toBeNull();
     }
     expect(refuseSet({ ...info, license: { title: "GPL", spdx: "GPL-3.0" } })).toMatch(/allowlist/);
     expect(refuseSet({ ...info, license: { title: "CC BY-SA", spdx: "CC-BY-SA-4.0" } })).toMatch(
       /allowlist/,
     );
+    for (const spdx of ["CC-BY-SA-3.0", "CC-BY-NC-3.0", "CC-BY-ND-3.0", "OFL-1.1"]) {
+      expect(refuseSet({ ...info, license: { title: spdx, spdx } }), spdx).toMatch(/allowlist/);
+    }
     expect(refuseSet({ ...info, license: { title: "Custom" } })).toMatch(/no SPDX/);
     expect(refuseSet({ ...info, category: "Logos" })).toMatch(/brand/);
     expect(refuseSet({ ...info, palette: true })).toMatch(/multicolour/);
@@ -56,6 +59,17 @@ describe("buildCleanIndex", () => {
     expect([...buildCleanIndex(set, { prefix: "fake", styles: [""] }).keys()]).toEqual([
       "apple",
       "cat",
+    ]);
+  });
+
+  it("knows MDI's brand category, and no other category that only mentions brands", () => {
+    const set = fakeSet(
+      { twitch: {}, cat: {}, sign: {} },
+      { metadata: { categories: { "Brand / Logo": ["twitch"], "Branding ideas": ["sign"] } } },
+    );
+    expect([...buildCleanIndex(set, { prefix: "fake", styles: [""] }).keys()]).toEqual([
+      "cat",
+      "sign",
     ]);
   });
 

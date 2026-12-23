@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { DEFAULT_API_BASE } from "../src/api-base";
 import welcomeHtml from "../src/entrypoints/welcome/index.html?raw";
-import { iconCreditText } from "../src/popup/credits";
+import { iconArtists, iconCreditText } from "../src/popup/credits";
 import { stubCommands } from "./fixtures/browser-stubs";
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -41,14 +41,15 @@ describe("welcome page", () => {
     expect(text()).toContain("ON badge");
   });
 
-  it("says what it can draw: about 760 words, the green outline, Combination (T8.12)", () => {
+  it("says what it can draw: how many words, the green outline, Combination, another", () => {
     const how = document.querySelector("#how-heading")?.parentElement?.textContent ?? "";
     const said = how.replace(/\s+/g, " ");
-    expect(said).toContain("It can draw about 760 of skribbl.io's words.");
-    expect(said).toContain("about half of your turns offer one it can draw");
+    expect(said).toContain("It can draw about 2,550 of skribbl.io's 3,700 words.");
+    expect(said).toContain("about 97% of your turns offer one it can draw");
     expect(said).toContain("it outlines those in green. You still pick the word.");
     expect(said).toContain("In Combination mode it draws both words side by side");
-    expect(said).not.toContain("345");
+    expect(said).toContain("click Draw another above the canvas, or press Alt+Shift+S");
+    expect(said).not.toContain("760");
   });
 
   it("warns that other players can report bots and to check skribbl.io's rules", () => {
@@ -69,12 +70,11 @@ describe("welcome page", () => {
     ).toBe("CC BY 4.0");
   });
 
-  it("credits the icon sets, with a link to their licences (spec 08 §6)", async () => {
-    // Without the script, the markup's own text: it must say what the popup says.
-    const credits = () => document.querySelector("#icon-credits")?.textContent;
-    expect(credits()).toBe(iconCreditText());
+  it("credits the icon sets and artists as the popup does, with their licences (spec 08 §6)", async () => {
     await runScript();
-    expect(credits()).toBe(iconCreditText());
+    expect(document.querySelector("#icon-credits")?.textContent).toBe(iconCreditText());
+    expect(document.querySelector(".about #icon-artists")?.textContent).toBe(iconArtists().text);
+    expect(iconArtists().text).toContain("Lorc (");
     const link = document.querySelector<HTMLAnchorElement>(".about #icon-licences")!;
     expect(link.textContent).toBe("Licences");
     expect(link.href).toBe(`${DEFAULT_API_BASE}/data/icons/NOTICE.txt`);
@@ -93,10 +93,14 @@ describe("welcome page", () => {
     expect(link.href).toBe("http://localhost:3001/data/icons/NOTICE.txt");
   });
 
-  it("shows the shortcut the browser has for the command", async () => {
-    stubCommands([{ name: "toggle-bot", shortcut: "Ctrl+Shift+9" }]);
+  it("shows the shortcut the browser has for each command", async () => {
+    stubCommands([
+      { name: "toggle-bot", shortcut: "Ctrl+Shift+9" },
+      { name: "draw-another", shortcut: "Ctrl+Shift+8" },
+    ]);
     await runScript();
     expect(document.querySelector("#shortcut")?.textContent).toBe("Ctrl+Shift+9");
+    expect(document.querySelector("#shortcut-another")?.textContent).toBe("Ctrl+Shift+8");
   });
 
   it("T6.1: commands that can't be read leave the default, with no unhandled rejection", async () => {

@@ -41,25 +41,42 @@ export type SetConfig = {
   styles: readonly string[];
   /** Style suffixes the set doesn't list in its metadata (Tabler's "-filled" variants). */
   extraStyleSuffixes?: readonly string[];
+  /** Only the names on data/allow.json are used (src/allow.ts, spec 08 §2). */
+  allowListOnly?: boolean;
+  /** Who to credit, where the set's own `author` isn't the artists. */
+  author?: string;
 };
 
 /**
- * The sets, in priority order (spec 08 §1, approved 2026-12-22). Material Symbols was compared and
- * left out; to compare it again, pass it with --extra (its outline style needs
- * `{ prefix: "material-symbols", styles: ["outline", ""] }`).
+ * The sets, in priority order (spec 08 §1): the first three approved 2026-12-22, the rest
+ * 2026-12-23 (v1.2). New ones go last, so a name an earlier set has keeps its first picture.
+ * Material Symbols was compared and left out; to compare it again, pass it with --extra (its
+ * outline style needs `{ prefix: "material-symbols", styles: ["outline", ""] }`).
  */
 export const SETS: readonly SetConfig[] = [
   { prefix: "tabler", styles: [""], extraStyleSuffixes: ["filled"] },
   { prefix: "lucide", styles: [""] },
   { prefix: "ph", styles: [""] },
+  { prefix: "fluent-emoji-high-contrast", styles: [""] },
+  // An interface set: about half of its icons for list words were pictures of the word.
+  { prefix: "mdi", styles: [""], allowListOnly: true },
+  // Iconify's author is the project; its licence asks for the artists (license.txt names 35).
+  { prefix: "game-icons", styles: [""], author: "Lorc, Delapouite and contributors" },
 ];
 
 /** SPDX ids we accept (spec 08 §1): permissive, and attribution at most. */
-export const PERMISSIVE_LICENCES = new Set(["MIT", "ISC", "Apache-2.0", "CC-BY-4.0", "CC0-1.0"]);
+export const PERMISSIVE_LICENCES = new Set([
+  "MIT",
+  "ISC",
+  "Apache-2.0",
+  "CC-BY-3.0",
+  "CC-BY-4.0",
+  "CC0-1.0",
+]);
 /** Iconify collection categories that are logos only; never used. */
 const BRAND_SET_CATEGORIES = new Set(["Logos"]);
-/** Category names inside a set that hold brand marks. */
-const BRAND_CATEGORY = /^(brands?|logos?)$/i;
+/** Category names inside a set that hold brand marks: "Brands", "Logos", MDI's "Brand / Logo". */
+const BRAND_CATEGORY = /^(brands?|logos?|brand \/ logo)$/i;
 
 /** Why a set can't be used, or null if it can. Checked against the set's own metadata. */
 export function refuseSet(info: IconifyInfo): string | null {

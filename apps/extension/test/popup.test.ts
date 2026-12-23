@@ -15,10 +15,14 @@ import iconIndexText from "../../api/public/data/icons/index.json?raw";
 import popupHtml from "../src/entrypoints/popup/index.html?raw";
 import { MISSED_KEY } from "../src/background/missed";
 import { STATUS_KEY } from "../src/background/status";
-import { ICON_CREDITS } from "../src/popup/credits";
+import { ICON_CREDITS, iconArtists, iconCreditText } from "../src/popup/credits";
 import { browserPopupDeps, mountPopup, toMs, type PopupDeps } from "../src/popup/popup";
 import { readSettings, watchSettings, writeSettings } from "../src/settings";
 import { replace, stubTabsCreate, stubTabsQueryOnce } from "./fixtures/browser-stubs";
+
+/** What the API serves, and the artists it credits by name. */
+const index = JSON.parse(iconIndexText) as IconIndex;
+const artists = () => index.sets.flatMap(({ authors = [] }) => authors);
 
 /** Lets storage.onChanged listeners and pending writes run. */
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -44,6 +48,11 @@ function change(element: HTMLInputElement | HTMLSelectElement, value?: string): 
   element.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
+const DEFAULT_SHORTCUTS: Record<string, string> = {
+  "toggle-bot": "Alt+Shift+D",
+  "draw-another": "Alt+Shift+S",
+};
+
 type Harness = {
   deps: PopupDeps;
   emitStatus(status: Status): void;
@@ -56,7 +65,8 @@ async function mount(
     settings?: Partial<Settings>;
     status?: Status;
     tabOpen?: boolean;
-    shortcut?: string;
+    /** By command; one left out has the manifest's default. */
+    shortcuts?: Record<string, string>;
     missed?: MissedWord[] | "fails";
     copy?: "fails";
     clear?: ClearMissedWordsReply | "rejects";
@@ -75,7 +85,7 @@ async function mount(
       return () => statusListeners.delete(listener);
     },
     skribblTabOpen: async () => options.tabOpen ?? true,
-    getShortcut: async () => options.shortcut ?? "Alt+Shift+D",
+    getShortcut: async (command) => ({ ...DEFAULT_SHORTCUTS, ...options.shortcuts })[command]!,
     openShortcutSettings: vi.fn(),
     getMissedWords: async () => {
       if (options.missed === "fails") throw new Error("storage unavailable");
@@ -127,6 +137,7 @@ describe("popup: first render", () => {
     expect(statusText()).toBe("AutoSketch is off");
     expect(progress().hidden).toBe(true);
     expect($("#shortcut").textContent).toBe("Alt+Shift+D");
+    expect($("#shortcut-another").textContent).toBe("Alt+Shift+S");
   });
 
   it("shows other stored settings", async () => {
@@ -158,15 +169,24 @@ describe("popup: first render", () => {
     expect(toggle().getAttribute("aria-label")).not.toBe("");
   });
 
-  it("an empty shortcut reads 'not set'", async () => {
-    await mount({ shortcut: "" });
+  it("each command shows its own shortcut; an empty one reads 'not set'", async () => {
+    await mount({ shortcuts: { "toggle-bot": "" } });
     expect($("#shortcut").textContent).toBe("not set");
+    expect($("#shortcut-another").textContent).toBe("Alt+Shift+S");
+    loadMarkup();
+    await mount({ shortcuts: { "draw-another": "Ctrl+Shift+9" } });
+    expect($("#shortcut").textContent).toBe("Alt+Shift+D");
+    expect($("#shortcut-another").textContent).toBe("Ctrl+Shift+9");
   });
 
   it("credits the icon sets in About, with a link to their licences (spec 08 §6)", async () => {
     await mount();
     const about = $<HTMLElement>(".about");
-    expect(about.textContent).toContain("Icons: Tabler Icons (MIT), Lucide (ISC), Phosphor (MIT).");
+    expect(about.textContent).toContain(
+      "Icons: Tabler Icons (MIT), Lucide (ISC), Phosphor (MIT), Fluent Emoji High Contrast (MIT), " +
+        "Material Design Icons (Apache-2.0), " +
+        `Game Icons by Delapouite, Lorc and ${artists().length - 2} others (CC BY 3.0).`,
+    );
     const link = $<HTMLAnchorElement>("#icon-licences");
     expect(link.textContent).toBe("Licences");
     expect(link.href).toBe("https://api.test/data/icons/NOTICE.txt");
@@ -174,10 +194,59 @@ describe("popup: first render", () => {
     expect(link.rel).toBe("noreferrer");
   });
 
-  it("lists exactly the icon sets the API serves, in order (icons/index.json)", () => {
-    const index = JSON.parse(iconIndexText) as IconIndex;
-    expect(ICON_CREDITS.map((c) => ({ ...c }))).toEqual(
-      index.sets.map(({ prefix, name, licence }) => ({ prefix, name, licence })),
+  it("names every artist whose licence asks for it, with how many icons, collapsed", async () => {
+    await mount();
+    const list = $<HTMLDetailsElement>(".about details");
+    expect(list.open).toBe(false);
+    expect(list.querySelector("summary")?.textContent).toBe(`Icon artists (${artists().length})`);
+    const names = $("#icon-artists").textContent ?? "";
+    expect(names).toMatch(/^Icons made by Delapouite \(\d,\d{3}\), Lorc \(\d,\d{3}\), .+\.$/);
+    for (const { name, icons, licence } of artists()) {
+      const count = icons.toLocaleString("en-US");
+      expect(names).toContain(`${name} (${count}${licence === undefined ? "" : ", CC0"})`);
+    }
+  });
+
+  it("words the credit by the number of artists", () => {
+    const by = (...names: string[]) =>
+      iconCreditText([
+        { name: "Set", licence: "CC-BY-4.0", authors: names.map((name) => ({ name, icons: 1 })) },
+      ]);
+    expect(by()).toBe("Icons: Set (CC BY 4.0).");
+    expect(by("Ann")).toBe("Icons: Set by Ann (CC BY 4.0).");
+    expect(by("Ann", "Bea")).toBe("Icons: Set by Ann and Bea (CC BY 4.0).");
+    expect(by("Ann", "Bea", "Cy")).toBe("Icons: Set by Ann, Bea and Cy (CC BY 4.0).");
+    expect(by("Ann", "Bea", "Cy", "Di")).toBe("Icons: Set by Ann, Bea and 2 others (CC BY 4.0).");
+    const mixed = [
+      { name: "One", licence: "MIT" },
+      { name: "Two", licence: "CC-BY-3.0", authors: [{ name: "Ann", icons: 1200 }] },
+      {
+        name: "Three",
+        licence: "CC-BY-4.0",
+        authors: [{ name: "Bea", icons: 2, licence: "CC0-1.0" }],
+      },
+    ];
+    expect(iconArtists(mixed)).toEqual({
+      count: 2,
+      text: "Icons made by Ann (1,200), Bea (2, CC0).",
+    });
+  });
+
+  it("lists exactly the icon sets and artists the API serves, in order (icons/index.json)", () => {
+    expect(ICON_CREDITS).toEqual(
+      index.sets.map(({ name, licence, authors }) => ({
+        name,
+        licence,
+        ...(authors === undefined
+          ? {}
+          : {
+              authors: authors.map(({ name, icons, licence }) => ({
+                name,
+                icons,
+                ...(licence === undefined ? {} : { licence }),
+              })),
+            }),
+      })),
     );
   });
 
@@ -436,9 +505,10 @@ describe("popup: errors (T6.1)", () => {
     expect(statusText()).toBe("Waiting for your turn…");
   });
 
-  it("a shortcut that can't be read leaves the default", async () => {
+  it("shortcuts that can't be read leave the defaults", async () => {
     await mountWith({ getShortcut: () => Promise.reject(new Error("no commands")) });
     expect($("#shortcut").textContent).toBe("Alt+Shift+D");
+    expect($("#shortcut-another").textContent).toBe("Alt+Shift+S");
   });
 
   it("a failed write whose re-read fails too keeps what it showed before the change", async () => {

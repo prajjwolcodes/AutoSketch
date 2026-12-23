@@ -1,14 +1,17 @@
 // The automatic filter (docs/specs/08-icon-source.md §2): icons that stand for something as a
-// symbol (arrows, letters, UI…) and icons with lettering in them are never used. What is left goes
-// to the review by eye (§8), whose rejects are in review/deny.json.
+// symbol (arrows, letters, UI…) and icons with lettering in them are never used, except the names
+// data/allow.json lets through. What is left goes to the review by eye (§8), whose rejects are in
+// review/deny.json.
 import { readFile } from "node:fs/promises";
+import type { AllowList } from "./allow";
 import type { UpstreamMeta } from "./upstream";
 
 /**
  * Per set, the upstream categories that hold symbols, notation and interface glyphs rather than
  * pictures of things. An icon is excluded when **every** category it has is on its set's list, so
- * one also filed under a concrete category ("objects", "food-beverage") stays. Tabler gives each
- * icon one category, Lucide and Phosphor several.
+ * one also filed under a concrete category ("objects", "food-beverage") stays. Tabler and Fluent
+ * give each icon one category, Lucide and Phosphor several. Material Design Icons needs no list, as
+ * its names are picked one by one (data/allow.json), and Game Icons has no categories.
  */
 export const SYMBOLIC_CATEGORIES: Readonly<Record<string, readonly string[]>> = {
   tabler: [
@@ -47,6 +50,7 @@ export const SYMBOLIC_CATEGORIES: Readonly<Record<string, readonly string[]>> = 
     "text",
   ],
   ph: ["arrows", "brands", "editor", "system"],
+  "fluent-emoji-high-contrast": ["Flags", "Symbols"],
 };
 
 /**
@@ -81,20 +85,29 @@ const LETTERING_WORDS = new Set([
   "text",
   "trademark",
   "translate",
+  "type",
   "typography",
   // currency signs, which are letters or letter-like
   "bitcoin",
+  "cent",
   "currency",
   "dollar",
+  "dram",
   "euro",
   "franc",
   "lira",
+  "monero",
+  "naira",
   "peso",
+  "pound",
   "ruble",
   "rupee",
+  "taka",
+  "tenge",
   "yen",
   "yuan",
   // Greek letters
+  "lambda",
   "omega",
   "pi",
   "sigma",
@@ -103,15 +116,19 @@ const LETTERING_WORDS = new Set([
   "api",
   "ar",
   "atm",
+  "celsius",
   "css",
   "csv",
   "doc",
+  "fahrenheit",
   "gif",
   "hd",
   "html",
+  "http",
   "jpg",
   "js",
   "json",
+  "lte",
   "nft",
   "pdf",
   "png",
@@ -128,8 +145,8 @@ const LETTERING_WORDS = new Set([
   "zip",
 ]);
 
-/** Names whose single letter describes a shape, not lettering. */
-const LETTER_SHAPES = new Set(["t-shirt", "u-turn", "x-ray"]);
+/** Names whose single letter is a shape or part of the word, not lettering. */
+const LETTER_NAMES = new Set(["jack-o-lantern", "t-rex", "t-shirt", "u-turn", "x-ray"]);
 
 /**
  * The token of an icon name that shows it has lettering, or null. A number as the last of several
@@ -139,7 +156,7 @@ const LETTER_SHAPES = new Set(["t-shirt", "u-turn", "x-ray"]);
 export function letteringToken(icon: string): string | null {
   const tokens = icon.split("-");
   for (const [i, token] of tokens.entries()) {
-    if (/^[a-z]$/.test(token) && !LETTER_SHAPES.has(icon)) return token;
+    if (/^[a-z]$/.test(token) && !LETTER_NAMES.has(icon)) return token;
     if (/^\d+$/.test(token) && (tokens.length === 1 || i < tokens.length - 1)) return token;
     if (/^\d+x\d+$/.test(token)) continue;
     if (/^\d+[a-z]+$/.test(token) || /^[a-z]{1,2}\d+$/.test(token)) return token;
@@ -151,11 +168,12 @@ export function letteringToken(icon: string): string | null {
 export type Exclusion =
   { kind: "category"; categories: string[] } | { kind: "lettering"; why: string };
 
-export type IconFilter = (prefix: string, icon: string) => Exclusion | null;
+/** Why an icon is dropped under the clean name it is used for, or null. */
+export type IconFilter = (prefix: string, icon: string, name: string) => Exclusion | null;
 
 /**
  * `data/lettering.json`: icons with letters or digits that their names don't show, found by
- * looking at every candidate for a list word, `"<set>:<icon>": "<what it shows>"`.
+ * looking at every icon the other rules leave, `"<set>:<icon>": "<what it shows>"`.
  */
 export type LetteringList = Record<string, string>;
 
@@ -178,16 +196,21 @@ export async function readLetteringList(): Promise<LetteringList> {
 /**
  * The filter for the given sets. A set without upstream metadata (a set compared with --extra)
  * gets only the lettering rules; an icon its upstream doesn't list keeps no category, so only the
- * lettering rules apply to it either.
+ * lettering rules apply to it either. A name on the allow list passes the category rule.
  */
 export function makeFilter(
   upstream: Readonly<Record<string, UpstreamMeta>>,
   lettering: LetteringList,
+  allow: AllowList = new Set(),
 ): IconFilter {
-  return (prefix, icon) => {
+  return (prefix, icon, name) => {
     const symbolic = SYMBOLIC_CATEGORIES[prefix] ?? [];
     const categories = upstream[prefix]?.icons.get(icon)?.categories ?? [];
-    if (categories.length > 0 && categories.every((c) => symbolic.includes(c))) {
+    if (
+      categories.length > 0 &&
+      categories.every((c) => symbolic.includes(c)) &&
+      !allow.has(`${prefix}:${name}`)
+    ) {
       return { kind: "category", categories };
     }
     const listed = lettering[`${prefix}:${icon}`];

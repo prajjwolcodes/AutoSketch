@@ -1,8 +1,10 @@
 // Getting drawings from the API for the content script (docs/specs/01-architecture.md "Background
 // worker", spec 03 §6, spec 04 §4). The first time a word comes up, the background fetches every
 // drawing of its category (`all=1`) and keeps them for the session. Each turn then gets one picked
-// at random from those not used yet, so a category's 30 drawings all come up before any repeats.
-// The cache is mirrored to chrome.storage.session because MV3 workers are stopped when idle.
+// at random from those not used yet, so a category's 30 drawings all come up before any repeats. An
+// icon word's few drawings have an order instead: a turn starts with the first, and "Draw another"
+// goes through the rest (T9.2). The cache is mirrored to chrome.storage.session because MV3 workers
+// are stopped when idle.
 import {
   ICON_CATEGORY_PREFIX,
   normalizeWord,
@@ -20,7 +22,7 @@ export type SessionArea = {
   set(items: Record<string, unknown>): Promise<void>;
 };
 
-/** Each cached category's drawings and attribution, oldest first. Written when that list changes. */
+/** Each cached category's drawings and credits, oldest first. Written when that list changes. */
 export const CATEGORIES_KEY = "drawing-categories";
 /** Which category each word resolved to, and which drawings are still unused. Written every pick. */
 export const PICKS_KEY = "drawing-picks";
@@ -44,12 +46,16 @@ export type Drawability = { drawable: boolean; source: SourceKind | null };
 type NoMatch = Extract<DrawingResponse, { matched: false }>;
 /** What a word resolved to. A no-match keeps its reason; the word is echoed from each request. */
 type WordEntry = { category: string; via: MatchVia } | { reason: NoMatch["reason"] };
+/** A drawing with its own credit: an icon word's can come from different sets (spec 04 §4). */
+type Credited = { drawing: QDDrawing; attribution: string };
 type Category = {
   drawings: QDDrawing[];
   attribution: string;
-  /** Indexes into `drawings` not picked in the current round. */
+  /** An icon word's further drawings, in the order "Draw another" goes through them. */
+  others: Credited[];
+  /** Indexes into `drawings` not picked in the current round. Quick, Draw! only. */
   unused: number[];
-  /** The last index picked, so a new round doesn't start with it. */
+  /** The last index picked: from `drawings`, then `others`. */
   last: number | null;
 };
 type Cache = { categories: Map<string, Category>; words: Map<string, WordEntry> };
@@ -65,7 +71,8 @@ export type DrawingSourceOptions = {
 };
 
 export type DrawingSource = {
-  get(word: string): Promise<GetDrawingReply>;
+  /** `another`: a different drawing than the word got last, if it has one ("Draw another"). */
+  get(word: string, options?: { another?: boolean }): Promise<GetDrawingReply>;
   /** What the cache already knows about the word (by `normalizeWord`), without fetching; else null. */
   known(word: string): Promise<Drawability | null>;
 };
@@ -96,15 +103,22 @@ export function createDrawingSource({
     return isAllDrawingsResponse(body) ? body : { error: API_ERRORS.unexpected };
   }
 
-  function pick(category: Category): QDDrawing {
-    const { unused } = category;
-    if (unused.length === 0) unused.push(...category.drawings.keys()); // a new round
-    let i = Math.floor(random() * unused.length);
-    // Only at a round's start can this be the drawing just drawn: take the next one instead.
-    if (unused[i] === category.last) i = (i + 1) % unused.length;
-    const [index = 0] = unused.splice(i, 1);
+  /** Spec 03 §6. In Quick, Draw!'s rounds "another" is simply the next pick. */
+  function pick(category: Category, ordered: boolean, another: boolean): Credited {
+    const { drawings, attribution, others, unused } = category;
+    const all = [...drawings.map((drawing) => ({ drawing, attribution })), ...others];
+    let index: number;
+    if (ordered) {
+      index = another && category.last !== null ? (category.last + 1) % all.length : 0;
+    } else {
+      if (unused.length === 0) unused.push(...drawings.keys()); // a new round
+      let i = Math.floor(random() * unused.length);
+      // Only at a round's start can this be the drawing just drawn: take the next one instead.
+      if (unused[i] === category.last) i = (i + 1) % unused.length;
+      index = unused.splice(i, 1)[0] ?? 0;
+    }
     category.last = index;
-    return category.drawings[index] as QDDrawing;
+    return all[index] as Credited;
   }
 
   /** Adds a fetched category; drops the oldest beyond the limit, and the words that led to it. */
@@ -112,6 +126,7 @@ export function createDrawingSource({
     known.categories.set(reply.category, {
       drawings: reply.drawings,
       attribution: reply.attribution,
+      others: (reply.others ?? []).map(({ drawing, attribution }) => ({ drawing, attribution })),
       unused: reply.drawings.map((_, i) => i),
       last: null,
     });
@@ -126,7 +141,10 @@ export function createDrawingSource({
 
   function saveCategories({ categories }: Cache): Promise<void> {
     const items = Object.fromEntries(
-      [...categories].map(([name, { drawings, attribution }]) => [name, { drawings, attribution }]),
+      [...categories].map(([name, { drawings, attribution, others }]) => [
+        name,
+        { drawings, attribution, others },
+      ]),
     );
     return session.set({ [CATEGORIES_KEY]: items }).catch(() => {});
   }
@@ -147,7 +165,7 @@ export function createDrawingSource({
       if ("reason" in entry) return { drawable: false, source: null };
       return { drawable: true, source: sourceOf(entry.category) };
     },
-    async get(word) {
+    async get(word, { another = false } = {}) {
       const known = await (cache ??= readMirror(session));
       const key = normalizeWord(word);
       let entry = known.words.get(key);
@@ -174,17 +192,18 @@ export function createDrawingSource({
       // Dropping a category drops its words too, so a known word always has its category.
       const category = known.categories.get(entry.category);
       if (category === undefined) throw new Error(`drawing cache: no ${entry.category}`);
-      const drawing = pick(category);
+      const source = sourceOf(entry.category);
+      const { drawing, attribution } = pick(category, source === "icons", another);
       await savePicks(known);
-      const { via } = entry;
       return {
         matched: true,
         word,
         category: entry.category,
-        via,
-        source: sourceOf(entry.category),
+        via: entry.via,
+        source,
         drawing,
-        attribution: category.attribution,
+        attribution,
+        choices: category.drawings.length + category.others.length,
       };
     },
   };
@@ -207,17 +226,23 @@ async function readMirror(session: SessionArea): Promise<Cache> {
   const { words: storedWords, picks: storedPicks } = record(items[PICKS_KEY]);
   const categories = new Map<string, Category>();
   for (const [name, value] of Object.entries(record(items[CATEGORIES_KEY]))) {
-    const { drawings, attribution } = record(value);
+    const { drawings, attribution, others = [] } = record(value);
     if (!Array.isArray(drawings) || drawings.length === 0 || !drawings.every(isDrawing)) continue;
-    if (typeof attribution !== "string") continue;
-    const isIndex = (i: unknown): i is number =>
-      typeof i === "number" && Number.isInteger(i) && i >= 0 && i < drawings.length;
+    if (typeof attribution !== "string" || !isOthers(others)) continue;
+    const isIndex =
+      (count: number) =>
+      (i: unknown): i is number =>
+        typeof i === "number" && Number.isInteger(i) && i >= 0 && i < count;
     const { unused, last } = record(record(storedPicks)[name]);
     categories.set(name, {
       drawings,
       attribution,
-      unused: Array.isArray(unused) && unused.every(isIndex) ? unused : drawings.map((_, i) => i),
-      last: isIndex(last) ? last : null,
+      others,
+      unused:
+        Array.isArray(unused) && unused.every(isIndex(drawings.length))
+          ? unused
+          : drawings.map((_, i) => i),
+      last: isIndex(drawings.length + others.length)(last) ? last : null,
     });
   }
   const words = new Map<string, WordEntry>();
@@ -252,7 +277,18 @@ function isAllDrawingsResponse(value: unknown): value is AllDrawingsResponse {
     typeof body.attribution === "string" &&
     Array.isArray(body.drawings) &&
     body.drawings.length > 0 &&
-    body.drawings.every(isDrawing)
+    body.drawings.every(isDrawing) &&
+    (body.others === undefined || isOthers(body.others))
+  );
+}
+
+function isOthers(value: unknown): value is Credited[] {
+  return (
+    Array.isArray(value) &&
+    value.every((other: unknown) => {
+      const { drawing, attribution } = record(other);
+      return isDrawing(drawing) && typeof attribution === "string";
+    })
   );
 }
 

@@ -1,15 +1,21 @@
 // Word → drawing: a Quick, Draw! category (docs/specs/04-backend-api.md §3) or an icon key
 // (docs/specs/08-icon-source.md §2), in the order of `resolveWord`.
-import type { QuickDrawVia } from "../api";
+import type { IconVia, QuickDrawVia } from "../api";
 import type { IconIndex } from "../data";
 import { normalizeWord } from "./normalize";
 
-/** The alias file, `apps/api/data/aliases.json`. Keys and entries are in normalized form. */
+/** The Quick, Draw! part of the alias file. Keys and entries are in normalized form. */
 export type AliasTable = {
   /** skribbl.io word → category name exactly as in categories.txt. */
   aliases: Record<string, string>;
   /** Words that never match, whatever a rule would give (e.g. "dog house" → "house" via rule 5). */
   deny: readonly string[];
+};
+
+/** The alias file, `apps/api/data/aliases.json`. */
+export type AliasFile = AliasTable & {
+  /** skribbl.io word (normalized) → served icon key, for words no icon is named after *(v1.2)*. */
+  icons: Record<string, string>;
 };
 
 export type Resolution = { category: string; via: QuickDrawVia };
@@ -113,8 +119,6 @@ export const ICON_CATEGORY_PREFIX = "icons:";
 export type IconKeys = {
   /** Every served key. */
   keys: ReadonlySet<string>;
-  /** Normalized words that get no icon, whatever key they would reach. */
-  deniedWords: ReadonlySet<string>;
 };
 
 /** Everything `resolveWord` looks at. */
@@ -123,6 +127,10 @@ export type WordData = {
   categories: readonly string[];
   aliases: AliasTable;
   icons: IconKeys;
+  /** The alias file's `icons`: normalized word → icon key. A key that isn't served is ignored. */
+  iconAliases: ReadonlyMap<string, string>;
+  /** Normalized words the review rejected: nothing draws them, nor their plurals (`isRejected`). */
+  deniedWords: ReadonlySet<string>;
   /**
    * A word containing this matches nothing (spec 07 §6): skribbl.io's Combination joiner, "+",
    * which the API passes. Must not be empty.
@@ -143,7 +151,7 @@ export type WordDataFiles = {
   /** `public/data/index.json` (`DataIndex`): the categories with a data file, by name. */
   index: { categories: readonly { name: string }[] };
   /** `data/aliases.json`. */
-  aliases: AliasTable;
+  aliases: AliasFile;
   /** `public/data/icons/index.json`: the served keys and the denied words. */
   icons: Pick<IconIndex, "keys" | "deniedWords">;
 };
@@ -155,15 +163,26 @@ export type WordDataFiles = {
 export function wordDataFrom(files: WordDataFiles): WordData {
   return {
     categories: files.index.categories.map((category) => category.name),
-    aliases: files.aliases,
-    icons: { keys: new Set(files.icons.keys), deniedWords: new Set(files.icons.deniedWords) },
+    aliases: { aliases: files.aliases.aliases, deny: files.aliases.deny },
+    icons: { keys: new Set(files.icons.keys) },
+    iconAliases: new Map(
+      Object.entries(files.aliases.icons).map(([word, key]) => [normalizeWord(word), key]),
+    ),
+    deniedWords: new Set(files.icons.deniedWords),
     joiner: COMBINATION_JOINER,
   };
 }
 
 export type WordMatch =
   | { source: "quickdraw"; category: string; via: QuickDrawVia }
-  | { source: "icons"; key: string; via: "icon" };
+  | {
+      source: "icons";
+      /** The key a turn's first drawing comes from. */
+      key: string;
+      /** Every served key the word's drawings come from, `key` first *(v1.2)*. */
+      keys: string[];
+      via: IconVia;
+    };
 
 /** The word as an icon key (spec 08 §2): normalized (spec 04 §3), spaces → hyphens. */
 export function iconKey(word: string): string {
@@ -186,29 +205,74 @@ export function iconKeyForms(word: string): IconKeyForm[] {
   return forms;
 }
 
-/** The first of the word's key forms that is served, or null; none for a denied word. */
-export function findIconKey(word: string, icons: IconKeys): string | null {
-  if (icons.deniedWords.has(normalizeWord(word))) return null;
-  for (const { key } of iconKeyForms(word)) if (icons.keys.has(key)) return key;
-  return null;
+/** The word's key forms that are served, in the order tried: "heart" → heart, hearts. */
+export function servedKeys(word: string, icons: IconKeys): string[] {
+  return iconKeyForms(word)
+    .map(({ key }) => key)
+    .filter((key) => icons.keys.has(key));
+}
+
+/**
+ * The icon keys aliases give the word, in the order tried: its own alias's, then its singular's and
+ * plural's (as rule 3). `resolveWord` uses the first that is served.
+ */
+export function iconAliasTargets(word: string, iconAliases: WordData["iconAliases"]): string[] {
+  const normal = normalizeWord(word);
+  return [normal, ...pluralForms(normal)].flatMap((form) => iconAliases.get(form) ?? []);
+}
+
+/**
+ * Words that look like the plural of another word but aren't: "news" isn't several of "new", nor
+ * "shorts" of "short", and several pieces of "cloth" are "cloths".
+ */
+const NOT_PLURALS: ReadonlySet<string> = new Set(["clothes", "news", "shorts"]);
+
+/**
+ * The words whose reject leaves `word` without a drawing (spec 04 §3), normalized: itself, then each
+ * one it can be the regular plural of, all of them with spaces and with hyphens. "Rings" → rings,
+ * ring; "knives" → …, knife; "T-shirt" → t-shirt, t shirt. Some are no words at all ("kniv"), and
+ * then nobody can have rejected them.
+ */
+export function rejectForms(word: string): string[] {
+  const normal = normalizeWord(word);
+  const forms = [normal];
+  if (!NOT_PLURALS.has(normal)) {
+    forms.push(...singularForms(normal));
+    if (normal.endsWith("ies")) forms.push(`${normal.slice(0, -3)}y`);
+    if (normal.endsWith("ves")) forms.push(`${normal.slice(0, -3)}f`);
+    if (normal.endsWith("ives")) forms.push(`${normal.slice(0, -3)}fe`);
+  }
+  // The game's list has both "Machu Picchu" and "Machu-Picchu".
+  const spellings = (form: string) => [form, form.replace(/-/g, " "), form.replace(/ /g, "-")];
+  return [...new Set(forms.flatMap(spellings))];
+}
+
+/** The word is rejected, spelled with spaces or hyphens, or it is the plural of a rejected word. */
+export function isRejected(word: string, deniedWords: ReadonlySet<string>): boolean {
+  return rejectForms(word).some((form) => deniedWords.has(form));
 }
 
 /**
  * What a word draws, in spec 08 §2's order:
  * 1. a word containing the Combination joiner matches nothing (the extension splits it);
- * 2. the alias file's deny list stops the Quick, Draw! rules only (inside `resolveCategory`);
- * 3. Quick, Draw! rules 1–4 (exact, alias, plural, compact);
- * 4. an icon key, unless the word is in the icon index's `deniedWords`;
- * 5. Quick, Draw! rule 5 (partial);
- * 6. null.
+ * 2. nor does a rejected word or its plural, whatever could draw it;
+ * 3. the alias file's deny list stops the Quick, Draw! rules only (inside `resolveCategory`);
+ * 4. Quick, Draw! rules 1–4 (exact, alias, plural, compact);
+ * 5. an icon key: the word's own name, or its singular or plural;
+ * 6. an icon alias;
+ * 7. Quick, Draw! rule 5 (partial);
+ * 8. null.
  */
 export function resolveWord(word: string, data: WordData): WordMatch | null {
   if (data.joiner === "") throw new RangeError("the Combination joiner must not be empty");
   if (word.includes(data.joiner)) return null;
+  if (isRejected(word, data.deniedWords)) return null;
   const quickdraw = resolveCategory(word, data.categories, data.aliases);
   if (quickdraw !== null && quickdraw.via !== "partial")
     return { source: "quickdraw", ...quickdraw };
-  const key = findIconKey(word, data.icons);
-  if (key !== null) return { source: "icons", key, via: "icon" };
+  const keys = servedKeys(word, data.icons);
+  if (keys[0] !== undefined) return { source: "icons", key: keys[0], keys, via: "icon" };
+  const key = iconAliasTargets(word, data.iconAliases).find((k) => data.icons.keys.has(k));
+  if (key !== undefined) return { source: "icons", key, keys: [key], via: "icon-alias" };
   return quickdraw === null ? null : { source: "quickdraw", ...quickdraw };
 }

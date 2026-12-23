@@ -31,9 +31,13 @@ unzip it over the old folder, and click the reload arrow on AutoSketch's card.
 3. When it's your turn and you've picked a word, AutoSketch waits a moment, then draws it.
 
 **The switch.** AutoSketch starts off, and while it's off it does nothing on skribbl.io. Turn it off
-at any time, even in the middle of a drawing: it stops at once. To change the shortcut, open
+at any time, even in the middle of a drawing: it stops at once. To change the shortcuts, open
 `chrome://extensions/shortcuts` (Edge: `edge://extensions/shortcuts`), or click "(change)" in the
 popup.
+
+**Draw another.** If nobody can guess it, click "Draw another" above the canvas, or press
+`Alt+Shift+S`. It clears the canvas, with anything you drew yourself, and draws a different picture of
+the same word. For some words AutoSketch has only one picture; the button then says so.
 
 **The popup** shows what AutoSketch is doing ("Waiting for your turn…", "Drawing 'flower'…" with a
 progress bar, "Drew 'flower'") and has its settings:
@@ -43,11 +47,10 @@ progress bar, "Drew 'flower'") and has its settings:
   (1–2.5 s at first).
 - **Stop when I draw:** press on the canvas while it draws and it stops, so you can take over.
 
-**What it can draw.** About 760 of the 3,700 words in skribbl.io's English list: the categories of
-Google's Quick, Draw! dataset and common other names for them, plus simple pictures from three open
-icon sets. With the usual 3 words to choose from, about half of your turns offer at least one it
-can draw. While you choose, it outlines those in green, with a small pencil badge; you still pick
-the word yourself.
+**What it can draw.** About 2,550 of the 3,700 words in skribbl.io's English list, with drawings
+from Google's Quick, Draw! dataset and pictures from six open icon sets. With the usual 3 words to
+choose from, about 97% of your turns offer at least one it can draw. While you choose, it outlines
+those in green, with a small pencil badge; you still pick the word yourself.
 - **Combination mode** (two words joined by "+"): it draws both side by side, the first on the
   left, if it can draw both. It doesn't mark words while you choose in this mode.
 - For any other word the popup says "No drawing for '…'. You'll have to draw this one." The
@@ -83,9 +86,16 @@ Icons, traced into drawings for words Quick, Draw! doesn't have:
 - [Tabler Icons](https://github.com/tabler/tabler-icons) by Paweł Kuna, MIT;
 - [Lucide](https://github.com/lucide-icons/lucide) by Lucide Contributors, ISC (its Feather-derived
   icons: MIT, Cole Bemis);
-- [Phosphor](https://github.com/phosphor-icons/core) by Phosphor Icons, MIT.
+- [Phosphor](https://github.com/phosphor-icons/core) by Phosphor Icons, MIT;
+- [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) (its high-contrast emoji) by Microsoft
+  Corporation, MIT;
+- [Material Design Icons](https://github.com/Templarian/MaterialDesign) by Pictogrammers,
+  Apache 2.0;
+- [Game Icons](https://game-icons.net) by Delapouite, Lorc and 32 other artists, used under
+  [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), or CC0 for three of them.
 
-Their licence texts are in
+They were changed: traced as lines, scaled and simplified. Their licence texts, and each Game Icons
+artist by name with how many of their icons are used, are in
 [`apps/api/public/data/icons/NOTICE.txt`](apps/api/public/data/icons/NOTICE.txt), served at
 <https://auto-sketch.vercel.app/data/icons/NOTICE.txt>.
 
@@ -109,6 +119,7 @@ pnpm --filter extension zip           # zips for a GitHub release (fixed extensi
 pnpm --filter extension zip:store     # zips for the stores (no key), checked against spec 05 §1
 pnpm --filter extension e2e:live      # one real turn on skribbl.io in a private room
 pnpm --filter extension e2e:v11       # v1.1's live check: marks, icon and Combination turns (needs an API with icons)
+pnpm --filter extension e2e:v12       # v1.2's live check: "Draw another" (needs an API with v1.2's icons)
 pnpm --filter icons coverage          # how many skribbl.io words can be drawn (docs/reports/)
 pnpm --filter icons review            # review icon matches at http://127.0.0.1:3200 (writes review/deny.json)
 pnpm --filter icons preview           # the same page as a file, scripts/icons/out/preview.html

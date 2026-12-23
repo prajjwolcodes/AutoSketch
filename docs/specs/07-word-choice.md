@@ -238,11 +238,11 @@ side by side when both words are drawable.)*
 `/resolve`. v1.1 sends only the parts. The rule protects copies of v1.0, which send the joined word
 as it is and would draw the bat.
 
-**How often it helps** (`docs/reports/coverage-m8.md`, after the icon filter):
-- Both words of a random pair are drawable 4.7% of the time (today 1.1%).
-- If the drawer could see which words are drawable, a drawable pair would be on offer 27.0% of the
-  time (3 words offered for each part). The highlight skips Combination mode, so the drawer picks
-  without that help. Marking both rounds is a later idea (§10).
+**How often it helps** (`docs/reports/`: `coverage-m8.md`, `coverage-m9.md`):
+- Both words of a random pair are drawable 47.7% of the time in v1.2 (4.3% in v1.1, 1.1% in v1.0).
+- If the drawer could see which words are drawable, a drawable pair would be on offer 94.2% of the
+  time (25.1% in v1.1), with 3 words offered for each part. The highlight skips Combination mode, so
+  the drawer picks without that help. Marking both rounds is a later idea (§10).
 
 ## 7. Missed words (local)
 The words AutoSketch couldn't draw, kept on this device only, so you can grow
@@ -339,7 +339,8 @@ The words AutoSketch couldn't draw, kept on this device only, so you can grow
   - a whole choice with the switch OFF: no mark, no message to the background, no API request,
     nothing drawn;
   - an icon word and a Quick, Draw! word, each drawn and guessed; a no-match turn;
-  - the popup's "Missed words", with Copy and Clear;
+  - the popup's "Missed words", with Copy and Clear *(since T9.7 the page catches the copied text, so
+    the check leaves the real clipboard alone; §7 says how that was verified)*;
   - nothing marked or sent during a Combination choice, and the no-match part listed as a turn word;
   - the About line's icon credits and its licence link.
 

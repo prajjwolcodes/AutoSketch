@@ -26,43 +26,56 @@
 // E2E_OUT=<name> writes to e2e/out/<name>/ instead): a PNG per step and results.json.
 // Exit code 1 if any verdict in results.json is false. E2E_CHANNEL=msedge runs it in Edge.
 //
-// It runs on Node's built-in type stripping. Playwright sends the page and worker functions at the
-// bottom to the browser as text, so each must be self-contained: no imports, no calls to other
-// functions in this file.
-import type { ResolveResponse, Settings, Status } from "@autosketch/shared";
-import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+// It runs on Node's built-in type stripping; what it shares with the other live checks, and the note
+// on functions sent to the browser, are in live-lib.ts.
+import type { Settings, Status } from "@autosketch/shared";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { chromium, type BrowserContext, type Page, type Worker } from "playwright";
+import type { BrowserContext, Page, Worker } from "playwright";
 // The package's index re-exports without file extensions, which Node can't load.
 import { DEFAULT_SETTINGS } from "../../../packages/shared/src/settings.ts";
+import { COMBINATION_JOINER, SELECTORS, WORD_MODES } from "../src/skribbl/selectors.ts";
 import {
-  COMBINATION_JOINER,
-  LOBBY_SELECTORS,
-  SELECTORS,
-  TOOLBAR_HIDDEN_CLASS,
-  WORD_MODES,
-} from "../src/skribbl/selectors.ts";
+  CHANNEL,
+  classify,
+  countMessages,
+  exactText,
+  guess,
+  guessVariants,
+  installProbe,
+  openBrowsers,
+  openPlayer,
+  playOthersTurn,
+  pollStatus,
+  readApiBase,
+  readInk,
+  readProbe,
+  readStatus,
+  setUpRoom,
+  SETTLE_MS,
+  sleep,
+  step,
+  waitForTurn,
+  waitForWordChoice,
+  writeSettings,
+  type ConsoleError,
+  type Ink,
+  type Kind,
+  type Player,
+  type PlayerName,
+} from "./live-lib.ts";
 
-const SITE = "https://skribbl.io/";
 const OUT_NAME = process.env.E2E_OUT ?? "v11";
 if (!/^[\w-]+$/.test(OUT_NAME)) throw new Error(`E2E_OUT must be a plain folder name: ${OUT_NAME}`);
 /** Emptied at the start of each run, so no shot from an earlier run is left in it. */
 const OUT_DIR = fileURLToPath(new URL(`./out/${OUT_NAME}/`, import.meta.url));
-const EXTENSION_DIR = fileURLToPath(new URL("../.output/chrome-mv3/", import.meta.url));
-const CHANNEL = process.env.E2E_CHANNEL ?? "chrome";
-const VIEWPORT = { width: 1200, height: 800 };
-const NAMES = { A: "AutoSketch A", B: "AutoSketch B" } as const;
-
-type Kind = "icons" | "quickdraw" | "none";
 /** 10 entries, the game's minimum (spec 02 §9). Checked against the API before the games start. */
 const WORDS: Record<Kind, readonly string[]> = {
   icons: ["lock", "cable car", "rocking chair", "steering wheel"],
   quickdraw: ["cat", "bicycle", "tree"],
   none: ["Wales", "invincible", "detergent"],
 };
-const WORDS_FIELD = Object.values(WORDS).flat().join(", ");
+const ALL_WORDS = Object.values(WORDS).flat();
 /** B's turns in game 1 that the script wants, besides the OFF choice. */
 const GAME1_KINDS: readonly Kind[] = ["icons", "quickdraw", "none"];
 /** Game 1: 5 rounds is one turn of slack for B. */
@@ -74,34 +87,15 @@ const B_SETTINGS: Settings = { ...DEFAULT_SETTINGS, enabled: true, speed: "fast"
 const OFF_WATCH_MS = 3_000;
 /** How long a Combination choice is watched for marks or messages before B picks. */
 const COMBINATION_WATCH_MS = 1_500;
-/** Wait after the final status before reading the canvases: A's copy is sent over the network. */
-const SETTLE_MS = 1_500;
-const FINAL_STATUSES: readonly Status["kind"][] = [
-  "done",
-  "no-match",
-  "no-time",
-  "late-start",
-  "aborted",
-  "error",
-];
 /** Green of the marks (spec 05 §3, spec 07 §4), as computed styles write it. */
 const MARK_GREEN = "34, 197, 94";
 
-type PlayerName = keyof typeof NAMES;
-type Player = { name: PlayerName; page: Page };
-type ConsoleError = { player: string; phase: string; text: string; source: string };
-type Probe = {
-  installedAt: number;
-  messages: { type: string; at: number }[];
-  fetches: { url: string; at: number }[];
-};
 type ChoiceWord = { text: string; visible: boolean; mark: string | null };
 type ChoiceState = {
   words: ChoiceWord[];
   style: boolean;
   look: { boxShadow: string; afterContent: string; afterBackground: string } | null;
 };
-type Ink = { nonWhite: number; black: number; left: number; right: number };
 type TurnRecord = {
   game: 1 | 2;
   drawer: PlayerName;
@@ -138,8 +132,7 @@ type MissedCheck = {
   count: string;
   items: { word: string; turn: boolean }[];
   copyNote: string;
-  clipboard: string | null;
-  fallbackText: string | null;
+  copied: string | null;
   afterClear: { shown: boolean; count: string };
   iconCredits: string;
   licencesHref: string | null;
@@ -147,15 +140,7 @@ type MissedCheck = {
 };
 
 let phase = "setup";
-const startedAt = Date.now();
-const step = (text: string) =>
-  console.log(`[${((Date.now() - startedAt) / 1000).toFixed(1)}s] ${text}`);
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 async function main(): Promise<number> {
-  await access(join(EXTENSION_DIR, "manifest.json")).catch(() => {
-    throw new Error(`no build in ${EXTENSION_DIR}: run pnpm --filter extension build`);
-  });
   await rm(OUT_DIR, { recursive: true, force: true });
   await mkdir(OUT_DIR, { recursive: true });
   const markAttribute = await wordChoiceConstant("MARK_ATTRIBUTE");
@@ -163,51 +148,27 @@ async function main(): Promise<number> {
   const apiBase = await readApiBase();
   const health = (await (await fetch(`${apiBase}/api/health`)).json()) as Record<string, unknown>;
   step(`API ${apiBase}: ${JSON.stringify(health)}`);
-  const listKinds = await classify(apiBase, Object.values(WORDS).flat());
+  const listKinds = await classify(apiBase, ALL_WORDS);
   const wordsAsPlanned = Object.entries(WORDS).every(([kind, words]) =>
     words.every((word) => listKinds.get(word) === kind),
   );
-  step(`custom words "${WORDS_FIELD}": as planned on the API: ${wordsAsPlanned}`);
+  step(`custom words "${ALL_WORDS.join(", ")}": as planned on the API: ${wordsAsPlanned}`);
   if (!wordsAsPlanned) throw new Error(`the API classifies the words otherwise: ${[...listKinds]}`);
 
   const errors: ConsoleError[] = [];
-  const browserA = await chromium.launch({ channel: CHANNEL, headless: false });
-  const profileB = await mkdtemp(join(tmpdir(), "autosketch-e2e-"));
-  // Branded Chrome ignores --load-extension; it loads unpacked extensions over CDP instead.
-  const contextB = await chromium.launchPersistentContext(profileB, {
-    channel: CHANNEL,
-    headless: false,
-    viewport: VIEWPORT,
-    args: ["--enable-unsafe-extension-debugging"],
-    ignoreDefaultArgs: ["--disable-extensions"],
-  });
+  const currentPhase = () => phase;
+  const browsers = await openBrowsers(B_SETTINGS, errors, currentPhase);
+  const { contextA, contextB, extensionId, worker } = browsers;
   try {
-    const cdp = await contextB.browser()!.newBrowserCDPSession();
-    const { id: extensionId } = (await cdp.send("Extensions.loadUnpacked", {
-      path: EXTENSION_DIR,
-    })) as { id: string };
-    const worker = await serviceWorker(contextB, extensionId);
-    worker.on("console", (message) => {
-      if (message.type() === "error") {
-        errors.push({
-          player: "B service worker",
-          phase,
-          text: message.text(),
-          source: message.location().url,
-        });
-      }
-    });
-    await closeWelcomeTab(contextB, extensionId);
-    await worker.evaluate(writeSettings, B_SETTINGS);
-    await worker.evaluate(installProbe);
-    step(`B loaded the extension ${extensionId}; switch ON, speed fast`);
-    const contextA = await browserA.newContext({ viewport: VIEWPORT });
-
     // ---- Game 1: Normal mode.
     phase = "game 1";
-    let a = await openPlayer(contextA, "A", errors);
-    let b = await openPlayer(contextB, "B", errors);
-    await setUpRoom(a, b, { mode: WORD_MODES.normal, rounds: GAME1_ROUNDS, drawTime: null });
+    let a = await openPlayer(contextA, "A", errors, currentPhase);
+    let b = await openPlayer(contextB, "B", errors, currentPhase);
+    await setUpRoom(a, b, ALL_WORDS, {
+      mode: WORD_MODES.normal,
+      rounds: GAME1_ROUNDS,
+      drawTime: null,
+    });
     const game1: TurnRecord[] = [];
     const wanted = new Set<Kind>(GAME1_KINDS);
     const onChoiceUndrawable = new Set<string>();
@@ -266,9 +227,9 @@ async function main(): Promise<number> {
     phase = "game 2";
     await a.page.close();
     await b.page.close();
-    a = await openPlayer(contextA, "A", errors);
-    b = await openPlayer(contextB, "B", errors);
-    await setUpRoom(a, b, {
+    a = await openPlayer(contextA, "A", errors, currentPhase);
+    b = await openPlayer(contextB, "B", errors, currentPhase);
+    await setUpRoom(a, b, ALL_WORDS, {
       mode: WORD_MODES.combination,
       rounds: "2",
       drawTime: GAME2_DRAW_TIME,
@@ -324,8 +285,6 @@ async function main(): Promise<number> {
       (error) => error.source.startsWith("chrome-extension://") || /autosketch/i.test(error.text),
     );
     const missedText = missed1.items.map((item) => item.word).join("\n");
-    // The Windows clipboard gives the lines back with CRLF.
-    const lines = (text: string | null) => text?.replace(/\r\n/g, "\n") ?? null;
     const verdict = {
       wordsAsPlanned,
       marksMatchApi: game1.every((turn) =>
@@ -354,10 +313,7 @@ async function main(): Promise<number> {
         missed1.shown &&
         missed1.items.some((item) => same(item.word, noneWord) && item.turn) &&
         missed1.items.every((item) => undrawableSeen.some((word) => same(word, item.word))),
-      missedCopy:
-        (missed1.copyNote === "Copied" &&
-          (missed1.clipboard === null || lines(missed1.clipboard) === missedText)) ||
-        lines(missed1.fallbackText) === missedText,
+      missedCopy: missed1.copyNote === "Copied" && missed1.copied === missedText,
       missedClear: !missed1.afterClear.shown && missed1.afterClear.count === "0",
       iconCredits:
         /Tabler/.test(missed1.iconCredits) &&
@@ -413,9 +369,7 @@ async function main(): Promise<number> {
     console.log(`output: ${OUT_DIR}`);
     return Object.values(verdict).every(Boolean) ? 0 : 1;
   } finally {
-    await contextB.close();
-    await browserA.close();
-    await rm(profileB, { recursive: true, force: true }).catch(() => {});
+    await browsers.close();
   }
 }
 
@@ -664,141 +618,7 @@ async function finishBTurn(
   };
 }
 
-/** A draws: A picks (two words in Combination mode), B guesses in the chat. */
-async function playOthersTurn(a: Player, b: Player, combination: boolean): Promise<void> {
-  const visible = () => a.page.locator(LOBBY_SELECTORS.wordChoice).filter({ visible: true });
-  await visible().first().click();
-  if (combination) {
-    await sleep(600);
-    await visible().first().click();
-  }
-  const state = await waitForTurn(a, 10_000);
-  step(`A draws "${state.wordText}"; B guesses it`);
-  const words = state.wordText.includes(COMBINATION_JOINER)
-    ? guessVariants(state.wordText)
-    : [state.wordText];
-  await guess(b, a, words);
-}
-
-/** The forms a Combination word's guess might take; the first is the drawer's word as shown. */
-function guessVariants(word: string): string[] {
-  const [first = "", second = ""] = word.split(COMBINATION_JOINER);
-  return [word, `${first} ${second}`, `${first}${second}`];
-}
-
-/**
- * The guesser types each form until the drawer's turn ends; then, if none was taken, waits for the
- * clock. `inChat`: the guesser's chat says the guesser guessed the word.
- */
-async function guess(
-  guesser: Player,
-  drawer: Player,
-  words: readonly string[],
-): Promise<{ word: string | null; inChat: boolean }> {
-  let taken: string | null = null;
-  for (const word of words) {
-    await guesser.page.fill(LOBBY_SELECTORS.chatInput, word);
-    await guesser.page.press(LOBBY_SELECTORS.chatInput, "Enter");
-    if (await waitForTurnEnd(drawer, 4_000)) {
-      taken = word;
-      break;
-    }
-  }
-  if (taken === null && !(await waitForTurnEnd(drawer, 100_000))) {
-    throw new Error(`${drawer.name}'s turn didn't end`);
-  }
-  const chat = await guesser.page.evaluate(readText, LOBBY_SELECTORS.chat);
-  const inChat = chat.includes(`${NAMES[guesser.name]} guessed the word`);
-  step(
-    `${guesser.name} guessed ${JSON.stringify(taken)}; in the chat: ${inChat} ` +
-      `(chat ends ${JSON.stringify(chat.slice(-120))})`,
-  );
-  await waitForChoiceGone(drawer);
-  return { word: taken, inChat };
-}
-
 // ---- Setup and waiting.
-
-async function setUpRoom(
-  a: Player,
-  b: Player,
-  settings: { mode: string; rounds: string; drawTime: string | null },
-): Promise<void> {
-  step(`A creates a private room: ${JSON.stringify(settings)}, custom words only`);
-  await a.page.goto(SITE);
-  await a.page.fill(LOBBY_SELECTORS.nameInput, NAMES.A);
-  await a.page.click(LOBBY_SELECTORS.createRoom);
-  await a.page.locator(SELECTORS.gameRoot).waitFor({ state: "visible", timeout: 60_000 });
-  await a.page.waitForFunction(
-    (selector) => document.querySelector<HTMLInputElement>(selector)?.value.startsWith("https://"),
-    LOBBY_SELECTORS.inviteLink,
-  );
-  const inviteUrl = await a.page.inputValue(LOBBY_SELECTORS.inviteLink);
-  await a.page.selectOption(LOBBY_SELECTORS.rounds, settings.rounds);
-  if (settings.drawTime) await a.page.selectOption(LOBBY_SELECTORS.drawTime, settings.drawTime);
-  await a.page.selectOption(LOBBY_SELECTORS.wordMode, settings.mode);
-  await a.page.selectOption(LOBBY_SELECTORS.wordCount, "5");
-  await a.page.fill(LOBBY_SELECTORS.customWords, WORDS_FIELD);
-  await a.page.press(LOBBY_SELECTORS.customWords, "Tab"); // the game reads it on change
-  await a.page.check(LOBBY_SELECTORS.customWordsOnly);
-  step(`B joins ${inviteUrl}`);
-  await b.page.goto(inviteUrl);
-  await b.page.fill(LOBBY_SELECTORS.nameInput, NAMES.B);
-  await b.page.click(LOBBY_SELECTORS.play);
-  await b.page.locator(SELECTORS.gameRoot).waitFor({ state: "visible", timeout: 60_000 });
-  await a.page.waitForTimeout(1_000); // let A's lobby list B
-  await a.page.click(LOBBY_SELECTORS.startGame);
-}
-
-async function openPlayer(
-  context: BrowserContext,
-  name: PlayerName,
-  errors: ConsoleError[],
-): Promise<Player> {
-  const page = await context.newPage();
-  page.on("console", (message) => {
-    if (message.type() !== "error") return;
-    errors.push({ player: name, phase, text: message.text(), source: message.location().url });
-  });
-  page.on("pageerror", (error) => {
-    errors.push({
-      player: name,
-      phase,
-      text: `${error.name}: ${error.message}`,
-      source: page.url(),
-    });
-  });
-  return { name, page };
-}
-
-async function serviceWorker(context: BrowserContext, extensionId: string): Promise<Worker> {
-  const ours = (worker: Worker) => worker.url().startsWith(`chrome-extension://${extensionId}/`);
-  return (
-    context.serviceWorkers().find(ours) ??
-    (await context.waitForEvent("serviceworker", { predicate: ours, timeout: 10_000 }))
-  );
-}
-
-/** Installing opens welcome.html; closed so B's game tabs are in front. */
-async function closeWelcomeTab(context: BrowserContext, extensionId: string): Promise<void> {
-  const url = `chrome-extension://${extensionId}/welcome.html`;
-  const page =
-    context.pages().find((p) => p.url() === url) ??
-    (await context
-      .waitForEvent("page", { predicate: (p) => p.url() === url, timeout: 5_000 })
-      .catch(() => null));
-  await page?.close();
-}
-
-/** The API origin the build asks permission for: the one its background fetches. */
-async function readApiBase(): Promise<string> {
-  const manifest = JSON.parse(await readFile(join(EXTENSION_DIR, "manifest.json"), "utf8")) as {
-    host_permissions: string[];
-  };
-  const origin = manifest.host_permissions.find((o) => !o.includes("skribbl.io"));
-  if (!origin) throw new Error("the build has no API host permission");
-  return origin.replace(/\/\*$/, "");
-}
 
 /** A `export const NAME = "value";` of word-choice.ts, read as text (it can't be imported here). */
 async function wordChoiceConstant(name: string): Promise<string> {
@@ -809,28 +629,6 @@ async function wordChoiceConstant(name: string): Promise<string> {
   const value = new RegExp(`export const ${name} = "([^"]+)";`).exec(source)?.[1];
   if (value === undefined) throw new Error(`word-choice.ts has no string constant ${name}`);
   return value;
-}
-
-/** What the API says of each word: its source, or "none". */
-async function classify(apiBase: string, words: readonly string[]): Promise<Map<string, Kind>> {
-  const unique = [...new Set(words)];
-  const kinds = new Map<string, Kind>();
-  for (let i = 0; i < unique.length; i += 10) {
-    const batch = unique.slice(i, i + 10);
-    const url = `${apiBase}/api/v1/resolve?words=${batch.map(encodeURIComponent).join(",")}`;
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-    const body = (await response.json()) as ResolveResponse;
-    body.results.forEach((result, j) => {
-      kinds.set(batch[j] ?? "", result.drawable ? result.source : "none");
-    });
-  }
-  return kinds;
-}
-
-/** Matches an element whose whole text is `text`, case kept. */
-function exactText(text: string): RegExp {
-  return new RegExp(`^\\s*${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`);
 }
 
 function readChoiceState(page: Page, options: ChoiceOptions): Promise<ChoiceState> {
@@ -855,115 +653,6 @@ async function waitForMarks(
   // A late extra mark would show now; with none expected, give the answer time to come.
   await sleep(expected === 0 ? 2_000 : 300);
   return readChoiceState(page, options);
-}
-
-/** Messages of `type` the background got between `from` and `to`; null if the probe is gone. */
-async function countMessages(
-  worker: Worker,
-  type: string,
-  from: number,
-  to: number,
-): Promise<number | null> {
-  const probe = await worker.evaluate(readProbe);
-  if (probe === null) {
-    await worker.evaluate(installProbe);
-    return null;
-  }
-  return probe.messages.filter((m) => m.type === type && m.at >= from && m.at <= to).length;
-}
-
-/** Polls B's status in session storage every 100 ms, keeping each change. */
-function pollStatus(worker: Worker, since: number) {
-  const timeline: { atMs: number; status: Status | null }[] = [];
-  let running = true;
-  const loop = (async () => {
-    while (running) {
-      let status: Status | null;
-      try {
-        status = await worker.evaluate(readStatus);
-      } catch {
-        break; // the browser closed
-      }
-      if (JSON.stringify(status) !== JSON.stringify(timeline.at(-1)?.status)) {
-        timeline.push({ atMs: Date.now() - since, status });
-      }
-      await sleep(100);
-    }
-  })();
-  return {
-    timeline,
-    /** The turn's final status: one that isn't still `before`, the status before the pick. */
-    async final(timeoutMs: number, before: Status | null): Promise<Status | null> {
-      for (const deadline = Date.now() + timeoutMs; Date.now() < deadline; await sleep(100)) {
-        const last = timeline.at(-1)?.status;
-        const fresh =
-          JSON.stringify(last) !== JSON.stringify(before) ||
-          timeline.some((entry) => entry.status && !FINAL_STATUSES.includes(entry.status.kind));
-        if (last && FINAL_STATUSES.includes(last.kind) && fresh) return last;
-      }
-      return timeline.at(-1)?.status ?? null;
-    },
-    stop() {
-      running = false;
-      return loop;
-    },
-  };
-}
-
-/** The player who is offered words: spec 07 §3's conditions, on any visible word. */
-async function waitForWordChoice(players: Player[], timeoutMs: number): Promise<Player> {
-  for (const deadline = Date.now() + timeoutMs; Date.now() < deadline; await sleep(250)) {
-    for (const player of players) {
-      const showing = await player.page.evaluate(choiceShowing, {
-        selectors: SELECTORS,
-        hiddenClass: TOOLBAR_HIDDEN_CLASS,
-      });
-      if (showing) return player;
-    }
-  }
-  throw new Error(`no player was offered words within ${timeoutMs / 1000} s`);
-}
-
-/** After a turn: the offered words stay in the page until the next state (spec 07 §2). */
-async function waitForChoiceGone(player: Player): Promise<void> {
-  for (const deadline = Date.now() + 10_000; Date.now() < deadline; await sleep(200)) {
-    const showing = await player.page.evaluate(choiceShowing, {
-      selectors: SELECTORS,
-      hiddenClass: TOOLBAR_HIDDEN_CLASS,
-    });
-    if (!showing) return;
-  }
-}
-
-/** Polls until spec 02 §2's three conditions hold for this player. */
-async function waitForTurn(player: Player, timeoutMs: number): Promise<PageState> {
-  for (const deadline = Date.now() + timeoutMs; Date.now() < deadline; await sleep(100)) {
-    const state = await player.page.evaluate(readPageState, {
-      selectors: SELECTORS,
-      hiddenClass: TOOLBAR_HIDDEN_CLASS,
-    });
-    if (
-      state.gameRootDisplayed &&
-      !state.wrapperToolbarHidden &&
-      state.wordTextDisplayed &&
-      state.wordText !== ""
-    ) {
-      return state;
-    }
-  }
-  throw new Error(`${player.name} picked a word but spec 02 §2 never saw the turn start`);
-}
-
-/** True once the drawer's toolbar is hidden again: the turn is over. */
-async function waitForTurnEnd(drawer: Player, timeoutMs: number): Promise<boolean> {
-  for (const deadline = Date.now() + timeoutMs; Date.now() < deadline; await sleep(150)) {
-    const state = await drawer.page.evaluate(readPageState, {
-      selectors: SELECTORS,
-      hiddenClass: TOOLBAR_HIDDEN_CLASS,
-    });
-    if (state.wrapperToolbarHidden) return true;
-  }
-  return false;
 }
 
 /** The popup page in a tab: the missed words, Copy (and Clear if asked), the icon credits. */
@@ -991,19 +680,20 @@ async function checkMissed(
     const shown = await details.isVisible();
     const count = (await page.locator("#missed-count").textContent()) ?? "";
     let copyNote = "";
-    let clipboard: string | null = null;
-    let fallbackText: string | null = null;
+    let copied: string | null = null;
     let afterClear = { shown, count };
     if (tryButtons && shown) {
-      await page.bringToFront();
+      // The copy stays in the page. The real clipboard belongs to whoever is at the computer, and
+      // reading it back makes Chrome ask a question that waits as long as the window isn't in front.
+      await page.evaluate(() => {
+        navigator.clipboard.writeText = async (text) => {
+          document.documentElement.dataset.copied = text;
+        };
+      });
       await page.locator("#missed-copy").click();
       await sleep(300);
       copyNote = (await page.locator("#missed-note").textContent()) ?? "";
-      // Null where reading needs a permission an extension page can't be granted here.
-      clipboard = await page.evaluate(() => navigator.clipboard.readText()).catch(() => null);
-      if (await page.locator("#missed-text").isVisible()) {
-        fallbackText = await page.locator("#missed-text").inputValue();
-      }
+      copied = await page.evaluate(() => document.documentElement.dataset.copied ?? null);
       await page.locator("#missed-clear").click();
       await sleep(300);
       afterClear = {
@@ -1016,8 +706,7 @@ async function checkMissed(
       count,
       items,
       copyNote,
-      clipboard,
-      fallbackText,
+      copied,
       afterClear,
       iconCredits: (await page.locator("#icon-credits").textContent()) ?? "",
       licencesHref: await page.locator("#icon-licences").getAttribute("href"),
@@ -1029,84 +718,6 @@ async function checkMissed(
 }
 
 // ---- Page and worker functions: run in the browser, so self-contained (see the note at the top). ----
-
-/** The service worker's `chrome`, for the calls the worker functions make. */
-declare const chrome: {
-  storage: {
-    sync: { set(items: Record<string, unknown>): Promise<void> };
-    session: { get(key: string): Promise<Record<string, unknown>> };
-  };
-  runtime: { onMessage: { addListener(listener: (message: unknown) => void): void } };
-};
-
-function writeSettings(settings: Settings): Promise<void> {
-  return chrome.storage.sync.set({ settings });
-}
-
-async function readStatus(): Promise<Status | null> {
-  const { status } = await chrome.storage.session.get("status");
-  return (status as Status | undefined) ?? null;
-}
-
-/**
- * Records every message the background gets and every fetch it makes, from now on. Kept on the
- * worker's global, so a restarted worker has none (`readProbe` gives null).
- */
-function installProbe(): number {
-  const scope = globalThis as unknown as { __autosketchProbe?: Probe };
-  if (scope.__autosketchProbe) return scope.__autosketchProbe.installedAt;
-  const probe: Probe = { installedAt: Date.now(), messages: [], fetches: [] };
-  scope.__autosketchProbe = probe;
-  chrome.runtime.onMessage.addListener((message) => {
-    const type = (message as { type?: unknown } | null)?.type;
-    probe.messages.push({ type: String(type), at: Date.now() });
-  });
-  const original = globalThis.fetch;
-  globalThis.fetch = (input, init) => {
-    const url = input instanceof Request ? input.url : String(input);
-    probe.fetches.push({ url, at: Date.now() });
-    return original(input, init);
-  };
-  return probe.installedAt;
-}
-
-function readProbe(): Probe | null {
-  return (globalThis as unknown as { __autosketchProbe?: Probe }).__autosketchProbe ?? null;
-}
-
-type PageState = {
-  gameRootDisplayed: boolean;
-  wrapperToolbarHidden: boolean;
-  wordText: string;
-  wordTextDisplayed: boolean;
-};
-
-function readPageState(args: { selectors: typeof SELECTORS; hiddenClass: string }): PageState {
-  const { selectors } = args;
-  const displayed = (element: Element | null) =>
-    element !== null && getComputedStyle(element).display !== "none";
-  const word = document.querySelector(selectors.wordText);
-  return {
-    gameRootDisplayed: displayed(document.querySelector(selectors.gameRoot)),
-    wrapperToolbarHidden:
-      document.querySelector(selectors.wrapper)?.classList.contains(args.hiddenClass) ?? false,
-    wordText: word?.textContent?.trim() ?? "",
-    wordTextDisplayed: displayed(word),
-  };
-}
-
-/** Spec 07 §3's conditions 1–3, and at least one offered word displayed. */
-function choiceShowing(args: { selectors: typeof SELECTORS; hiddenClass: string }): boolean {
-  const { selectors } = args;
-  const displayed = (element: Element | null) =>
-    element !== null && getComputedStyle(element).display !== "none";
-  return (
-    displayed(document.querySelector(selectors.gameRoot)) &&
-    (document.querySelector(selectors.wrapper)?.classList.contains(args.hiddenClass) ?? false) &&
-    displayed(document.querySelector(selectors.wordChoices)) &&
-    [...document.querySelectorAll(selectors.wordChoice)].some(displayed)
-  );
-}
 
 function readChoice(args: { choice: string; attribute: string; styleId: string }): ChoiceState {
   const words = [...document.querySelectorAll<HTMLElement>(args.choice)].map((element) => ({
@@ -1128,31 +739,6 @@ function readChoice(args: { choice: string; attribute: string; styleId: string }
           }
         : null,
   };
-}
-
-/** Pixels not pure white, of them near black, and the non-white ones in each half. */
-function readInk(selector: string): Ink {
-  const canvas = document.querySelector<HTMLCanvasElement>(selector);
-  const context = canvas?.getContext("2d");
-  if (!canvas || !context) throw new Error("no canvas or 2D context");
-  const { width, height } = canvas;
-  const data = context.getImageData(0, 0, width, height).data;
-  const ink = { nonWhite: 0, black: 0, left: 0, right: 0 };
-  for (let i = 0; i < width * height; i++) {
-    const r = data[i * 4] ?? 255;
-    const g = data[i * 4 + 1] ?? 255;
-    const b = data[i * 4 + 2] ?? 255;
-    if (r === 255 && g === 255 && b === 255) continue;
-    ink.nonWhite++;
-    if (Math.max(r, g, b) < 80) ink.black++;
-    if (i % width < width / 2) ink.left++;
-    else ink.right++;
-  }
-  return ink;
-}
-
-function readText(selector: string): string {
-  return (document.querySelector<HTMLElement>(selector)?.innerText ?? "").trim();
 }
 
 // Exit explicitly: nothing the script started may keep it running once main() is over.

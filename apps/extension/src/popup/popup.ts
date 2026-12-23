@@ -1,5 +1,6 @@
 // The popup (docs/specs/05-extension-ui.md §2–§3, T5.2): the switch, the status with progress, the
-// settings, the missed words (spec 07 §7, T8.6), the shortcut and the About line. It binds the markup in entrypoints/popup/index.html.
+// settings, the missed words (spec 07 §7, T8.6), the shortcuts and the About line. It binds the
+// markup in entrypoints/popup/index.html.
 // Every control writes to chrome.storage.sync; the page redraws from storage changes, so it also
 // follows the keyboard command or another popup.
 import {
@@ -15,14 +16,16 @@ import {
 } from "@autosketch/shared";
 import { browser } from "wxt/browser";
 import { resolveApiBase } from "../api-base";
+import { ANOTHER_COMMAND } from "../background/another";
 import { MISSED_KEY } from "../background/missed";
 import { STATUS_KEY } from "../background/status";
+import { TOGGLE_COMMAND } from "../background/switch";
 import { describeError } from "../contain";
 import { sendMessage } from "../messaging";
 import { readSettings, watchSettings, writeSettings } from "../settings";
 import { readShortcut, shortcutLabel } from "../shortcut";
 import { SKRIBBL_MATCHES } from "../skribbl/selectors";
-import { iconCreditText, NOTICE_PATH } from "./credits";
+import { iconArtists, iconCreditText, NOTICE_PATH } from "./credits";
 import { describeStatus } from "./status-text";
 
 export type PopupDeps = {
@@ -32,8 +35,8 @@ export type PopupDeps = {
   getStatus(): Promise<Status>;
   watchStatus(listener: (status: Status) => void): () => void;
   skribblTabOpen(): Promise<boolean>;
-  /** The keyboard command's shortcut, or "" if it has none. */
-  getShortcut(): Promise<string>;
+  /** A keyboard command's shortcut, or "" if it has none. */
+  getShortcut(command: string): Promise<string>;
   openShortcutSettings(): void;
   /** The missed-words list, newest first (spec 07 §7). */
   getMissedWords(): Promise<MissedWord[]>;
@@ -63,7 +66,11 @@ export async function mountPopup(doc: Document, deps: PopupDeps): Promise<() => 
   const delayMin = find<HTMLInputElement>("#delay-min");
   const delayMax = find<HTMLInputElement>("#delay-max");
   const stopWhenUserDraws = find<HTMLInputElement>("#stop-when-user-draws");
-  const shortcut = find<HTMLElement>("#shortcut");
+  /** Each keyboard command and where its shortcut is shown. */
+  const shortcuts: [command: string, HTMLElement][] = [
+    [TOGGLE_COMMAND, find<HTMLElement>("#shortcut")],
+    [ANOTHER_COMMAND, find<HTMLElement>("#shortcut-another")],
+  ];
   const changeShortcut = find<HTMLAnchorElement>("#change-shortcut");
   const missed = find<HTMLDetailsElement>("#missed");
   const missedCount = find<HTMLElement>("#missed-count");
@@ -72,8 +79,11 @@ export async function mountPopup(doc: Document, deps: PopupDeps): Promise<() => 
   const missedClear = find<HTMLButtonElement>("#missed-clear");
   const missedNote = find<HTMLElement>("#missed-note");
   const missedText = find<HTMLTextAreaElement>("#missed-text");
-  // The icon sets' credit (spec 08 §6), from the list a test checks against the icon index.
+  // The icon sets' and artists' credit (spec 08 §6), which the icon pipeline writes.
+  const artists = iconArtists();
   find<HTMLElement>("#icon-credits").textContent = iconCreditText();
+  find<HTMLElement>("#icon-artist-count").textContent = String(artists.count);
+  find<HTMLElement>("#icon-artists").textContent = artists.text;
   find<HTMLAnchorElement>("#icon-licences").href = `${deps.apiBase}${NOTICE_PATH}`;
 
   // T6.1: a failed read or write shows in the status line, and the popup keeps working.
@@ -242,10 +252,14 @@ export async function mountPopup(doc: Document, deps: PopupDeps): Promise<() => 
   });
 
   render();
-  // If the commands can't be read, the markup's default stays.
-  await deps.getShortcut().then(
-    (keys) => (shortcut.textContent = shortcutLabel(keys)),
-    () => {},
+  // If the commands can't be read, the markup's defaults stay.
+  await Promise.all(
+    shortcuts.map(([command, element]) =>
+      deps.getShortcut(command).then(
+        (keys) => (element.textContent = shortcutLabel(keys)),
+        () => {},
+      ),
+    ),
   );
 
   return () => {

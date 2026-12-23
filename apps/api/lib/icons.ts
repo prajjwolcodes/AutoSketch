@@ -3,12 +3,14 @@
 // from public/data/icons/ on first use and then cached for the life of the server instance.
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import type {
-  IconBucket,
-  IconIndex,
-  IconSetAttribution,
-  IconSetInfo,
-  QDDrawing,
+import {
+  wordIcons,
+  type BucketIcon,
+  type IconBucket,
+  type IconIndex,
+  type IconSetAttribution,
+  type IconSetInfo,
+  type QDDrawing,
 } from "@autosketch/shared";
 import iconIndexJson from "../public/data/icons/index.json";
 
@@ -41,16 +43,39 @@ function loadBucket(key: string): Promise<IconBucket> {
 
 export type IconDrawing = { drawing: QDDrawing; set: IconSetInfo };
 
-/** A served key's drawing, id `<set>:<icon>`, and its set. */
-export async function loadIcon(key: string): Promise<IconDrawing> {
-  const entry = (await loadBucket(key)).icons[key];
-  if (entry === undefined) throw new Error(`No icon for ${key}`);
-  const set = setsByPrefix.get(entry.set);
-  if (set === undefined) throw new Error(`${key}: unknown set ${entry.set}`);
+/** An icon word's drawings, each with id `<set>:<icon>` and its set. */
+export type WordIcons = {
+  /** The one a turn starts with: the first icon of the word's first key. */
+  first: IconDrawing;
+  /**
+   * The further ones, for "Draw another", in spec 03 §7's order. A function, since comparing the
+   * drawings takes work that an answer with one drawing doesn't need.
+   */
+  others: () => IconDrawing[];
+};
+
+/** The icons of a word's served keys (`WordMatch.keys`). */
+export async function loadIcons(keys: readonly string[]): Promise<WordIcons> {
+  const lists = await Promise.all(
+    keys.map(async (key) => {
+      const icons = (await loadBucket(key)).icons[key];
+      if (icons === undefined) throw new Error(`No icon for ${key}`);
+      return icons;
+    }),
+  );
+  const first = lists[0]?.[0];
+  if (first === undefined) throw new Error("No keys");
   return {
-    drawing: { id: `${entry.set}:${entry.icon}`, strokes: entry.strokes, width: 256, height: 256 },
-    set,
+    first: toIconDrawing(first),
+    others: () => wordIcons(lists).slice(1).map(toIconDrawing),
   };
+}
+
+function toIconDrawing({ set: prefix, icon, strokes }: BucketIcon): IconDrawing {
+  const id = `${prefix}:${icon}`;
+  const set = setsByPrefix.get(prefix);
+  if (set === undefined) throw new Error(`${id}: unknown set`);
+  return { drawing: { id, strokes, width: 256, height: 256 }, set };
 }
 
 /** The response's `set` (spec 08 §5): who made the icon, and under which licence. */

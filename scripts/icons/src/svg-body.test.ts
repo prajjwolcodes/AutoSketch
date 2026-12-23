@@ -122,6 +122,31 @@ describe("parseBody", () => {
     expect(ends('<path opacity="" d="M0 0h1"/>')).toHaveLength(1);
   });
 
+  it("ignores a clip to the icon's whole box, and refuses any other (v1.2)", () => {
+    const icon = (d: string, id = "c") =>
+      `<g fill="none"><g fill="#000" clip-path="url(#c)"><path d="M1 1h2"/></g>` +
+      `<defs><clipPath id="${id}"><path fill="#fff" d="${d}"/></clipPath></defs></g>`;
+    const box = { width: 32, height: 24 };
+    const plain = parseBody('<path fill="#000" d="M1 1h2"/>', 1, box);
+    expect(plain).toHaveLength(1);
+    expect(parseBody(icon("M0 0h32v24H0z"), 1, box)).toEqual(plain);
+    for (const [body, size] of [
+      [icon("M0 0h32v24H0z"), undefined], // no box to compare with
+      [icon("M0 0h32v32H0z"), box], // larger than the box, but not known to be harmless
+      [icon("M0 .973h32v24H0z"), box],
+      [icon("M4 4h8v8H4z"), box],
+      [icon("M0 0h32v24H0z", "other"), box], // the clip used isn't the one defined
+      [icon("M0 0h32v24H0z").replace("</clipPath>", '</clipPath><path id="x" d="M0 0"/>'), box],
+    ] as const) {
+      expect(() => parseBody(body, 1, size), body).toThrow(UnsupportedSvgError);
+    }
+    // Two clips, one of them real.
+    const two =
+      '<g clip-path="url(#a)"><path clip-path="url(#b)" d="M1 1h2"/></g><defs><clipPath id="a">' +
+      '<path d="M0 0h32v24H0z"/></clipPath><clipPath id="b"><path d="M1 1h1v1H1z"/></clipPath></defs>';
+    expect(() => parseBody(two, 1, box)).toThrow(UnsupportedSvgError);
+  });
+
   it("refuses what it doesn't draw", () => {
     for (const body of [
       '<defs><path id="a" d="M0 0"/></defs><use href="#a"/>',

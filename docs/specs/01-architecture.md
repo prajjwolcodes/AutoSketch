@@ -39,12 +39,14 @@ type Status =
   | { kind: "error"; message: string };    // incl. "skribbl.io changed" self-check
 
 // content → background
-{ type: "GET_DRAWING"; word: string } → GetDrawingReply   // TurnDrawing | no-match | { error }; see spec 04
+{ type: "GET_DRAWING"; word: string; another?: true } → GetDrawingReply   // TurnDrawing | no-match | { error }; see spec 04
 { type: "STATUS"; status: Status }
 { type: "RESOLVE_WORDS"; words: string[] } → ResolveReply   // v1.1, spec 07 §5 (T8.5)
 // popup → background
 { type: "GET_STATUS" } → Status
 { type: "CLEAR_MISSED_WORDS" } → { ok: true } | { error: string }   // v1.1, spec 07 §7 (T8.6)
+// background → content, in the tab the shortcut was pressed in (tabs.sendMessage)
+{ type: "DRAW_ANOTHER" }   // v1.2, no reply
 ```
 Settings live in `chrome.storage.sync` under key `settings`. Every context listens to
 `chrome.storage.onChanged`; nothing caches settings without listening for changes.
@@ -148,11 +150,47 @@ never gets this check.
   - *(T6.1)* If the settings can't be read at start, the content script stays OFF.
 - **Self-check:** while it reports the page changed, that error stays shown. Other statuses are
   kept, not sent; on recovery the newest one is sent (`idle` if there was none).
+
+### Draw another *(v1.2, T9.2)*
+The button (spec 05 §5) and the `draw-another` shortcut do the same thing. The controller offers
+it **from the moment it starts to draw** (a plan that isn't empty) **until the turn ends**, also
+after `done` and after `aborted: user-drew`. It goes away when the turn ends, the switch goes OFF,
+the content script stops, on an unexpected error and on "skribbl.io changed". It stays after a press
+whose request failed (step 4), so you can try again. It is never offered for `no-match`, `no-time`
+or `late-start`, nor when the page has no Clear control (spec 02 §6a).
+
+**A press:**
+1. Is ignored while an earlier press is still being answered, and for 1 s after one that was
+   accepted (`ANOTHER_MIN_GAP_MS`), so a double click doesn't skip a drawing.
+2. Does nothing if the word has only one drawing (`choices` below).
+3. With under 10 s on the clock (`LATE_START_MIN_SECONDS`, as for a late start), the canvas is
+   left alone and the button says so.
+4. Asks the background with `another: true`; for a Combination word, both parts, together. An
+   error reply gives the `error` status and leaves the canvas alone. If the turn ended while
+   waiting, or the user pressed on the canvas (with "Stop when I draw" on), the press is dropped.
+5. Plans the drawing first. An empty plan leaves the canvas alone, as in 3.
+6. Aborts the run under way, if any. The driver releases our pointer inside `abort()` (spec 03
+   §5). Nothing is reported for that abort.
+7. Clicks the game's Clear control (spec 02 §6a), then checks that the canvas is blank. If it can
+   be read and isn't, the status is the self-check's "skribbl.io changed" and nothing is drawn: a
+   second picture over the first would be unreadable.
+8. Draws at once, with no start delay: `drawing` from progress 0, then `done`. From here on it is
+   a run like the first one: the turn's end, the switch and the user's press stop it the same way.
+
+- **`choices`** in the `GET_DRAWING` reply is how many drawings the word has. A Combination turn has
+  another one to draw if either part has; a part with only one is drawn again.
+- **Runs:** each drawing of a turn has its own `AbortController`, so a late result of an aborted run
+  can't touch the next one.
+- **While OFF** there is no button and no message listener: the content script listens for
+  `DRAW_ANOTHER` only between switching ON and OFF.
 - **Moved to the v2 backlog (2026-12-22):** showing the driver's `wasHidden` (spec 03 §5), and a
   status per tab when several skribbl.io tabs are open (today the newest report wins).
 
 ## Background worker
 - On `chrome.commands` `toggle-bot`: flip `settings.enabled`.
+- *(v1.2, T9.2)* On `draw-another`: send `{ type: "DRAW_ANOTHER" }` to the tab the command came
+  with (`onCommand`'s second argument). No tab, or a tab without our content script listening
+  (another site, or the switch is OFF): nothing happens. No permission is needed.
 - Badge: `ON` with green background when enabled, empty when disabled.
 - Session cache *(changed 2026-12-22)*: every drawing of each category seen, fetched once with
   `all=1` (spec 04 §4), and each word's category. Each turn picks a drawing not used yet (spec 03
@@ -177,7 +215,8 @@ Implementation (T4.6, 2026-12-22; approved; cache changed the same day): `apps/e
     - Every word gets its own entry: its category and `via`, or its no-match reason. A word is
       looked up by `normalizeWord`. A no-match echoes the word as asked each time.
     - Each category's drawings and attribution are kept, with which drawings are unused in the
-      current round (spec 03 §6).
+      current round (spec 03 §6). *(v1.2)* An icon category keeps the word's `others` (spec 04 §4)
+      after its first drawing, in order, each with its own set's attribution.
     - Errors aren't cached, so the next turn asks again.
   - **When a new word comes up:** it is fetched once with `all=1`, even if its category is already
     cached (only the API can resolve a word). The cached category keeps its drawings and its round.

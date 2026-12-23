@@ -1,4 +1,4 @@
-// The keyboard command's shortcut, as the popup and the welcome page show it (spec 05 §2, §4).
+// The keyboard commands' shortcuts, as the popup and the welcome page show them (spec 05 §2, §4).
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readShortcut, shortcutLabel } from "../src/shortcut";
 import { stubCommands } from "./fixtures/browser-stubs";
@@ -14,6 +14,14 @@ describe("readShortcut", () => {
       { name: "toggle-bot", shortcut: "Alt+Shift+D", description: "Turn AutoSketch on or off" },
     ]);
     expect(await readShortcut()).toBe("Alt+Shift+D");
+  });
+
+  it("gives another command's keys by its name (T9.2)", async () => {
+    stubCommands([
+      { name: "toggle-bot", shortcut: "Alt+Shift+D" },
+      { name: "draw-another", shortcut: "Alt+Shift+S" },
+    ]);
+    expect(await readShortcut("draw-another")).toBe("Alt+Shift+S");
   });
 
   it("gives '' when the user removed the keys, or the command is missing", async () => {

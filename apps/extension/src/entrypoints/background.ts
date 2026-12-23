@@ -1,11 +1,12 @@
 // Background service worker (docs/specs/01-architecture.md, spec 05): fetches drawings for the
 // content script, and which offered words are drawable (spec 07 §5; the API's host permission
 // exempts these fetches from CORS), keeps the latest status, shows the switch on the toolbar,
-// handles the keyboard command and opens the welcome page on install.
+// handles the keyboard commands and opens the welcome page on install.
 import { browser } from "wxt/browser";
 import { defineBackground } from "wxt/utils/define-background";
 import { resolveApiBase } from "../api-base";
 import { describeError } from "../contain";
+import { ANOTHER_COMMAND, sendDrawAnother } from "../background/another";
 import { createDrawingSource } from "../background/drawings";
 import { createMessageHandler } from "../background/handler";
 import { createMissedWordsStore } from "../background/missed";
@@ -55,7 +56,8 @@ export default defineBackground(() => {
     },
     () => {}, // the default (grey, no badge) stays; the next change sets them
   );
-  browser.commands.onCommand.addListener((command) => {
+  browser.commands.onCommand.addListener((command, tab) => {
+    if (command === ANOTHER_COMMAND) void sendDrawAnother(browser.tabs, tab);
     if (command !== TOGGLE_COMMAND) return;
     toggleSwitch({ read: readSettings, write: writeSettings }).catch((error: unknown) =>
       status.set({ kind: "error", message: toggleFailed(error) }),

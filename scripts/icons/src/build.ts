@@ -1,9 +1,10 @@
 // build-data (docs/specs/08-icon-source.md §4): the served icon data, written to
-// apps/api/public/data/icons/. One icon per key, from the first set in order whose icon converts,
-// passes the automatic filter and isn't rejected by the review.
+// apps/api/public/data/icons/. Per key, every icon that converts, passes the automatic filter and
+// isn't rejected by the review, in set order: a turn starts with the first, and "Draw another" goes
+// on with the rest.
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import type { IconBucket, IconIndex, IconSetInfo, Stroke } from "@autosketch/shared";
+import type { BucketIcon, IconBucket, IconIndex, IconSetInfo, Stroke } from "@autosketch/shared";
 import type { LoadedSet } from "./coverage";
 import type { DenyList } from "./deny";
 import type { IconFilter, LetteringList } from "./filter";
@@ -15,7 +16,7 @@ import { BOX_MAX, LIMITS } from "./to-drawing";
 export const ICONS_DIR = new URL("../../../apps/api/public/data/icons/", import.meta.url);
 
 /** `IconIndex.version`: bump when the shape of the icon files changes. */
-export const ICON_DATA_VERSION = 1;
+export const ICON_DATA_VERSION = 2;
 
 /** A served key: a clean icon name, lowercase letters and digits joined by single hyphens. */
 export const KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -33,13 +34,14 @@ export type BuildInputs = {
 /** Per set, what happened to its clean names. */
 export type SetCounts = {
   names: number;
+  /** Its icon is the key's first. */
   served: number;
   notDrawable: number;
   category: number;
   lettering: number;
   deniedIcon: number;
-  /** Its icon was usable, but an earlier set's icon serves the key. */
-  shadowed: number;
+  /** Its icon comes after an earlier set's under the key. */
+  later: number;
 };
 
 export type IconData = {
@@ -49,19 +51,20 @@ export type IconData = {
   /** Bucket character → bucket, in bucket (sorted) order. */
   buckets: [string, IconBucket][];
   counts: Record<string, SetCounts>;
-  /** Keys left out because their word is on the deny list's word list. */
-  deniedKeys: string[];
 };
 
-/** The index entry for a loaded set: its own metadata, and the upstream version where it has none. */
+/**
+ * The index entry for a loaded set: its own metadata, and where that has no version, the upstream
+ * one, or else the Iconify package's.
+ */
 export function setInfo(
   loaded: LoadedSet,
   { packageVersion, upstreamVersion }: { packageVersion: string; upstreamVersion?: string },
 ): IconSetInfo {
   const { info } = loaded.set;
   const prefix = loaded.config.prefix;
-  const version = info.version ?? upstreamVersion;
-  if (version === undefined) throw new Error(`${prefix}: no set version, here or upstream`);
+  const version = info.version ?? upstreamVersion ?? packageVersion;
+  const author = loaded.config.author ?? info.author.name;
   const licence = info.license.spdx;
   if (licence === undefined) throw new Error(`${prefix}: no SPDX licence id`);
   if (info.license.url === undefined) throw new Error(`${prefix}: no licence URL`);
@@ -70,17 +73,19 @@ export function setInfo(
     name: info.name,
     version,
     package: `@iconify-json/${prefix}@${packageVersion}`,
-    author: info.author.name,
+    author,
     licence,
     licenceUrl: info.license.url,
-    attribution: `${info.name} by ${info.author.name}, ${licence}`,
+    attribution: `${info.name} by ${author}, ${licence}`,
   };
 }
 
 /**
- * Chooses each key's icon and converts it. Stops on anything that would make the data wrong
- * rather than smaller: a refused set, a deny or lettering entry naming an icon no shipped set
- * has (a typo would silently reject nothing), or a converted drawing outside the format.
+ * Chooses each key's icons and converts them. The deny list's icons are left out; its words are only
+ * passed on (`deniedWords`), since their icons may draw other words (spec 08 §4). Stops on
+ * anything that would make the data wrong rather than smaller: a refused set, a deny or lettering
+ * entry naming an icon no shipped set has (a typo would silently reject nothing), or a converted
+ * drawing outside the format.
  */
 export function buildIconData({ sets, info, filter, lettering, deny }: BuildInputs): IconData {
   const prefixes = sets.map((s) => s.config.prefix);
@@ -105,7 +110,6 @@ export function buildIconData({ sets, info, filter, lettering, deny }: BuildInpu
 
   const deniedIcons = new Set(deny.icons);
   const deniedWords = [...new Set(deny.words)].sort();
-  const deniedKeySet = new Set(deniedWords.map((w) => w.replace(/ /g, "-")));
   const counts: Record<string, SetCounts> = {};
   for (const prefix of prefixes) {
     counts[prefix] = {
@@ -115,22 +119,17 @@ export function buildIconData({ sets, info, filter, lettering, deny }: BuildInpu
       category: 0,
       lettering: 0,
       deniedIcon: 0,
-      shadowed: 0,
+      later: 0,
     };
   }
 
   const allKeys = [...new Set(sets.flatMap((s) => [...s.index.keys()]))].sort();
   const buckets = new Map<string, IconBucket>();
   const keys: string[] = [];
-  const deniedKeys: string[] = [];
   const drawings = new Map<string, ReturnType<typeof iconDrawing>>();
   for (const key of allKeys) {
     if (!KEY.test(key)) throw new Error(`clean name ${JSON.stringify(key)} isn't a key`);
-    if (deniedKeySet.has(key)) {
-      deniedKeys.push(key);
-      continue;
-    }
-    let chosen: { set: string; icon: string; strokes: Stroke[] } | null = null;
+    const icons: BucketIcon[] = [];
     for (const { config, set, index } of sets) {
       const entry = index.get(key);
       if (entry === undefined) continue;
@@ -152,7 +151,7 @@ export function buildIconData({ sets, info, filter, lettering, deny }: BuildInpu
         tally.notDrawable++;
         continue;
       }
-      const excluded = filter(config.prefix, entry.icon);
+      const excluded = filter(config.prefix, entry.icon, key);
       if (excluded !== null) {
         tally[excluded.kind]++;
         continue;
@@ -161,16 +160,13 @@ export function buildIconData({ sets, info, filter, lettering, deny }: BuildInpu
         tally.deniedIcon++;
         continue;
       }
-      if (chosen !== null) {
-        tally.shadowed++;
-        continue;
-      }
       const problem = drawingProblem(drawing.strokes);
       if (problem !== null) throw new Error(`${id}: ${problem}`);
-      chosen = { set: config.prefix, icon: entry.icon, strokes: drawing.strokes };
-      tally.served++;
+      if (icons.length === 0) tally.served++;
+      else tally.later++;
+      icons.push({ set: config.prefix, icon: entry.icon, strokes: drawing.strokes });
     }
-    if (chosen === null) continue;
+    if (icons.length === 0) continue;
     keys.push(key);
     const c = key[0]!;
     let bucket = buckets.get(c);
@@ -178,7 +174,7 @@ export function buildIconData({ sets, info, filter, lettering, deny }: BuildInpu
       bucket = { icons: {} };
       buckets.set(c, bucket);
     }
-    bucket.icons[key] = chosen;
+    bucket.icons[key] = icons;
   }
 
   return {
@@ -187,7 +183,6 @@ export function buildIconData({ sets, info, filter, lettering, deny }: BuildInpu
     deniedWords,
     buckets: [...buckets].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
     counts,
-    deniedKeys,
   };
 }
 
@@ -292,7 +287,7 @@ async function readExisting(file: URL): Promise<IconIndex | null> {
 }
 
 /** A temporary file, then a rename, so an interrupted build never leaves a half-written file. */
-async function writeTextAtomic(file: URL, text: string): Promise<number> {
+export async function writeTextAtomic(file: URL, text: string): Promise<number> {
   const temp = new URL(`${file.href}.${process.pid}.tmp`);
   await writeFile(temp, text);
   await rename(temp, file);

@@ -21,11 +21,11 @@ describe("GET /api/health", () => {
       categories: 345,
       dataVersion: 1,
       dataHash: index.dataHash,
-      icons: 4795,
-      iconsVersion: 1,
+      icons: icons.keys.length,
+      iconsVersion: 2,
       iconsHash: icons.dataHash,
     });
-    expect(body.icons).toBe(icons.keys.length);
+    expect(body.icons).toBeGreaterThan(9000);
     expect(body.dataHash).toMatch(/^[0-9a-f]{16}$/);
     expect(body.iconsHash).toMatch(/^[0-9a-f]{16}$/);
   });

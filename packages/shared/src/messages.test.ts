@@ -1,7 +1,9 @@
 // Type-level tests: `tsc` (pnpm typecheck) checks these; at runtime they are no-ops.
 import { describe, expectTypeOf, it } from "vitest";
 import type {
+  DrawAnotherMessage,
   DrawingResponse,
+  ExtensionMessage,
   MessageResponse,
   Settings,
   Status,
@@ -16,8 +18,13 @@ describe("MessageResponse", () => {
     >();
     // The turn's drawing says its source (v1.1, T8.9).
     expectTypeOf<TurnDrawing["source"]>().toEqualTypeOf<"quickdraw" | "icons">();
+    expectTypeOf<TurnDrawing["choices"]>().toEqualTypeOf<number>(); // v1.2, T9.2
     expectTypeOf<MessageResponse<{ type: "GET_STATUS" }>>().toEqualTypeOf<Status>();
     expectTypeOf<MessageResponse<{ type: "STATUS"; status: Status }>>().toEqualTypeOf<void>();
+  });
+
+  it("DRAW_ANOTHER goes the other way: the background doesn't answer it (T9.2)", () => {
+    expectTypeOf<DrawAnotherMessage>().not.toExtend<ExtensionMessage>();
   });
 
   it("answers RESOLVE_WORDS with one result per word or an error (spec 07 §5)", () => {

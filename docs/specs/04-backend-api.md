@@ -123,39 +123,63 @@ Otherwise it tries, in order:
 Returns `{ category, via: "exact" | "alias" | "plural" | "compact" | "partial" }` (`QuickDrawVia`).
 
 **With icons: `resolveWord(word, data)`** *(v1.1, T8.9, 2026-12-23; spec 08 §2)*, in `resolve.ts`,
-is what both word routes use. `data` is the categories, the alias table, the icon index's keys and
-`deniedWords`, and the Combination joiner. In order:
+is what both word routes use. `data` is the categories, the alias table, the icon index's keys, the
+rejected words (its `deniedWords`) and the Combination joiner. In order:
 1. A word containing the joiner (`+`) matches nothing (below).
-2. `resolveCategory`'s deny list stops the Quick, Draw! rules only; icons are still tried.
-3. Quick, Draw! rules 1–4.
-4. **Icons:** `iconKey(word)` is the normalized word with spaces → hyphens ("Fire extinguisher" →
+2. **A rejected word matches nothing, and neither does its plural** *(v1.2, T9.6)*: no Quick, Draw!
+   rule, icon or alias, whatever could draw it now or after a new set is added. The review decides
+   which words these are (spec 08 §8). `rejectForms(word)` lists the words whose reject stops a
+   word: itself, and each one it can be the plural of, normalized: minus `s`, minus `es`,
+   `-ies` → `-y`, `-ves` → `-f`, `-ives` → `-ife`. So "ring" stops "Rings" too. A hyphen counts
+   as a space: the word list has both "Machu Picchu" and "Machu-Picchu".
+   - Three words look like plurals but aren't, and stay: "news" (of "new"), "shorts" ("short") and
+     "clothes" ("cloth").
+   - Not stopped: the singular of a rejected plural, a longer phrase that ends in the word, and an
+     irregular plural ("mice").
+   - *Before, a rejected word lost only its icons and aliases, and its plural nothing: "ring" was
+     rejected and "rings" would still have been drawn.*
+3. `resolveCategory`'s own deny list stops the Quick, Draw! rules only; icons are still tried.
+4. Quick, Draw! rules 1–4.
+5. **Icons:** `iconKey(word)` is the normalized word with spaces → hyphens ("Fire extinguisher" →
    `fire-extinguisher`). `iconKeyForms` tries it, minus `s`, minus `es`, plus `s`; the first
-   served key wins. Only whole keys match. A word in the index's `deniedWords` (compared
-   normalized) skips this step: "ring" gets no icon, though it would reach `rings`.
-5. Quick, Draw! rule 5 (partial). Icons come first: "cable car" is `lucide:cable-car`, not "car".
-6. `null`.
+   served key wins. Only whole keys match.
+6. **Icon aliases** *(v1.2, T9.5)*: the alias file's `icons` maps a word to a served key
+   ("garbage" → `trash`). The word is looked up, then its singular or plural, as in rule 3. A target
+   that isn't served is ignored. They come before rule 5, so an alias also puts right what rule 5
+   draws badly: "London Eye" → `ferris-wheel`, not "eye".
+7. Quick, Draw! rule 5 (partial). Icons come first: "cable car" is `lucide:cable-car`, not "car".
+8. `null`.
 
-Returns `{ source: "quickdraw", category, via }`, `{ source: "icons", key, via: "icon" }` or
-`null`. The icon pipeline (`scripts/icons/src/match.ts`) uses the same `iconKey` and
-`iconKeyForms`.
+Returns `{ source: "quickdraw", category, via }`, `{ source: "icons", key, keys, via: "icon" |
+"icon-alias" }` or `null`. *(v1.2)* `keys` are all the served keys the word's drawings come from,
+`key` first: for a match by name, each of its forms that is served ("heart" → `heart`, `hearts`);
+for an alias, its target alone. The icon pipeline (`scripts/icons/src/match.ts`) uses the same
+`iconKey` and `iconKeyForms`.
 
 **Combination words** *(v1.1, T8.2, 2026-12-23)*: `/api/v1/drawing` answers `no-category` for any
 `word` that contains `+`, checked on the word as sent, before `resolveCategory` (normalizing would
 drop the `+`). Since T8.9 this is step 1 of `resolveWord`, so it covers icons too. skribbl.io joins a Combination-mode word's parts with `+` (spec 02 §2), and
 `resolveCategory` would match the joined word wrongly: "eye+baseball bat" → "bat" by rule 5. v1.1
-sends each part on its own (spec 07 §6); the rule protects v1.0 copies. `resolveCategory` itself
-is unchanged. The constant is `COMBINATION_JOINER` in `apps/api/lib/words.ts`, matching the
+sends each part on its own (spec 07 §6), so a rejected word isn't drawn as a part either; the rule
+protects v1.0 copies. `resolveCategory` itself is unchanged. The constant is `COMBINATION_JOINER` in `apps/api/lib/words.ts`, matching the
 extension's in `selectors.ts`.
 
 **Alias file** `apps/api/data/aliases.json` (type `AliasTable` in `packages/shared`):
-`{ "aliases": { "<word>": "<category>" }, "deny": ["<word>"] }`. Keys and deny entries are written in
-normalized form. Each alias target must be a category, and no alias key may itself be a category
+`{ "aliases": { "<word>": "<category>" }, "icons": { "<word>": "<icon key>" }, "deny": ["<word>"] }`.
+Keys and deny entries are written in normalized form. Each alias target must be a category, and no alias key may itself be a category
 (rule 1 would win). The deny list is for words a rule would match wrongly, mostly rule 5 (e.g.
 `"dog house"` → `"house"`, `"sea lion"` → `"lion"`). It blocks the whole word and its plural,
 not longer phrases: "big dog house" still → "house". A deny entry must not be a category or an
 alias, and must be a word some rule would otherwise match.
-`apps/api/test/aliases.test.ts` checks all of this against `public/data/index.json`.
-Unit tests cover each rule with fixtures. Seed `aliases.json` with ~50 entries from playing; it grows over time.
+*(v1.2)* `icons`: each target must be a served key, and each word one that nothing earlier in
+`resolveWord` draws (otherwise the entry would never be used). A word goes in one of the two maps.
+`apps/api/test/aliases.test.ts` checks all of this against `public/data/index.json` and
+`public/data/icons/index.json`.
+Unit tests cover each rule with fixtures. Seed `aliases.json` with ~50 entries from playing; it
+grows over time.
+*(v1.2, T9.5: 210 more to Quick, Draw! categories, 267 in all, and 1,035 to icons, for the word
+list's words that nothing matched or rule 5 matched badly. Each was looked at with the drawing it
+gets, and kept only if a player asked to draw the word would draw roughly that picture.)*
 
 ## 4. API (Next.js App Router, `apps/api/app/api/v1/...`)
 
@@ -171,13 +195,17 @@ Unit tests cover each rule with fixtures. Seed `aliases.json` with ~50 entries f
     use per server instance); pick a random drawing (`Math.random`) from its 30 (chosen in §2 step
     5).
   - **Icons** *(v1.1, T8.9)*: load the key's bucket, `public/data/icons/<key[0]>.json` (cached the
-    same way); a key has one drawing, id `<set>:<icon>`. `public/data/icons/index.json` is
+    same way); a drawing's id is `<set>:<icon>`. The answer is the word's first drawing *(v1.2: a
+    key can have several, and `all=1` lists the `others` below)*. `public/data/icons/index.json` is
     bundled (`lib/icons.ts`), so resolving never reads a file.
   - Public files are served by the CDN and not shipped with functions, so `next.config.ts` lists
     `public/data/*.json` and `public/data/icons/*.json` in `outputFileTracingIncludes` for this
-    route. Checked in a production build: the route's trace holds all 26 icon files.
+    route. Checked in a production build: the route's trace holds all 27 icon files (26 buckets and
+    the index).
+  - *(v1.2, measured on a local production build)* The first request for a letter reads and parses
+    its bucket, up to 735 KB: under 30 ms. Every data file in memory at once is about 37 MB.
 - `word` in every response is echoed exactly as sent; `via` says which §3 rule matched, or
-  `"icon"`.
+  `"icon"`, or *(v1.2)* `"icon-alias"`.
 - **`source`** *(v1.1)*: `"quickdraw"` or `"icons"`, on every match.
 - 200 response (type `DrawingResponse`; its matched fields are `MatchedFields`):
 ```json
@@ -185,8 +213,9 @@ Unit tests cover each rule with fixtures. Seed `aliases.json` with ~50 entries f
   "drawing": { "id": "4567…", "strokes": [[[..],[..]]], "width": 256, "height": 256 },
   "attribution": "Quick, Draw! by Google Creative Lab, CC BY 4.0" }
 ```
-- An icon match *(v1.1)*: `category` is `icons:<key>`, `via` is `"icon"`, `attribution` is the
-  set's (`IconSetInfo.attribution`), and `set` gives its credit (type `IconSetAttribution`):
+- An icon match *(v1.1)*: `category` is `icons:<key>` (*(v1.2)* for an alias, its target's key),
+  `via` is `"icon"` or `"icon-alias"`, `attribution` is the set's (`IconSetInfo.attribution`), and
+  `set` gives its credit (type `IconSetAttribution`):
 ```json
 { "matched": true, "word": "lock", "category": "icons:lock", "via": "icon", "source": "icons",
   "drawing": { "id": "lucide:lock", "strokes": [[[..],[..]]], "width": 256, "height": 256 },
@@ -217,7 +246,19 @@ in the data file's order, instead of one at random. The extension picks among th
 - **Headers:** every 200 with `all=1` has `Cache-Control: public, s-maxage=86400`. The answer has
   no random part and changes only with a deploy, as for `/api/v1/categories`.
 - **Size:** a category file is about 10 KB (3.4 MB for all 346 files), so one answer is about that.
-- **Icons** *(v1.1)*: `drawings` holds the key's one drawing.
+  An icon word's answer is 1 to 5 KB, `others` included.
+- **Icons** *(v1.1)*: `drawings` holds one drawing, the word's first.
+- **`others`** *(v1.2, T9.3)*: an icon word's further drawings, for "Draw another" (spec 01), in the
+  order of spec 03 §7. Left out when there are none.
+  ```json
+  "others": [ { "drawing": { "id": "ph:lock", "strokes": [[[..],[..]]], "width": 256, "height": 256 },
+                "attribution": "Phosphor by Phosphor Icons, MIT",
+                "set": { "prefix": "ph", "name": "Phosphor", … } } ]
+  ```
+  - They are the icons of all the word's `keys` (§3), in key order and then set order, without
+    repeats, put through `orderByDifference`.
+  - **Not in `drawings`, on purpose:** extensions up to 0.2.0 pick at random from `drawings`.
+    This way they keep drawing the first one, and ignore `others`.
 
 ### `GET /api/v1/resolve?words=<w1>,<w2>,…&lang=en` (`app/api/v1/resolve/route.ts`, `lib/words.ts`) *(T8.3, 2026-12-23)*
 Which of up to 10 words can be drawn, without sending any drawing. The extension asks it while the
@@ -247,11 +288,12 @@ user picks a word (spec 07 §5). Types `ResolveResponse` and `ResolveResult` in 
 - **Tests:** `test/resolve.test.ts`: each 400 and limit, order and duplicates, trimming, `lang`,
   `+` words, the cache header, the rate limit, and the same answer as `/drawing` for every
   category, alias key and deny entry. `test/icons.test.ts` checks the same for every served icon
-  key, 4,795 *(T8.9)*.
+  key, 9,296 *(T8.9; v1.2)*.
 
 ### `GET /api/health`
 - 200 `{ "ok": true, "categories": 345, "dataVersion": 1, "dataHash": "78865bc4bfeea77b",
-  "icons": 4795, "iconsVersion": 1, "iconsHash": "cec42a642f03bd35" }`:
+  "icons": 9296, "iconsVersion": 2, "iconsHash": "a9065eaceb6ee661" }` *(the numbers follow the
+  data; these are v1.2's before the user's review)*:
   `categories` is the number of categories in `index.json`; `dataVersion` and `dataHash` are
   its `version` and `dataHash`. *(v1.1, T8.9)* `icons`, `iconsVersion` and `iconsHash` are the
   same for `icons/index.json` (the number of served keys). (Type: `HealthResponse` in

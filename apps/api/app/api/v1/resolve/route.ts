@@ -24,7 +24,7 @@ function resolveOne(word: string): ResolveResult {
   if (match === null) return { word, drawable: false, source: null };
   if (match.source === "icons") {
     const category = `${ICON_CATEGORY_PREFIX}${match.key}` as const;
-    return { word, drawable: true, source: "icons", category, via: "icon" };
+    return { word, drawable: true, source: "icons", category, via: match.via };
   }
   return { word, drawable: true, source: "quickdraw", category: match.category, via: match.via };
 }

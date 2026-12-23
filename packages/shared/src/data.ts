@@ -39,6 +39,18 @@ export type IconSetInfo = {
   licenceUrl: string;
   /** "Tabler Icons by Paweł Kuna, MIT": the drawing response's `attribution`. */
   attribution: string;
+  /** The artists of the served icons, most icons first, where the licence asks for each (CC BY). */
+  authors?: IconAuthor[];
+};
+
+/** An artist of an icon set (spec 08 §6). */
+export type IconAuthor = {
+  name: string;
+  url?: string;
+  /** SPDX id, where it isn't the set's: "CC0-1.0". */
+  licence?: string;
+  /** How many different icons of theirs are served. */
+  icons: number;
 };
 
 /** `icons/index.json`: every served icon key (spec 08 §4). */
@@ -56,11 +68,16 @@ export type IconIndex = {
   sets: IconSetInfo[];
   /** Every served key, sorted by code unit. Key `k` is in bucket `<k[0]>.json`. */
   keys: string[];
-  /** Normalized words that get no icon, whatever key they would reach (spec 08 §2). Sorted. */
+  /** The words the review rejected, normalized and sorted: nothing draws them (spec 04 §3). */
   deniedWords: string[];
 };
 
-/** `icons/<c>.json`: the served icons whose key starts with `c` (spec 08 §4). */
-export type IconBucket = {
-  icons: Record<string, { set: string; icon: string; strokes: Stroke[] }>;
-};
+/** One icon under a key: `<set>:<icon>` is its drawing's id. */
+export type BucketIcon = { set: string; icon: string; strokes: Stroke[] };
+
+/**
+ * `icons/<c>.json`: the served icons whose key starts with `c` (spec 08 §4). A key has every icon
+ * that may be used for it, in set order *(v1.2, format version 2)*: a turn starts with the first,
+ * and "Draw another" goes on with the rest. Never empty.
+ */
+export type IconBucket = { icons: Record<string, BucketIcon[]> };

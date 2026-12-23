@@ -95,6 +95,23 @@ const allMatched = {
 
 const { drawing: iconDrawing, ...iconFields } = iconMatched;
 const allIcon = { ...iconFields, drawings: [iconDrawing] } satisfies AllDrawingsResponse;
+/** Spec 04 §4's `others` example. */
+const allIconOthers = {
+  ...allIcon,
+  others: [
+    {
+      drawing: { ...iconDrawing, id: "ph:lock" },
+      attribution: "Phosphor by Phosphor Icons, MIT",
+      set: {
+        prefix: "ph",
+        name: "Phosphor",
+        author: "Phosphor Icons",
+        licence: "MIT",
+        licenceUrl: "https://github.com/phosphor-icons/core/blob/main/LICENSE",
+      },
+    },
+  ],
+} satisfies AllDrawingsResponse;
 
 const asAll = (body: AllDrawingsResponse) => body;
 
@@ -102,6 +119,7 @@ describe("AllDrawingsResponse contract (spec 04 §4, all=1)", () => {
   it("accepts the documented example and the same no-match bodies", () => {
     expectTypeOf(allMatched).toExtend<AllDrawingsResponse>();
     expectTypeOf(allIcon).toExtend<AllDrawingsResponse>();
+    expectTypeOf(allIconOthers).toExtend<AllDrawingsResponse>();
     expectTypeOf(noCategory).toExtend<AllDrawingsResponse>();
     expectTypeOf(unsupportedLanguage).toExtend<AllDrawingsResponse>();
   });
@@ -109,5 +127,11 @@ describe("AllDrawingsResponse contract (spec 04 §4, all=1)", () => {
   it("rejects one drawing in place of the list", () => {
     // @ts-expect-error all=1 returns `drawings`, not `drawing`
     asAll({ ...matched });
+  });
+
+  it("rejects a further drawing without its credit", () => {
+    const [{ drawing }] = allIconOthers.others as [(typeof allIconOthers.others)[number]];
+    // @ts-expect-error every further drawing carries its own attribution and set
+    asAll({ ...allIcon, others: [{ drawing }] });
   });
 });

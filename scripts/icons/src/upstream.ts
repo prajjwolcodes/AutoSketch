@@ -1,15 +1,18 @@
-// Each icon set's own metadata: the categories (and tags) its project gives each icon. Iconify's
-// packages carry no categories for these sets, so they come from upstream, at the version that
-// matches the Iconify package (docs/specs/08-icon-source.md §2):
+// Each icon set's own metadata: the categories (and tags) its project gives each icon
+// (docs/specs/08-icon-source.md §2). Iconify's packages carry none for the first three sets, so
+// they come from upstream, at the version that matches the Iconify package:
 // - Tabler: `@tabler/icons` (dev dependency), `icons.json`: one category per icon;
 // - Phosphor: `@phosphor-icons/core` (dev dependency), its `icons` catalog: several per icon;
 // - Lucide: no npm package has them; `icons/<name>.json` in the GitHub repository, at the commit
 //   of the matching release, downloaded once and cached in out/ (checked against a SHA-256).
+// Fluent Emoji has them in the Iconify package itself. Material Design Icons are picked one by one
+// (data/allow.json), and Game Icons has none.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import type { IconifyMetadata } from "./sets";
 import { readTarGz } from "./tar";
 
 export type IconMeta = { categories: string[]; tags: string[] };
@@ -119,20 +122,42 @@ export function parseLucideMeta(files: Record<string, string>): UpstreamMeta {
   };
 }
 
-/** The upstream metadata of each set that has a reader. */
+/** The categories in the Iconify package's own metadata.json, which maps each to its icons. */
+export function readIconifyMeta(prefix: string, metadata: IconifyMetadata): UpstreamMeta {
+  const icons = new Map<string, IconMeta>();
+  for (const [category, names] of Object.entries(metadata.categories ?? {})) {
+    for (const name of names) {
+      const icon = icons.get(name);
+      if (icon === undefined) icons.set(name, { categories: [category], tags: [] });
+      else icon.categories.push(category);
+    }
+  }
+  const name = `@iconify-json/${prefix}`;
+  return { source: `${name}@${packageVersion(name)} metadata.json`, icons };
+}
+
+/** The metadata of each set that has any. A set not known here stops the run. */
 export async function readUpstream(
-  prefixes: readonly string[],
+  sets: readonly { prefix: string; metadata: IconifyMetadata }[],
 ): Promise<Record<string, UpstreamMeta>> {
-  const readers: Record<string, () => UpstreamMeta | Promise<UpstreamMeta>> = {
+  type Reader = (
+    prefix: string,
+    metadata: IconifyMetadata,
+  ) => UpstreamMeta | Promise<UpstreamMeta> | null;
+  const readers: Record<string, Reader> = {
     tabler: readTablerMeta,
     lucide: () => readLucideMeta(),
     ph: readPhosphorMeta,
+    "fluent-emoji-high-contrast": readIconifyMeta,
+    mdi: () => null, // picked one by one; Iconify's metadata.json lists only some of its icons
+    "game-icons": () => null, // no categories, in Iconify or upstream
   };
   const result: Record<string, UpstreamMeta> = {};
-  for (const prefix of prefixes) {
+  for (const { prefix, metadata } of sets) {
     const reader = readers[prefix];
     if (reader === undefined) throw new Error(`${prefix}: no upstream metadata reader`);
-    result[prefix] = await reader();
+    const meta = await reader(prefix, metadata);
+    if (meta !== null) result[prefix] = meta;
   }
   return result;
 }

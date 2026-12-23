@@ -148,9 +148,36 @@ Implementation details *(T4.5, 2026-12-22; to confirm)*. `apps/extension/src/dra
 - **Per category, not per word:** every word that resolves to the category shares one round, so
   "cat" and "kittens" don't repeat each other's drawings.
 - **Combination turns** (spec 07 §6): each part asks for its own drawing, so each picks from its own
-  category's round. Two parts of one category get two different drawings, unless it has only one
-  (an icon word, spec 08).
-- **No ranking:** the extension doesn't rank drawings; the API's 30 are the pipeline's top 30
-  (spec 04 §2).
+  category's round. Two parts of one Quick, Draw! category get two different drawings.
+- **No ranking:** the extension doesn't rank Quick, Draw! drawings; the API's 30 are the pipeline's
+  top 30 (spec 04 §2).
+- **Icon words have an order** *(v1.2, T9.3)*: a turn starts with the first drawing, the one the
+  review chose (spec 08 §8). Each "Draw another" takes the next one, and after the last the first
+  again. A new turn with the same word starts with the first again.
+- **"Draw another"** (spec 01) asks for one more pick. For a Quick, Draw! word that is the round
+  above, so it never gives the drawing just shown.
 - **Code:** `apps/extension/src/background/drawings.ts`. Its cache rules (limits, the session
   mirror) are in spec 01 "Background worker".
+
+## 7. The order of an icon word's drawings — `orderByDifference(items, strokesOf)`
+*(v1.2, T9.3; `packages/shared/src/strokes/difference.ts`.)* An icon word can have several icons:
+one per set, and its plural's (spec 08 §2). Sets often draw nearly the same picture of a bell or a
+clipboard, and clearing the canvas for the same picture helps nobody. So the API orders them by how
+different they look:
+1. The first item stays first.
+2. Each next item is the one least like all those before it: the largest *smallest distance* to
+   them. Ties go to the earlier item.
+3. It stops when that distance is below **11** (`ALIKE_DISTANCE`): what is left looks like a
+   picture already on the list, and is left out.
+
+**Distance** — `drawingDistance(a, b)`, in units of the 255 box:
+- Points every 6 units along each drawing's strokes, each drawing centered on its bounding box's
+  middle (as `fitStrokes` centers it).
+- For each point of one, the distance to the nearest point of the other; the mean of these. The
+  larger of the two directions counts, so a drawing with an extra part isn't "like" one without.
+
+**Why 11:** 553 pairs of icons for the same list word, sorted by distance and looked at on a
+contact sheet (2026-12-23). Below about 11 they are the same picture (bell 10.1, clipboard 10.4,
+trash can 9.8, spade 7.0, also when one is a fill-based outline). From 11 on they start to differ
+(coffin 11.0, paw 11.5, high heels 12.0, globe 12.4), with some near-copies up to 13, which the
+order puts last.

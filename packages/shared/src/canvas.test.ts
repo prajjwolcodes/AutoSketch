@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isBlankCanvas, parseClockSeconds } from "./canvas";
+import { isBlankCanvas, NEAR_WHITE, parseClockSeconds } from "./canvas";
 
 function white(width: number, height: number): Uint8ClampedArray {
   return new Uint8ClampedArray(width * height * 4).fill(255);
@@ -47,6 +47,16 @@ describe("isBlankCanvas", () => {
       }
       expect(isBlankCanvas(marked, 800, 600)).toBe(false);
     }
+  });
+
+  it("whiteFrom: near-white noise counts as blank, a real mark doesn't", () => {
+    const noisy = white(800, 600).map((_, i) => 250 + (i % 6));
+    expect(isBlankCanvas(noisy, 800, 600)).toBe(false);
+    expect(isBlankCanvas(noisy, 800, 600, { whiteFrom: NEAR_WHITE })).toBe(true);
+    for (let y = 290; y < 310; y++) {
+      for (let x = 390; x < 410; x++) noisy[(y * 800 + x) * 4] = NEAR_WHITE - 1;
+    }
+    expect(isBlankCanvas(noisy, 800, 600, { whiteFrom: NEAR_WHITE })).toBe(false);
   });
 
   it("counts too little data or an empty canvas as not blank", () => {

@@ -98,7 +98,7 @@ describe("GET /api/v1/drawing: matches", () => {
     ["eiffel tower", "The Eiffel Tower", "alias"],
     ["bikes", "bicycle", "plural"],
     ["icecream", "ice cream", "compact"],
-    ["polar bear", "bear", "partial"],
+    ["Yogi Bear", "bear", "partial"],
   ])("resolves %s to %s by %s, echoing the word as sent", async (sent, category, via) => {
     expect(await body(await get(word(sent)))).toMatchObject({
       matched: true,
@@ -108,7 +108,8 @@ describe("GET /api/v1/drawing: matches", () => {
     });
   });
 
-  it.each(["sea lion", "xyzzy", "?!"])("answers no-category for %s", async (sent) => {
+  // "corn dog" is on the alias file's deny list: rule 5 would draw a dog.
+  it.each(["corn dog", "xyzzy", "?!"])("answers no-category for %s", async (sent) => {
     const response = await get(word(sent));
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("public, s-maxage=60");

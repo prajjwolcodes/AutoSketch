@@ -1,4 +1,4 @@
-# Store listing (T7.3; updated for 0.2.0 in T8.12)
+# Store listing (T7.3; updated for 0.2.0 in T8.12, for 0.3.0 in T9.8)
 
 Text and images for the Chrome Web Store and Edge Add-ons listings (spec 06 §4). Nothing here is
 uploaded automatically. Check each store's current form when you fill it in; field names change.
@@ -18,9 +18,10 @@ The screenshots come from the live smoke test in a private room with two test pl
 third-party ad is in them. The popup in screenshot 2 is the real popup page, laid over the game
 where it opens.
 
-*(T8.12, 2026-12-23)* Screenshot 3 was retaken for 0.2.0 on its own: the production build's welcome
-page in Chrome at 1280×800, scaled to fit 800 px high as the live test does. Screenshots 1 and 2 are
-v1.0's and still true.
+*(T8.12, T9.8, 2026-12-23)* Screenshot 3 was retaken for 0.2.0 and again for 0.3.0 on its own: the
+production build's welcome page in Chrome at 1280×800, scaled to fit 800 px high as the live test does.
+Screenshots 1 and 2 are v1.0's: what they show is still true, but the "Draw another" button (0.3.0) and
+the popup's newer lines aren't in them.
 
 ## Name
 
@@ -40,11 +41,13 @@ for the others to guess.
 
 • On or off any time: click the toolbar button, or press Alt+Shift+D. The button shows a green ON
 badge while it's on. It starts off, and while it's off it does nothing on the page.
-• Can draw about 760 of skribbl.io's words: cats, bicycles, houses and the sun, and with open
-icons things like a lock, a rocking chair or a cable car. For other words it tells you to draw that
-one yourself.
-• With 3 words to choose from, about half of your turns offer one it can draw. While you choose,
-it outlines those in green. You still pick the word.
+• Can draw about 2,550 of skribbl.io's 3,700 words: cats, bicycles, houses and the sun, and with
+open icons things like a lock, a rocking chair or a cable car. For other words it tells you to draw
+that one yourself.
+• With 3 words to choose from, about 97% of your turns offer one it can draw. While you choose, it
+outlines those in green. You still pick the word.
+• Draw another: if nobody can guess it, one click above the canvas, or Alt+Shift+S, clears it and
+draws a different picture of the word, if there is one.
 • Combination mode: it draws both words side by side when it can draw both.
 • Speed: Fast, or Natural for a more hand-drawn pace.
 • Brush size: Auto, or one of the game's sizes.
@@ -63,7 +66,9 @@ analytics. Details: https://auto-sketch.vercel.app/privacy
 
 Drawings from the Quick, Draw! dataset by Google Creative Lab, used under CC BY 4.0
 (https://creativecommons.org/licenses/by/4.0/), and from the open icon sets Tabler Icons (MIT),
-Lucide (ISC) and Phosphor (MIT); licences: https://auto-sketch.vercel.app/data/icons/NOTICE.txt.
+Lucide (ISC), Phosphor (MIT), Fluent Emoji High Contrast (MIT), Material Design Icons (Apache 2.0) and
+Game Icons by Delapouite, Lorc and 32 others (CC BY 3.0). Licences, and every artist by name:
+https://auto-sketch.vercel.app/data/icons/NOTICE.txt.
 AutoSketch is not affiliated with skribbl.io or Google.
 
 ## Category and language

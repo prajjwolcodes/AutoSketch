@@ -21,16 +21,16 @@
           shortcut <kbd id="shortcut">Alt+Shift+D</kbd>. The button shows a green
           <strong>ON</strong> badge while it's on.
         </p>
-        <p>You can change the shortcut in your browser's extension shortcuts page.</p>
+        <p>You can change the shortcuts in your browser's extension shortcuts page.</p>
       </section>
 
       <section aria-labelledby="how-heading">
         <h2 id="how-heading">How it draws</h2>
         <ul>
           <li>
-            It can draw about 760 of skribbl.io's words. With 3 words to choose from, about half of
-            your turns offer one it can draw: while you choose, it outlines those in green. You
-            still pick the word.
+            It can draw about 2,550 of skribbl.io's 3,700 words. With 3 words to choose from, about
+            97% of your turns offer one it can draw: while you choose, it outlines those in green.
+            You still pick the word.
           </li>
           <li>In Combination mode it draws both words side by side, if it can draw both.</li>
           <li>For other words it tells you to draw this one yourself.</li>
@@ -39,6 +39,11 @@
             in time.
           </li>
           <li>Press on the canvas while it draws and it stops, so you can take over.</li>
+          <li>
+            If nobody can guess it, click <strong>Draw another</strong> above the canvas, or press
+            <kbd id="shortcut-another">Alt+Shift+S</kbd>: it clears the canvas and draws a different
+            picture of the word, if there is one.
+          </li>
         </ul>
       </section>
 
@@ -61,7 +66,7 @@
           <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer"
             >CC BY 4.0</a
           >.
-          <span id="icon-credits">Icons: Tabler Icons (MIT), Lucide (ISC), Phosphor (MIT).</span>
+          <span id="icon-credits"></span>
           <a
             id="icon-licences"
             href="https://auto-sketch.vercel.app/data/icons/NOTICE.txt"
@@ -70,6 +75,7 @@
             >Licences</a
           >. AutoSketch is not affiliated with skribbl.io or Google.
         </p>
+        <p id="icon-artists"></p>
       </footer>
     </main>
     <script type="module" src="./main.ts"></script>

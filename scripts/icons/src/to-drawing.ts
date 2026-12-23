@@ -3,8 +3,12 @@
 import { rdpSimplify, type Point, type Stroke } from "@autosketch/shared";
 import type { Pt } from "./svg-path";
 
-/** The size limits Quick, Draw! drawings pass (spec 04 §2 step 2), bounds inclusive. */
-export const LIMITS = { minStrokes: 1, maxStrokes: 25, minPoints: 2, maxPoints: 400 } as const;
+/**
+ * The size limits of an icon's drawing, bounds inclusive. Points as for Quick, Draw! (spec 04 §2
+ * step 2); more strokes, because an icon's are short and many: a chainsaw has 39. The points, not
+ * the strokes, set how long the longest drawings take.
+ */
+export const LIMITS = { minStrokes: 1, maxStrokes: 50, minPoints: 2, maxPoints: 400 } as const;
 /**
  * RDP epsilons tried in turn, in the 256 box. 2 is what Google used for the simplified dataset;
  * the larger ones only for icons that are still over the point limit at 2.

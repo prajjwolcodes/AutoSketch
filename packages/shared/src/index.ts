@@ -9,6 +9,7 @@ export * from "./words/resolve";
 export * from "./canvas";
 export * from "./settings";
 export * from "./strokes/brush";
+export * from "./strokes/difference";
 export * from "./strokes/fit";
 export * from "./strokes/random";
 export * from "./strokes/schedule";

@@ -42,11 +42,15 @@ describe("manifest", () => {
 });
 
 describe("manifest: switch (spec 05 §1, T5.3)", () => {
-  it("has the toggle-bot command on Alt+Shift+D", async () => {
+  it("has the toggle-bot command on Alt+Shift+D and draw-another on Alt+Shift+S (T9.2)", async () => {
     expect((await manifest()).commands).toEqual({
       "toggle-bot": {
         suggested_key: { default: "Alt+Shift+D" },
         description: "Turn AutoSketch on or off",
+      },
+      "draw-another": {
+        suggested_key: { default: "Alt+Shift+S" },
+        description: "Draw another picture of your word",
       },
     });
   });
@@ -63,9 +67,13 @@ describe("manifest: switch (spec 05 §1, T5.3)", () => {
     });
   });
 
-  it("the command name matches the one the background listens for", async () => {
+  it("the command names match the ones the background listens for", async () => {
     const { TOGGLE_COMMAND } = await import("../src/background/switch");
-    expect(Object.keys((await manifest()).commands ?? {})).toEqual([TOGGLE_COMMAND]);
+    const { ANOTHER_COMMAND } = await import("../src/background/another");
+    expect(Object.keys((await manifest()).commands ?? {})).toEqual([
+      TOGGLE_COMMAND,
+      ANOTHER_COMMAND,
+    ]);
   });
 });
 

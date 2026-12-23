@@ -16,10 +16,12 @@ Points marked *(seen live 2026-12-21)* were checked on the live site by the smok
 | `wordText` | `#game-word .word` | The word; visible (`display` not `none`) only for the drawer |
 | `canvas` | `#game-canvas canvas` | The drawing canvas |
 | `clock` | `#game-clock .text` | Seconds left in the current phase |
+| `gameBar` | `#game-bar` | *(v1.2)* The white bar above the canvas: clock, round, word, settings gear. Our "Draw another" button goes in it (spec 05 §5) |
 | `toolbar` | `#game-toolbar` | Drawing toolbar |
 | `tools` | `#game-toolbar .toolbar-group-tools .tool` | Index 0 = Brush, 1 = Fill (listen on `click`) |
 | `colors` | `#game-toolbar .colors .color` | Palette swatches; select primary with `pointerdown`, `button: 0` |
 | `sizes` | `#game-toolbar .sizes .size` | Brush presets in order 4, 10, 20, 32, 40 (listen on `click`) |
+| `actions` | `#game-toolbar .toolbar-group-actions .tool` | *(v1.2)* Index 0 = Undo, 1 = Clear (listen on `click`), §6a |
 | `gameRoot` | `#game` | Visible (`display: flex`) while in a room |
 | `wordChoices` | `#game-canvas .overlay-content .words` | The box of words offered to the drawer (spec 07 §2). Always in the page; `display: none` unless it has class `show` |
 | `wordChoice` | `#game-canvas .overlay-content .words .word` | One offered word: a `div` whose text is the word. Read and marked by the highlight (spec 07 §4), never clicked |
@@ -190,6 +192,27 @@ controls first. If any is missing, it throws `ToolbarMissingError` naming them a
 nothing, so the toolbar is never half-changed. The swatch `pointerdown` uses our synthetic pointer
 id 9001 (§4), so the shim covers it if the swatch ever captures the pointer.
 
+## 6a. Clearing the canvas *(v1.2, T9.1; seen live 2026-12-23)*
+"Draw another" (spec 01) presses the game's own Clear control: a `click` on `actions[1]`.
+- **It clears at once, for everyone.** No confirmation. In a private room with two players, a
+  dispatched (untrusted) `click` left the drawer's canvas pure white when `dispatchEvent`
+  returned, and the other player's within the second. It works only while you are the drawer.
+- **A stroke under way goes on after it.** Clear, pressed while the mouse was down, wiped what was
+  there, and the moves after it drew again, the same on both pages. So our own pointer is released
+  first (spec 01).
+- **Not one of the self-check's selectors (§8).** Without it the bot still draws; only "Draw
+  another" isn't offered.
+- Never the `C` hotkey, for §6's reason.
+
+**The bar** (`gameBar`), at 1920×1080, 1536×730, 1366×650, 1200×800 and 1024×768:
+- It is `position: relative`, 48 px high, across the page's whole width: clock at the left, the
+  word centered over the canvas, the settings gear (48 px) at the right end.
+- It is always at the top of the page. The toolbar is not: from 1366×650 to 1536×730, usual laptop
+  sizes, it is below the fold until you scroll. It also has no room to spare: its groups fill the
+  canvas's width.
+- An absolutely positioned child near the right end moved none of the game's elements, and the
+  longest Combination word tried ("washing machine+star") stayed clear of it.
+
 ## 7. Detecting the user drawing
 Listen (capture phase) for `pointerdown` on the canvas with `isTrusted === true`. If seen while
 DRAWING and `stopWhenUserDraws` is true → abort. Our abort always sends `pointerup` for our pointer
@@ -232,8 +255,8 @@ Behavior (`apps/extension/src/skribbl/self-check.ts`, T3.5; approved 2026-12-19,
 
 ## 9. Lobby (live smoke test only)
 Observed on the live site on 2026-12-21 (T3.1). The extension never uses these: it acts only during
-your turn. The live smoke test (`apps/extension/e2e/live-smoke.ts`) and v1.1's live check
-(`apps/extension/e2e/live-v11.ts`, T8.11) use them to set up a private room. They live in
+your turn. The live smoke test (`apps/extension/e2e/live-smoke.ts`) and the live checks of v1.1 and
+v1.2 (`live-v11.ts`, T8.11; `live-v12.ts`, T9.7) use them to set up a private room. They live in
 `LOBBY_SELECTORS` in `selectors.ts`.
 
 | Name | Selector | Meaning |

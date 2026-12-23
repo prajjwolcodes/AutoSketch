@@ -5,13 +5,14 @@ import {
   atLeastOne,
   disagreements,
   drawn,
-  fallThrough,
+  iconCase,
   iconDrawn,
   iconOptions,
+  shippedAnswer,
   type Checks,
   type LoadedSet,
 } from "./coverage";
-import { emptyDenyList } from "./deny";
+import { emptyDenyList, type DenyList } from "./deny";
 import type { IconFilter } from "./filter";
 import { buildCleanIndex, type IconSet } from "./sets";
 import { shippedFromBuild } from "./shipped";
@@ -39,6 +40,9 @@ function fakeSet(prefix: string, icons: Record<string, string>): LoadedSet {
   return { config, set, index: buildCleanIndex(set, config) };
 }
 
+/** Icon aliases, and Quick, Draw! aliases. */
+type TestAliases = { icons?: Record<string, string>; aliases?: Record<string, string> };
+
 /**
  * The words as the API would resolve them if build-data had written these sets with these checks:
  * the data is built by build-data's own code, and matched by the API's resolveWord.
@@ -48,7 +52,7 @@ function analyze(
   categories: string[],
   sets: LoadedSet[],
   checks: Checks = {},
-  shipChecks: Checks = checks,
+  { shipChecks = checks, ...aliases }: TestAliases & { shipChecks?: Checks } = {},
 ) {
   const built = buildIconData({
     sets,
@@ -60,7 +64,7 @@ function analyze(
   const shipped = shippedFromBuild(
     {
       index: { categories: categories.map((name) => ({ name })) },
-      aliases: { aliases: {}, deny: [] },
+      aliases: { aliases: {}, icons: {}, deny: [], ...aliases },
     },
     built,
   );
@@ -135,21 +139,31 @@ describe("analyzeWords", () => {
     expect(filtered!.served).toMatchObject({ set: "second", icon: "robot" });
   });
 
-  it("gives a denied word no icon, and no other word its key", () => {
-    const deny = { version: 1 as const, words: ["robot"], icons: [] };
-    const [word, plural] = analyze(["Robot", "robots"], [], [first], { deny });
-    expect(word).toMatchObject({ wordDenied: true, served: null, match: null });
-    expect(plural).toMatchObject({ wordDenied: false, served: null });
-    expect(disagreements([word!, plural!], deny)).toEqual([]);
+  it("keeps a rejected word and its plural undrawn when a new set has icons of both names", () => {
+    const rejected: DenyList = { version: 1, words: ["ring"], icons: [] };
+    const words = ["ring", "Rings", "bell"];
+    const old = fakeSet("old", { robot: square });
+    const added = fakeSet("added", { ring: square, rings: square, bell: square });
+    const ship = (sets: LoadedSet[], deny?: DenyList) => {
+      const results = analyze(words, [], sets, { deny });
+      expect(disagreements(results)).toEqual([]);
+      return results.map(shippedAnswer);
+    };
+    expect(ship([old])).toEqual([null, null, null]);
+    expect(ship([old], rejected)).toEqual([null, null, null]);
+    // The new set would draw all three, and with the reject draws only the third.
+    expect(ship([old, added])).toEqual(["added:ring", "added:rings", "added:bell"]);
+    expect(ship([old, added], rejected)).toEqual([null, null, "added:bell"]);
+    const [ring, rings, bell] = analyze(words, [], [added], { deny: rejected });
+    expect([ring!, rings!, bell!].map((r) => r.wordDenied)).toEqual([true, true, false]);
   });
 
-  it("never falls through to a key the deny list's words take out", () => {
-    // "robots" is rejected as an icon; "robot" is a denied word, so its key is served to nobody.
-    const deny = { version: 1 as const, words: ["robot"], icons: ["second:robots"] };
-    const [robots] = analyze(["robots"], [], [second], { deny });
-    expect(robots!.served).toBeNull();
-    expect(fallThrough(robots!, deny).map((o) => o.name)).toEqual(["robots"]);
-    expect(disagreements([robots!], deny)).toEqual([]);
+  it("keeps a rejected word's icon for the words that borrow it through an alias", () => {
+    const deny: DenyList = { version: 1, words: ["robot"], icons: [] };
+    const icons = { android: "robot" };
+    const results = analyze(["robot", "android"], [], [second], { deny }, { icons });
+    expect(results.map(shippedAnswer)).toEqual([null, "second:robot"]);
+    expect(disagreements(results)).toEqual([]);
   });
 
   it("counts a word as icon-drawn only when no Quick, Draw! rule 1–4 matches it", () => {
@@ -164,12 +178,75 @@ describe("analyzeWords", () => {
   it("finds the words whose shipped icon the inputs no longer give: build-data is due", () => {
     const deny = { version: 1 as const, words: [], icons: ["first:robot"] };
     // Shipped before the reject, analyzed with it.
-    const results = analyze(["robot", "cat"], [], [first, second], { deny }, {});
-    expect(disagreements(results, deny)).toEqual([
+    const results = analyze(["robot", "cat"], [], [first, second], { deny }, { shipChecks: {} });
+    expect(disagreements(results)).toEqual([
       { word: "robot", ships: "first:robot", expected: "second:robot" },
     ]);
     const current = analyze(["robot", "cat"], [], [first, second], { deny });
-    expect(disagreements(current, deny)).toEqual([]);
+    expect(disagreements(current)).toEqual([]);
+  });
+});
+
+describe("aliases (v1.2)", () => {
+  const first = fakeSet("first", { robot: square, android: square });
+  const second = fakeSet("second", { robot: square });
+  const deny = (words: string[], icons: string[] = []): DenyList => ({ version: 1, words, icons });
+
+  it("an icon alias's icons come after the word's own, and draw it once those are rejected", () => {
+    const aliases = { icons: { android: "robot", "wall-e": "robot" } };
+    const words = ["android", "Wall-e"];
+    const [android, wallE] = analyze(words, [], [first, second], {}, aliases);
+    const options = ["first:android exact", "first:robot alias", "second:robot alias"];
+    expect(android!.options.map((o) => `${o.set}:${o.icon} ${o.via}`)).toEqual(options);
+    expect(android!.served).toMatchObject({ icon: "android", via: "exact" });
+    expect(wallE!.options.map((o) => o.via)).toEqual(["alias", "alias"]);
+    expect(wallE!.served).toEqual({ set: "first", icon: "robot", key: "robot", via: "alias" });
+    expect(shippedAnswer(wallE!)).toBe("first:robot");
+
+    const rejected = deny([], ["first:android", "first:robot"]);
+    const after = analyze(words, [], [first, second], { deny: rejected }, aliases);
+    expect(after.map(shippedAnswer)).toEqual(["second:robot", "second:robot"]);
+    expect(disagreements(after)).toEqual([]);
+  });
+
+  it("a Quick, Draw! alias leaves the word no icon case; rejected, the word gets nothing", () => {
+    const aliases = {
+      aliases: { android: "cat", "robot cat": "dog" },
+      icons: { "wall-e": "robot" },
+    };
+    const words = ["android", "robot cat", "wall-e", "cat"];
+    const before = analyze(words, ["cat", "dog"], [first], {}, aliases);
+    expect(before.map(shippedAnswer)).toEqual([
+      "quickdraw:cat", // though "first" has an icon of the name
+      "quickdraw:dog",
+      "first:robot",
+      "quickdraw:cat",
+    ]);
+    expect(before.map(iconCase)).toEqual([false, false, true, false]);
+    expect(disagreements(before)).toEqual([]);
+
+    const rejected = deny(["android", "robot cat", "wall-e", "cat"]);
+    const after = analyze(words, ["cat", "dog"], [first], { deny: rejected }, aliases);
+    // Not even rule 5 for "robot cat", or the category of its own name for "cat".
+    expect(after.map(shippedAnswer)).toEqual([null, null, null, null]);
+    // What they had is still known, so the review page can show it.
+    expect(after.map((r) => r.quickdraw)).toEqual(before.map((r) => r.quickdraw));
+    expect(after.map(iconCase)).toEqual(before.map(iconCase));
+    expect(disagreements(after)).toEqual([]);
+    // The data as it was before the rejects: build-data is due for all four.
+    const old = analyze(
+      words,
+      ["cat", "dog"],
+      [first],
+      { deny: rejected },
+      { ...aliases, shipChecks: {} },
+    );
+    expect(disagreements(old)).toEqual([
+      { word: "android", ships: "quickdraw:cat", expected: null },
+      { word: "robot cat", ships: "quickdraw:dog", expected: null },
+      { word: "wall-e", ships: "first:robot", expected: null },
+      { word: "cat", ships: "quickdraw:cat", expected: null },
+    ]);
   });
 });
 
@@ -210,6 +287,13 @@ describe("iconOptions", () => {
     expect(iconOptions("robot", [aliased])).toMatchObject([
       { name: "robot", icon: "robot", viaAlias: false },
     ]);
+    // At the form the filter lets it through for, which can be the later one (data/allow.json).
+    const onlyPlural: IconFilter = (_prefix, _icon, name) =>
+      name === "robots" ? null : { kind: "category", categories: ["System"] };
+    const [option, ...others] = iconOptions("robot", [aliased], { filter: onlyPlural });
+    expect(option).toMatchObject({ name: "robots", icon: "robot", via: "plural" });
+    expect(option!.excluded).toBeUndefined();
+    expect(others).toEqual([]);
   });
 });
 

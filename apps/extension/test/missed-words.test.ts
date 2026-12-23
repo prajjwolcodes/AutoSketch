@@ -119,6 +119,7 @@ describe("what the handler records (spec 07 §7)", () => {
     source: "quickdraw",
     drawing: { id: "1", strokes: [[[0], [0]]], width: 256, height: 256 },
     attribution: "a",
+    choices: 1,
   });
   const words = async () => (await store.list()).map(({ word, turn }) => [word, turn]);
 

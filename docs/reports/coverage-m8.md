@@ -1,5 +1,7 @@
 # Coverage report: how many skribbl.io words AutoSketch can draw (M8)
 
+*This is v1.1's report. v1.2's is [coverage-m9.md](coverage-m9.md).*
+
 *2026-12-22. Updated the same day after the review of specs 07–08: the sets are Tabler, Lucide and
 Phosphor, and the automatic filter (spec 08 §2) is applied. Updated again on 2026-12-23 after the
 review by eye (`scripts/icons/review/deny.json`), and recounted the same day (T8.12) with the API's

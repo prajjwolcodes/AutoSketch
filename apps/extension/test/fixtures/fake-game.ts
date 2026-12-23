@@ -12,6 +12,10 @@
 // - endTurn() hides the word but leaves its text in place, so "word has text" alone is not a turn.
 // - Color swatches react only to pointerdown with button 0.
 //
+// Clearing (spec 02 §6a, seen live 2026-12-23): a click on the second action, by anyone's hand,
+// wipes the drawer's canvas at once; a stroke under way goes on after it. The canvas's pixels follow
+// what was drawn and cleared. Undo does nothing here.
+//
 // The choose phase, from docs/specs/07-word-choice.md §2 (seen live 2026-12-22):
 // - The drawer's offered words are `div.word`s in `.overlay-content .words`, which has class "show";
 //   every overlay state first removes "show" from all of .overlay-content's children.
@@ -72,11 +76,13 @@ export type DroppedMove = {
   sinceLastAcceptedMs: number;
 };
 export type Fill = { point: Point; color: string; time: number };
+/** The canvas was cleared; `midStroke`: while the game was tracking a pointer. */
+export type Clear = { time: number; midStroke: boolean };
 
 /** A pointer, mouse, click, wheel or key event dispatched anywhere on the page. */
 export type LoggedEvent = {
   type: string;
-  /** "canvas", "tool:<i>", "color:<i>", "size:<i>", else "<tag>#<id>" or "<tag>". */
+  /** "canvas", "tool:<i>", "color:<i>", "size:<i>", "action:<i>", else "<tag>#<id>" or "<tag>". */
   target: string;
   isTrusted: boolean;
   time: number;
@@ -110,7 +116,11 @@ export type FakeGame = {
   isMyTurn(): boolean;
   /** The pointer id the game is tracking, or null. */
   activePointer(): number | null;
+  /** Every brush command so far, cleared ones too. */
   getSegments(): Segment[];
+  /** What is on the canvas: the brush commands since the last clear. */
+  getInk(): Segment[];
+  getClears(): Clear[];
   getDroppedMoves(): DroppedMove[];
   getFills(): Fill[];
   getEvents(): LoggedEvent[];
@@ -162,6 +172,9 @@ export function createFakeGame(options: FakeGameOptions = {}): FakeGame {
   const tools = Array.from(document.querySelectorAll<HTMLElement>(".toolbar-group-tools .tool"));
   const colors = Array.from(document.querySelectorAll<HTMLElement>(".colors .color"));
   const sizes = Array.from(document.querySelectorAll<HTMLElement>(".sizes .size"));
+  const actions = Array.from(
+    document.querySelectorAll<HTMLElement>(".toolbar-group-actions .tool"),
+  );
   const overlay = find<HTMLElement>("#game-canvas .overlay-content");
   const overlayText = find<HTMLElement>("#game-canvas .overlay-content .text");
   const wordsBox = find<HTMLElement>("#game-canvas .overlay-content .words");
@@ -177,6 +190,11 @@ export function createFakeGame(options: FakeGameOptions = {}): FakeGame {
   let rect: Rect = options.canvasRect ?? { left: 140, top: 96, width: 600, height: 450 };
   // happy-dom has no layout, so the page's geometry comes from here.
   canvas.getBoundingClientRect = () => new DOMRect(rect.left, rect.top, rect.width, rect.height);
+  // Nor does it draw: the pixels are painted from the brush commands when they are read.
+  Object.defineProperty(canvas, "getContext", {
+    configurable: true,
+    value: (kind: string) => (kind === "2d" ? { getImageData: readPixels } : null),
+  });
 
   const toolbar: ToolbarState = {
     tool: "brush",
@@ -185,6 +203,9 @@ export function createFakeGame(options: FakeGameOptions = {}): FakeGame {
     ...options.toolbar,
   };
   const segments: Segment[] = [];
+  /** How many of `segments` the last clear wiped. */
+  let wiped = 0;
+  const clears: Clear[] = [];
   const dropped: DroppedMove[] = [];
   const fills: Fill[] = [];
   const events: LoggedEvent[] = [];
@@ -278,6 +299,34 @@ export function createFakeGame(options: FakeGameOptions = {}): FakeGame {
   sizes.forEach((element) => {
     element.addEventListener("click", () => (toolbar.size = Number(element.dataset.size)));
   });
+  find<HTMLElement>('[data-action="clear"]').addEventListener("click", () => {
+    if (!myTurn) return;
+    wiped = segments.length;
+    clears.push({ time: now(), midStroke: activePointer !== null });
+  });
+
+  /** The whole canvas: white, with a square of the brush's size every half brush along each command. */
+  function readPixels(x: number, y: number, width: number, height: number) {
+    if (x !== 0 || y !== 0 || width !== canvas.width || height !== canvas.height) {
+      throw new Error("fake skribbl: read the whole canvas");
+    }
+    const data = new Uint8ClampedArray(width * height * 4).fill(255);
+    for (const { from, to, size, color } of segments.slice(wiped)) {
+      const rgb = (color.match(/\d+/g) ?? []).map(Number);
+      const steps = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / (size / 2));
+      for (let step = 0; step <= steps; step++) {
+        const t = steps === 0 ? 0 : step / steps;
+        const left = Math.round(from.x + (to.x - from.x) * t - size / 2);
+        const top = Math.round(from.y + (to.y - from.y) * t - size / 2);
+        for (let row = Math.max(0, top); row < Math.min(height, top + size); row++) {
+          for (let column = Math.max(0, left); column < Math.min(width, left + size); column++) {
+            data.set(rgb, (row * width + column) * 4);
+          }
+        }
+      }
+    }
+    return { data, width, height };
+  }
 
   const logEvent = (e: Event) => {
     const entry: LoggedEvent = {
@@ -303,6 +352,7 @@ export function createFakeGame(options: FakeGameOptions = {}): FakeGame {
       ["tool", tools],
       ["color", colors],
       ["size", sizes],
+      ["action", actions],
       ["word", Array.from(wordsBox.children)],
     ] as const) {
       const i = list.indexOf(target as HTMLElement);
@@ -455,6 +505,8 @@ export function createFakeGame(options: FakeGameOptions = {}): FakeGame {
     isMyTurn: () => myTurn,
     activePointer: () => activePointer,
     getSegments: () => structuredClone(segments),
+    getInk: () => structuredClone(segments.slice(wiped)),
+    getClears: () => structuredClone(clears),
     getDroppedMoves: () => structuredClone(dropped),
     getFills: () => structuredClone(fills),
     getEvents: () => structuredClone(events),

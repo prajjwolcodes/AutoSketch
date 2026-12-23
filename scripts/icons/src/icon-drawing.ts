@@ -27,7 +27,8 @@ export function iconDrawing(json: IconifyJson, name: string): IconDrawing {
   if (icon === undefined) return { ok: false, reason: "no-icon" };
   const { width, height } = iconSize(json, name);
   try {
-    const shapes = parseBody(icon.body, Math.max(width, height) / STEPS_PER_SIDE);
+    const box = { width, height };
+    const shapes = parseBody(icon.body, Math.max(width, height) / STEPS_PER_SIDE, box);
     const drawing = toDrawing(shapes.flatMap((s) => s.polylines.map((line) => line.points)));
     if (!drawing.ok)
       return {

@@ -1,13 +1,13 @@
-// How many words of the skribbl.io list AutoSketch can draw (docs/reports/coverage-m8.md,
+// How many words of the skribbl.io list AutoSketch can draw (docs/reports/coverage-m9.md,
 // docs/specs/08-icon-source.md): with v1.0's Quick, Draw! matching, and with what the API ships.
 // What ships is the API's own `resolveWord` over the API's data files (`Shipped`, src/shipped.ts),
 // so the report and the review page agree with /api/v1/drawing word for word (T8.12).
 import {
+  iconAliasTargets,
   iconKeyForms,
-  normalizeWord,
-  resolveCategory,
+  isRejected,
   resolveWord,
-  type MatchVia,
+  type QuickDrawVia,
   type WordMatch,
 } from "@autosketch/shared";
 import type { DenyList } from "./deny";
@@ -20,15 +20,16 @@ import type { Paint } from "./svg-body";
 
 export type LoadedSet = { config: SetConfig; set: IconSet; index: CleanIndex };
 
-/** One set's icon under one of a word's key forms, and whether it may be used. */
+/** One set's icon under one of a word's keys, and whether it may be used. */
 export type IconCandidate = {
   /** The set's prefix. */
   set: string;
-  /** The key form it is under: the word's key, or its singular or plural (spec 08 §2). */
+  /** The key it is under: the word's, its singular or plural (spec 08 §2), or an alias's target. */
   name: string;
   /** The icon's real name in the set, after Iconify aliases. */
   icon: string;
   via: IconVia;
+  /** The set has the name as an Iconify alias of the icon. */
   viaAlias: boolean;
   /** It converts to a drawing within the limits (spec 08 §3). */
   drawable: boolean;
@@ -45,19 +46,23 @@ export type ServedIcon = ShippedIcon & { key: string; via: IconVia };
 
 export type WordResult = {
   word: string;
-  /** v1.0's resolution: Quick, Draw! rules 1–5 (spec 04 §3), or null. */
-  quickdraw: { category: string; via: MatchVia } | null;
+  /**
+   * What Quick, Draw! alone gives the word: `resolveWord` without any icons (spec 04 §3's rules
+   * 1–5), or null. Also for a rejected word: what it had before.
+   */
+  quickdraw: { category: string; via: QuickDrawVia } | null;
   /** What ships: the API's `resolveWord` over the shipped data (spec 08 §2), or null. */
   match: WordMatch | null;
   /** The icon that ships for the word. Null unless `match` is an icon. */
   served: ServedIcon | null;
   /**
-   * Every set's icon under every key form of the word, in the order the resolver tries them: the
-   * forms in order, and under each the sets in order. When one can't be used (dropped, rejected),
-   * the next one that can takes over. An icon under two forms is listed once, at the first.
+   * Every set's icon under every key of the word, in the order the resolver tries them: the word's
+   * forms in order, then its aliases' targets, and under each the sets in order. When one can't be
+   * used (dropped, rejected), the next one that can takes over. An icon under two keys is listed
+   * once, at the first the filter lets it through for.
    */
   options: IconCandidate[];
-  /** The word is on review/deny.json's word list: no icon at all. */
+  /** The word, or the one it is the plural of, is on the deny list's word list: nothing draws it. */
   wordDenied: boolean;
 };
 
@@ -90,29 +95,34 @@ export function iconCase(result: WordResult): boolean {
 
 type Drawings = Map<string, ReturnType<typeof iconDrawing>>;
 
-/** `WordResult.options` for one word. `drawings` caches conversions across words. */
+/**
+ * `WordResult.options` for one word, whose icon aliases point to `targets`. `drawings` caches
+ * conversions across words.
+ */
 export function iconOptions(
   word: string,
   sets: readonly LoadedSet[],
   checks: Checks = {},
   drawings: Drawings = new Map(),
+  targets: readonly string[] = [],
 ): IconCandidate[] {
   const deniedIcons = new Set(checks.deny?.icons ?? []);
   const options: IconCandidate[] = [];
-  const seen = new Set<string>();
-  for (const { key, via } of iconKeyForms(word)) {
+  const keys: { key: string; via: IconVia }[] = [
+    ...iconKeyForms(word),
+    ...targets.map((key) => ({ key, via: "alias" as const })),
+  ];
+  for (const { key, via } of keys) {
     for (const { config, set, index } of sets) {
       const entry = index.get(key);
       if (entry === undefined) continue;
       const id = `${config.prefix}:${entry.icon}`;
-      if (seen.has(id)) continue;
-      seen.add(id);
       let drawing = drawings.get(id);
       if (drawing === undefined) {
         drawing = iconDrawing(set.json, entry.icon);
         drawings.set(id, drawing);
       }
-      const excluded = checks.filter?.(config.prefix, entry.icon) ?? undefined;
+      const excluded = checks.filter?.(config.prefix, entry.icon, key) ?? undefined;
       options.push({
         set: config.prefix,
         name: key,
@@ -126,7 +136,11 @@ export function iconOptions(
       });
     }
   }
-  return options;
+  // Once per icon. The filter can pass it under one name and not another (data/allow.json).
+  return options.filter((option) => {
+    const same = options.filter((o) => o.set === option.set && o.icon === option.icon);
+    return option === (same.find((o) => o.excluded === undefined) ?? same[0]);
+  });
 }
 
 /** Each word as `shipped` resolves it, with its icon options under these checks. */
@@ -138,66 +152,72 @@ export function analyzeWords(
 ): WordResult[] {
   const drawings: Drawings = new Map();
   const deniedWords = new Set(checks.deny?.words ?? []);
+  /** The same resolver with no icon to serve and no word rejected. */
+  const quickdrawOnly = {
+    ...shipped.data,
+    icons: { keys: new Set<string>() },
+    deniedWords: new Set<string>(),
+  };
   return words.map((word) => {
-    const { categories, aliases } = shipped.data;
-    const quickdraw = resolveCategory(word, categories, aliases);
+    const without = resolveWord(word, quickdrawOnly);
     const match = resolveWord(word, shipped.data);
     let served: ServedIcon | null = null;
     if (match?.source === "icons") {
-      const icon = shipped.iconOf(match.key);
-      if (icon === undefined) throw new Error(`${word}: key ${match.key} is served by no bucket`);
-      const via = iconKeyForms(word).find((form) => form.key === match.key)?.via ?? "exact";
-      served = { ...icon, key: match.key, via };
+      const [first] = shipped.iconsOf(match.key);
+      if (first === undefined) throw new Error(`${word}: key ${match.key} is served by no bucket`);
+      const form = iconKeyForms(word).find(({ key }) => key === match.key);
+      const via = match.via === "icon-alias" ? "alias" : (form?.via ?? "exact");
+      served = { set: first.set, icon: first.icon, key: match.key, via };
     }
+    const targets = iconAliasTargets(word, shipped.data.iconAliases);
     return {
       word,
-      quickdraw,
+      quickdraw:
+        without?.source === "quickdraw" ? { category: without.category, via: without.via } : null,
       match,
       served,
-      options: iconOptions(word, sets, checks, drawings),
-      wordDenied: deniedWords.has(normalizeWord(word)),
+      options: iconOptions(word, sets, checks, drawings, targets),
+      wordDenied: isRejected(word, deniedWords),
     };
   });
 }
 
-/** The keys `build-data` leaves out for the deny list's words (spec 08 §4). */
-export function deniedKeys(deny: DenyList): Set<string> {
-  return new Set(deny.words.map((word) => word.replace(/ /g, "-")));
-}
-
 /**
- * The options a word can fall through, for the review page: those it could use if nothing were
- * rejected. Leaves out icons under a key `build-data` drops for another word on the deny list.
+ * What draws a word, as text: `<set>:<icon>` for the icon a turn starts with, or
+ * `quickdraw:<category>`.
  */
-export function fallThrough(result: WordResult, deny: DenyList): IconCandidate[] {
-  const own = normalizeWord(result.word).replace(/ /g, "-");
-  const dropped = deniedKeys(deny);
-  return result.options.filter(
-    (option) => reviewable(option) && (option.name === own || !dropped.has(option.name)),
-  );
+export type Answer = string;
+
+/** What ships for the word, or null for nothing. */
+export function shippedAnswer({ match, served }: WordResult): Answer | null {
+  if (served !== null) return `${served.set}:${served.icon}`;
+  return match?.source === "quickdraw" ? `quickdraw:${match.category}` : null;
 }
 
 /**
- * The icon the options give under these checks: the first one usable, none for a denied word or
- * one icons aren't tried for. With the checks `build-data` used, this is what ships.
+ * What the word should draw under these checks: nothing if it is rejected; else the first usable
+ * icon, unless Quick, Draw!'s rules 1–4 match the word; else what Quick, Draw! gives. With the
+ * checks `build-data` used, this is what ships.
  */
-export function expectedIcon(result: WordResult, deny: DenyList): string | null {
-  if (!iconCase(result) || result.wordDenied) return null;
-  const first = fallThrough(result, deny).find(usable);
-  return first === undefined ? null : `${first.set}:${first.icon}`;
+export function expectedAnswer(result: WordResult): Answer | null {
+  if (result.wordDenied) return null;
+  if (iconCase(result)) {
+    const first = result.options.find(usable);
+    if (first !== undefined) return `${first.set}:${first.icon}`;
+  }
+  return result.quickdraw === null ? null : `quickdraw:${result.quickdraw.category}`;
 }
 
 /**
- * Words whose shipped icon isn't the one the options give: the data in apps/api is older than the
+ * Words whose shipped answer isn't the one the options give: the data in apps/api is older than the
  * sets, the filter or review/deny.json, and `build-data` needs running. Empty when they agree.
  */
 export function disagreements(
   results: readonly WordResult[],
-  deny: DenyList,
-): { word: string; ships: string | null; expected: string | null }[] {
+): { word: string; ships: Answer | null; expected: Answer | null }[] {
   return results.flatMap((result) => {
-    const ships = result.served === null ? null : `${result.served.set}:${result.served.icon}`;
-    const expected = expectedIcon(result, deny);
+    const ships = shippedAnswer(result);
+    const expected = expectedAnswer(result);
     return ships === expected ? [] : [{ word: result.word, ships, expected }];
   });
 }

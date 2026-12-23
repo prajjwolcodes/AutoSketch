@@ -3,6 +3,7 @@
 // fake, which was written separately from spec 02.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  ACTION_INDEX,
   BLACK,
   BRUSH_SIZES,
   SELECTORS,
@@ -93,10 +94,12 @@ describe("markup vs selectors.ts", () => {
       wordText: 1,
       canvas: 1,
       clock: 1,
+      gameBar: 1,
       toolbar: 1,
       tools: 2,
       colors: 13,
       sizes: BRUSH_SIZES.length,
+      actions: 2,
       gameRoot: 1,
       wordChoices: 1,
       wordChoice: 0, // until words are offered
@@ -129,6 +132,60 @@ describe("markup vs selectors.ts", () => {
     expect(blacks).toHaveLength(1);
     blacks[0]?.dispatchEvent(new PointerEvent(TOOLBAR_EVENTS.color, { button: 0, bubbles: true }));
     expect(game.getToolbar().color).toBe(BLACK);
+  });
+});
+
+describe("clearing and pixels (spec 02 §6a)", () => {
+  const act = (index: number) =>
+    $$("actions")[index]?.dispatchEvent(new MouseEvent(TOOLBAR_EVENTS.action, { bubbles: true }));
+  /** The canvas pixel at (x, y), as [r, g, b, a]. */
+  function pixel(x: number, y: number): number[] {
+    const { width, height } = game.canvas;
+    const { data } = game.canvas.getContext("2d")!.getImageData(0, 0, width, height);
+    return [...data.slice((y * width + x) * 4, (y * width + x) * 4 + 4)];
+  }
+
+  it("the pixels follow the strokes, and Clear wipes them, only on your turn", () => {
+    setup({ toolbar: { color: RED, size: 10 } });
+    expect(pixel(100, 100)).toEqual([255, 255, 255, 255]);
+    game.startMyTurn("cat", 80);
+    stroke([
+      [100, 100],
+      [300, 100],
+    ]);
+    for (const x of [100, 200, 300]) expect(pixel(x, 100)).toEqual([230, 40, 30, 255]);
+    expect(pixel(200, 110)).toEqual([255, 255, 255, 255]);
+
+    act(ACTION_INDEX.undo); // not modelled: nothing is wiped
+    expect(game.getClears()).toEqual([]);
+    expect(game.getInk()).toHaveLength(2);
+    act(ACTION_INDEX.clear);
+    expect(game.getClears()).toEqual([{ time: t, midStroke: false }]);
+    expect(game.getInk()).toEqual([]);
+    expect(game.getSegments()).toHaveLength(2);
+    expect(pixel(200, 100)).toEqual([255, 255, 255, 255]);
+
+    game.endTurn();
+    act(ACTION_INDEX.clear);
+    expect(game.getClears()).toHaveLength(1);
+  });
+
+  it("a stroke under way goes on after a clear", () => {
+    setup();
+    game.startMyTurn("cat", 80);
+    pointer("pointerdown", 100, 100);
+    t += 20;
+    pointer("pointermove", 200, 100);
+    act(ACTION_INDEX.clear);
+    expect(game.getClears()).toEqual([{ time: t, midStroke: true }]);
+    t += 20;
+    pointer("pointermove", 200, 200);
+    expect(game.getInk().map(({ from, to }) => [from, to])).toEqual([
+      [
+        { x: 200, y: 100 },
+        { x: 200, y: 200 },
+      ],
+    ]);
   });
 });
 

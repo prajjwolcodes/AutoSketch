@@ -10,6 +10,7 @@ import type {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { DEFAULT_API_BASE, resolveApiBase } from "../src/api-base";
+import { ANOTHER_COMMAND } from "../src/background/another";
 import {
   CATEGORIES_KEY,
   CATEGORY_CACHE_LIMIT,
@@ -17,6 +18,7 @@ import {
   FETCH_TIMEOUT_MS,
   PICKS_KEY,
   WORD_CACHE_LIMIT,
+  type DrawingSource,
   type SessionArea,
 } from "../src/background/drawings";
 import { createMessageHandler } from "../src/background/handler";
@@ -142,6 +144,7 @@ describe("createDrawingSource", () => {
       source: "quickdraw",
       drawing: drawingsOf("ice cream & cone")[15]!, // r = 0.5 of 30
       attribution: ATTRIBUTION,
+      choices: 30,
     } satisfies TurnDrawing);
   });
 
@@ -184,11 +187,130 @@ describe("createDrawingSource", () => {
       source: "icons",
       drawing: icon,
       attribution: "Lucide by Lucide Contributors, ISC",
+      choices: 1,
     };
     expect(await drawings.get("locks")).toEqual(expected);
     expect(await drawings.get("locks")).toEqual(expected);
     expect(await drawings.known("Locks")).toEqual({ drawable: true, source: "icons" });
     expect(fetch).toHaveBeenCalledTimes(1);
+    // "Draw another" has nothing else to give.
+    expect(await drawings.get("locks", { another: true })).toEqual(expected);
+  });
+
+  describe("an icon word with others, for Draw another (spec 03 §6, spec 04 §4, T9.2)", () => {
+    const icon = (id: string): QDDrawing => ({
+      id,
+      strokes: [
+        [
+          [0, 255],
+          [0, id.length],
+        ],
+      ],
+      width: 256,
+      height: 256,
+    });
+    const set = (name: string) => ({
+      prefix: name.toLowerCase(),
+      name,
+      author: "A",
+      licence: "MIT",
+      licenceUrl: "https://example.test",
+    });
+    const reply = {
+      matched: true,
+      word: "bell",
+      category: "icons:bell",
+      via: "icon",
+      source: "icons",
+      drawings: [icon("tabler:bell")],
+      attribution: "Tabler",
+      set: set("Tabler"),
+      others: [
+        { drawing: icon("mdi:bell"), attribution: "MDI", set: set("MDI") },
+        { drawing: icon("game-icons:bell"), attribution: "Game", set: set("Game") },
+      ],
+    } satisfies AllDrawingsResponse;
+    const pick = async (
+      drawings: ReturnType<typeof source>,
+      options?: { another?: boolean },
+      word = "bell",
+    ) => {
+      const got = await drawings.get(word, options);
+      if (!("matched" in got) || !got.matched) throw new Error(JSON.stringify(got));
+      expect(got.choices).toBe(3);
+      return [got.drawing.id, got.attribution];
+    };
+    const [first, second, third] = [
+      ["tabler:bell", "Tabler"],
+      ["mdi:bell", "MDI"],
+      ["game-icons:bell", "Game"],
+    ];
+
+    beforeEach(() => {
+      fetch.mockImplementation(async () => json(reply));
+    });
+
+    it("a turn starts with the first; another goes on in order and wraps, each with its credit", async () => {
+      const drawings = source();
+      expect(await pick(drawings)).toEqual(first);
+      expect(await pick(drawings, { another: true })).toEqual(second);
+      expect(await pick(drawings, { another: true })).toEqual(third);
+      expect(await pick(drawings, { another: true })).toEqual(first);
+      expect(await pick(drawings, { another: true })).toEqual(second);
+      // The next turn with the word starts with the first again.
+      expect(await pick(drawings)).toEqual(first);
+      expect(await pick(drawings, { another: false })).toEqual(first);
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("a restarted worker goes on from session storage", async () => {
+      const drawings = source();
+      await pick(drawings);
+      await pick(drawings, { another: true });
+      expect(await pick(source(), { another: true })).toEqual(third);
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ["not a list", {}],
+      ["a drawing with one axis", [{ drawing: { strokes: [[[1]]] }, attribution: "a" }]],
+      ["no credit", [{ drawing: icon("mdi:bell") }]],
+    ])("others that aren't valid (%s) make the answer unexpected", async (_, others) => {
+      fetch.mockImplementationOnce(async () => json({ ...reply, others }));
+      expect(await source().get("bell")).toEqual({
+        error: "The AutoSketch server sent an unexpected answer",
+      });
+      // Nor are they read back from session storage: the word is asked for again.
+      const picks = {
+        words: { bell: { category: "icons:bell", via: "icon" } },
+        picks: { "icons:bell": { unused: [], last: 0 } },
+      };
+      const { drawings, attribution } = reply;
+      session = memorySession({
+        [CATEGORIES_KEY]: { "icons:bell": { drawings, attribution, others } },
+        [PICKS_KEY]: picks,
+      });
+      fetch.mockClear();
+      expect(await pick(source())).toEqual(first);
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("another drawing of a Quick, Draw! word is the round's next: never the one just drawn", async () => {
+    fetch.mockImplementation(async () => json(allReply("cat", 3)));
+    const drawings = source();
+    r = 0;
+    const picked = await ids(drawings, "cat", 1);
+    for (let i = 0; i < 8; i++) {
+      const reply = await drawings.get("cat", { another: true });
+      if (!("matched" in reply) || !reply.matched) throw new Error("no drawing");
+      expect(reply.drawing.id).not.toBe(picked.at(-1));
+      expect(reply.choices).toBe(3);
+      picked.push(reply.drawing.id);
+    }
+    for (const round of [0, 3, 6]) {
+      expect(new Set(picked.slice(round, round + 3)).size).toBe(3); // every drawing once a round
+    }
   });
 
   it("gives up after timeoutMs (default FETCH_TIMEOUT_MS, 10 s)", async () => {
@@ -507,8 +629,11 @@ describe("createMessageHandler", () => {
       source: "quickdraw",
       drawing: drawingsOf("cat")[0]!,
       attribution: ATTRIBUTION,
+      choices: 30,
     });
-    const drawings = { get: vi.fn(async (word: string) => one(word)) };
+    const drawings = {
+      get: vi.fn<DrawingSource["get"]>(async (word) => one(word)),
+    };
     const resolved: ResolveReply = {
       results: [{ word: "cat", drawable: true, source: "quickdraw" }],
     };
@@ -517,6 +642,11 @@ describe("createMessageHandler", () => {
     const handle = createMessageHandler({ drawings, words, status, missed });
 
     expect(await handle({ type: "GET_DRAWING", word: "cat" })).toEqual(one("cat"));
+    expect(await handle({ type: "GET_DRAWING", word: "cat", another: true })).toEqual(one("cat"));
+    expect(drawings.get.mock.calls).toEqual([
+      ["cat", { another: false }],
+      ["cat", { another: true }],
+    ]);
     expect(await handle({ type: "CLEAR_MISSED_WORDS" })).toEqual({ ok: true });
     expect(missed.clear).toHaveBeenCalledTimes(1);
     expect(await handle({ type: "RESOLVE_WORDS", words: ["cat"] })).toEqual(resolved);
@@ -527,7 +657,9 @@ describe("createMessageHandler", () => {
       null,
       "GET_STATUS",
       { type: "OTHER" },
+      { type: "DRAW_ANOTHER" }, // ours, but the other way round
       { type: "GET_DRAWING" },
+      { type: "GET_DRAWING", word: "cat", another: "yes" },
       { type: "RESOLVE_WORDS" },
       { type: "RESOLVE_WORDS", words: "cat" },
       { type: "RESOLVE_WORDS", words: ["cat", 1] },
@@ -568,14 +700,14 @@ describe("createMessageHandler", () => {
 describe("background entrypoint", () => {
   // The fake browser has no action.setIcon or commands (they throw "not implemented").
   let setIcon: ReturnType<typeof stubSetIcon>;
-  let commandListeners: ((command: string) => void)[];
+  let commandListeners: ((command: string, tab?: { id?: number }) => void)[];
   beforeEach(() => {
     fakeBrowser.reset();
     vi.unstubAllGlobals();
     setIcon = stubSetIcon();
     commandListeners = [];
     vi.spyOn(fakeBrowser.commands.onCommand, "addListener").mockImplementation((listener) => {
-      commandListeners.push(listener as (command: string) => void);
+      commandListeners.push(listener as (command: string, tab?: { id?: number }) => void);
     });
   });
   afterEach(() => {
@@ -695,6 +827,38 @@ describe("background entrypoint", () => {
     await flush();
     expect((await readSettings()).enabled).toBe(false);
     expect(await badge()).toBe("");
+  });
+
+  it("draw-another goes to the tab it was pressed in, and doesn't touch the switch (T9.2)", async () => {
+    const sent: unknown[][] = [];
+    const restore = replace(fakeBrowser.tabs, "sendMessage", async (...args: unknown[]) => {
+      sent.push(args);
+    });
+    try {
+      background.main();
+      commandListeners[0]!(ANOTHER_COMMAND, { id: 7 });
+      commandListeners[0]!(ANOTHER_COMMAND); // no tab: a window without one
+      commandListeners[0]!(ANOTHER_COMMAND, {});
+      await flush();
+      expect(sent).toEqual([[7, { type: "DRAW_ANOTHER" }]]);
+      expect((await readSettings()).enabled).toBe(false);
+    } finally {
+      restore();
+    }
+  });
+
+  it("draw-another on a page where nobody listens is dropped (no unhandled rejection)", async () => {
+    const restore = replace(fakeBrowser.tabs, "sendMessage", () =>
+      Promise.reject(new Error("Could not establish connection. Receiving end does not exist.")),
+    );
+    try {
+      background.main();
+      commandListeners[0]!(ANOTHER_COMMAND, { id: 7 });
+      await flush();
+      expect(await sendMessage({ type: "GET_STATUS" })).toEqual({ kind: "off" });
+    } finally {
+      restore();
+    }
   });
 
   it("T6.1: a toggle that can't be saved shows as an error status", async () => {

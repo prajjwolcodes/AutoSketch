@@ -5,10 +5,13 @@
 import { readdir, readFile } from "node:fs/promises";
 import {
   wordDataFrom,
-  type AliasTable,
+  type AliasFile,
+  type BucketIcon,
+  type CategoryData,
   type DataIndex,
   type IconBucket,
   type IconIndex,
+  type Stroke,
   type WordData,
   type WordDataFiles,
 } from "@autosketch/shared";
@@ -16,14 +19,14 @@ import { ICONS_DIR, type IconData } from "./build";
 
 const API = new URL("../../../apps/api/", import.meta.url);
 
-/** The icon a served key draws: its set and the icon's real name. */
+/** An icon a served key draws: its set and the icon's real name. */
 export type ShippedIcon = { set: string; icon: string };
 
 export type Shipped = {
   /** `resolveWord`'s data, from `wordDataFrom`. */
   data: WordData;
-  /** The icon served for a key, from its bucket; undefined for a key that isn't served. */
-  iconOf(key: string): ShippedIcon | undefined;
+  /** A key's icons, from its bucket, first the one a turn starts with; empty if it isn't served. */
+  iconsOf(key: string): readonly BucketIcon[];
   /** The icon index's `dataHash`; null for data built in memory (`shippedFromBuild`). */
   dataHash: string | null;
 };
@@ -34,13 +37,14 @@ export function shippedFrom(
   buckets: Iterable<IconBucket>,
   dataHash: string | null,
 ): Shipped {
-  const icons = new Map<string, ShippedIcon>();
+  const icons = new Map<string, readonly BucketIcon[]>();
   for (const bucket of buckets) {
-    for (const [key, { set, icon }] of Object.entries(bucket.icons)) icons.set(key, { set, icon });
+    for (const [key, list] of Object.entries(bucket.icons)) icons.set(key, list);
   }
-  const missing = files.icons.keys.filter((key) => !icons.has(key));
+  const iconsOf = (key: string) => icons.get(key) ?? [];
+  const missing = files.icons.keys.filter((key) => iconsOf(key).length === 0);
   if (missing.length > 0) throw new Error(`no bucket serves ${missing.slice(0, 5).join(", ")}`);
-  return { data: wordDataFrom(files), iconOf: (key) => icons.get(key), dataHash };
+  return { data: wordDataFrom(files), iconsOf, dataHash };
 }
 
 /** The data as `build-data` would write it, without writing it: for the "before the filter" row. */
@@ -55,19 +59,39 @@ export function shippedFromBuild(
   );
 }
 
+async function read<T>(url: URL): Promise<T> {
+  return JSON.parse(await readFile(url, "utf8")) as T;
+}
+
 /** The API's files as committed: `apps/api/data/aliases.json` and `apps/api/public/data/`. */
 export async function readShippedFiles(): Promise<{
   files: WordDataFiles;
+  index: DataIndex;
   buckets: IconBucket[];
   iconIndex: IconIndex;
 }> {
-  const read = async <T>(url: URL): Promise<T> => JSON.parse(await readFile(url, "utf8")) as T;
   const index = await read<DataIndex>(new URL("public/data/index.json", API));
-  const aliases = await read<AliasTable>(new URL("data/aliases.json", API));
+  const aliases = await read<AliasFile>(new URL("data/aliases.json", API));
   const iconIndex = await read<IconIndex>(new URL("index.json", ICONS_DIR));
   const names = (await readdir(ICONS_DIR)).filter((name) => /^.\.json$/.test(name)).sort();
   const buckets = await Promise.all(
     names.map((name) => read<IconBucket>(new URL(name, ICONS_DIR))),
   );
-  return { files: { index, aliases, icons: iconIndex }, buckets, iconIndex };
+  return { files: { index, aliases, icons: iconIndex }, index, buckets, iconIndex };
+}
+
+/** For each of these Quick, Draw! categories, its first `count` drawings. */
+export async function readSamples(
+  index: DataIndex,
+  categories: Iterable<string>,
+  count: number,
+): Promise<Map<string, Stroke[][]>> {
+  const slugs = new Map(index.categories.map(({ name, slug }) => [name, slug]));
+  const entries = [...new Set(categories)].map(async (category): Promise<[string, Stroke[][]]> => {
+    const slug = slugs.get(category);
+    if (slug === undefined) throw new Error(`no Quick, Draw! category "${category}"`);
+    const { drawings } = await read<CategoryData>(new URL(`public/data/${slug}.json`, API));
+    return [category, drawings.slice(0, count).map((drawing) => drawing.strokes)];
+  });
+  return new Map(await Promise.all(entries));
 }

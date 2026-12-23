@@ -1,5 +1,6 @@
 import { defineConfig } from "wxt";
 import { resolveApiBase } from "./src/api-base";
+import { ANOTHER_COMMAND } from "./src/background/another";
 import { TOGGLE_COMMAND, iconPaths } from "./src/background/switch";
 import { SKRIBBL_MATCHES } from "./src/skribbl/selectors";
 
@@ -39,6 +40,10 @@ export default defineConfig({
       [TOGGLE_COMMAND]: {
         suggested_key: { default: "Alt+Shift+D" },
         description: "Turn AutoSketch on or off",
+      },
+      [ANOTHER_COMMAND]: {
+        suggested_key: { default: "Alt+Shift+S" },
+        description: "Draw another picture of your word",
       },
     },
     // Grey until the background has read the switch (it starts OFF). WXT adds `icons` from

@@ -25,7 +25,8 @@ export function createMessageHandler(deps: {
     switch (message.type) {
       case "GET_DRAWING":
         try {
-          const reply = await deps.drawings.get(message.word);
+          const another = message.another === true;
+          const reply = await deps.drawings.get(message.word, { another });
           // A turn word with no drawing; not errors or another language.
           if ("matched" in reply && !reply.matched && reply.reason === "no-category") {
             record([{ word: message.word, turn: true }]);
@@ -67,7 +68,11 @@ function isExtensionMessage(value: unknown): value is ExtensionMessage {
   if (typeof value !== "object" || value === null || !("type" in value)) return false;
   switch (value.type) {
     case "GET_DRAWING":
-      return "word" in value && typeof value.word === "string";
+      return (
+        "word" in value &&
+        typeof value.word === "string" &&
+        (!("another" in value) || value.another === true)
+      );
     case "RESOLVE_WORDS":
       return (
         "words" in value &&

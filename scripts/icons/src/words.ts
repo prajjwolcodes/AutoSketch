@@ -1,5 +1,5 @@
-// The public skribbl.io English word list the coverage report measures against
-// (docs/reports/coverage-m8.md). Not committed: it is downloaded at a pinned revision, checked
+// The public skribbl.io English word list the coverage report measures against (docs/reports/
+// coverage-m8.md, "The word list"). Not committed: it is downloaded at a pinned revision, checked
 // against its SHA-256 and cached in out/ (gitignored).
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";

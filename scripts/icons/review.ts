@@ -1,22 +1,24 @@
 // Serves the review page (docs/specs/08-icon-source.md §8) at http://127.0.0.1:3200 until stopped
 // (Ctrl+C). Its "Export rejects" button writes scripts/icons/review/deny.json.
-// Usage: pnpm --filter icons review [--port=3200]
+// Usage: pnpm --filter icons review [--port=3200] [--sample=150 --seed=1 | --words=robot,iron]
+//   no options: every list word that icons or an alias draw, or would with a reject undone.
+//   --sample: that many of the words new since the last release, at random; the same ones for the
+//   same seed. --words: these words.
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { DENY_FILE, emptyDenyList } from "./src/deny";
+import { DENY_FILE } from "./src/deny";
 import { renderReviewPage } from "./src/preview";
-import { buildReview } from "./src/review-data";
 import { createReviewServer } from "./src/review-server";
-import { loadRun, runNotes, warnIfStale } from "./src/run";
+import { loadRun, reviewOf, warnIfStale } from "./src/run";
+import { choosePage, PAGE_OPTIONS, pageTally } from "./src/sample";
 
 async function main(): Promise<void> {
-  const { values } = parseArgs({ options: { port: { type: "string", default: "3200" } } });
+  const { values } = parseArgs({
+    options: { port: { type: "string", default: "3200" }, ...PAGE_OPTIONS },
+  });
   const run = await loadRun();
   warnIfStale(run);
-  const page = buildReview(run.results, run.sets, run.checks.deny ?? emptyDenyList(), {
-    generatedAt: new Date(),
-    notes: runNotes(run),
-  });
+  const page = choosePage(reviewOf(run), values);
   const server = createReviewServer({
     html: renderReviewPage(page),
     denyFile: fileURLToPath(DENY_FILE),
@@ -31,9 +33,8 @@ async function main(): Promise<void> {
     process.exitCode = 1;
   });
   server.listen(Number(values.port), "127.0.0.1", () => {
-    console.log(
-      `${page.words.length} words to review, ${page.dropped.length} dropped by the filter.`,
-    );
+    console.log(`${page.words.length} words to review.`);
+    if (page.sample !== null) console.log(`This sample: ${pageTally(page)}`);
     console.log(`Review page: http://127.0.0.1:${values.port}/ (Ctrl+C to stop)`);
   });
 }

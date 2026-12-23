@@ -12,6 +12,10 @@ manifest: {
       suggested_key: { default: "Alt+Shift+D" },
       description: "Turn AutoSketch on or off",
     },
+    "draw-another": {                             // v1.2
+      suggested_key: { default: "Alt+Shift+S" },
+      description: "Draw another picture of your word",
+    },
   },
   action: { default_title: "AutoSketch", default_icon: <grey icons> },
   key: EXTENSION_PUBLIC_KEY,   // base64 DER public key, in wxt.config.ts
@@ -28,7 +32,14 @@ No permission was added for T5.2–T5.5:
 - `tabs.create` (welcome page, shortcut settings) needs none;
 - `tabs.query({ url: "https://skribbl.io/*" })` (the popup's "is a skribbl.io tab open") matches tab
   URLs under the skribbl.io host permission, without `tabs`;
-- `commands.getAll` and `action.*` need none.
+- `commands.getAll` and `action.*` need none;
+- *(v1.2)* a second command, and `tabs.sendMessage` to the tab it was pressed in, need none.
+
+*(v1.2, T9.7)* **A suggested key can be refused.** The browsers keep some keys for themselves and then
+give the command none, without a word. `Alt+Shift+R`, the first choice for `draw-another`, was one.
+Tried on 2026-12-23 in fresh profiles: Chrome 159 and Edge 159 both give an extension `Alt+Shift+` D,
+E, F, G, H, J, K, L, M, O, Q, S, U, V and Y. The live check compares the popup's key with the
+browser's.
 
 `key` fixes the extension ID of every unpacked and dev build, in Chrome and Edge alike:
 **`kjeiofaemfnadmmfhlechlebgalpfkgc`** (origin `chrome-extension://kjeiofaemfnadmmfhlechlebgalpfkgc`
@@ -71,6 +82,7 @@ Icons: 16/32/48/128 px PNG, plus a grey variant for OFF (`chrome.action.setIcon`
 │ [x] Stop when I draw             │
 ├──────────────────────────────────┤
 │ Shortcut: Alt+Shift+D  (change)  │ ← opens chrome://extensions/shortcuts
+│ Draw another: Alt+Shift+S        │ ← v1.2, §5
 │ About · Quick, Draw! (CC BY 4.0) │
 └──────────────────────────────────┘
 ```
@@ -91,10 +103,15 @@ Status texts:
 *v1.1 (M8):* About gains the icon sets' line (spec 08 §6), and a collapsed "Missed words (N)"
 section goes below the settings (spec 07 §7; built in T8.6, `#missed` in the popup's markup,
 hidden while the list is empty).
-- **The icon line** *(built in T8.10, 2026-12-23)*: "Icons: Tabler Icons (MIT), Lucide (ISC),
-  Phosphor (MIT). Licences". It is rendered from `ICON_CREDITS` in `src/popup/credits.ts`, which a
-  test checks against `icons/index.json`'s `sets`. "Licences" opens
-  `<API base>/data/icons/NOTICE.txt` in a new tab; a link needs no permission.
+- **The icon line** *(built in T8.10, 2026-12-23; six sets since v1.2)*: "Icons: Tabler Icons (MIT),
+  Lucide (ISC), Phosphor (MIT), Fluent Emoji High Contrast (MIT), Material Design Icons (Apache-2.0),
+  Game Icons by Delapouite, Lorc and 32 others (CC BY 3.0). Licences".
+  - It is rendered from `src/popup/icon-credits.json`, which the icon pipeline writes and a test
+    checks against `icons/index.json`'s `sets` (spec 08 §6).
+  - "Licences" opens `<API base>/data/icons/NOTICE.txt` in a new tab; a link needs no permission.
+- **The artists** *(v1.2)*: below it, a collapsed "Icon artists (34)" with each artist of the sets whose
+  licence asks for that, and how many of their icons are used: "Icons made by Delapouite (1,945),
+  Lorc (1,387), …" (spec 08 §6).
 
 Plain TypeScript + CSS is enough; no UI framework needed. Must be keyboard-accessible
 (switch is a `<button role="switch" aria-checked>`).
@@ -116,7 +133,8 @@ Plain TypeScript + CSS is enough; no UI framework needed. Must be keyboard-acces
   nothing and gets the stored value back.
 - **Shortcut** shows what `commands.getAll` has for `toggle-bot`, or "not set" (the user removed
   it, or another extension holds Alt+Shift+D). "(change)" opens `chrome://extensions/shortcuts`, or
-  `edge://extensions/shortcuts` in Edge.
+  `edge://extensions/shortcuts` in Edge. *(v1.2)* "Draw another" shows `draw-another`'s the same
+  way; that page changes both.
 - *(T6.1, 2026-12-22)* **Errors:** the popup opens and works whatever fails.
   - The status line shows the popup's own error instead of the status:
     - "AutoSketch couldn't read its settings: <reason>" (the defaults are shown);
@@ -151,6 +169,40 @@ shortcut on the page is read from `commands.getAll` like the popup's (`src/short
 *(T8.12, 2026-12-23, for 0.2.0.)* "How it draws" says what v1.1 can draw: about 760 of
 skribbl.io's words; with 3 to choose from, about half of your turns offer one, outlined in green
 while you choose (spec 07), and you still pick; Combination turns draw both words side by side
-(spec 07 §6). The footer adds the icon sets' credit (spec 08 §6): the popup's text from
-`ICON_CREDITS` and a "Licences" link to `<API base>/data/icons/NOTICE.txt`, set by the page's
-script. The markup holds the same text and the production link, for when the script doesn't run.
+(spec 07 §6). The footer adds the icon sets' credit (spec 08 §6): the popup's text and a "Licences"
+link to `<API base>/data/icons/NOTICE.txt`, set by the page's script.
+
+*(T9.8, 2026-12-23, for 0.3.0.)* The numbers are v1.2's: about 2,550 of 3,700 words, and about 97% of
+turns with one to pick. "How it draws" gains "Draw another", with its own shortcut as the browser has
+it. In the footer the artists' names and counts follow the sets, not collapsed (spec 08 §6). The
+credits come from the script alone; the markup no longer repeats their text, which changes with the
+data.
+
+## 5. The "Draw another" button *(v1.2, T9.2)*
+What a press does is in spec 01, "Draw another"; which picture comes next, in spec 03 §6–7.
+
+**Where:** in the game's bar above the canvas (`gameBar`, spec 02 §6a), left of the settings gear,
+absolutely positioned, so nothing of the game's moves. Not by the toolbar: on usual laptop screens
+that is below the fold.
+
+**What:** one element, `<div id="autosketch-draw-another">`, with an open shadow root that holds its
+own `<style>` and one `<button>`. The page's styles don't reach into it and ours don't leak out.
+It is added when it is first offered in a turn and removed when it goes away (spec 01). While OFF
+it isn't in the page.
+
+| State | Text | Tooltip |
+|---|---|---|
+| ready | "Draw another" with a round arrow, white on green `#15803d` | "Clears the canvas and draws a different picture of your word" |
+| only one drawing | "No other drawing", grey; a press does nothing | "AutoSketch has only one picture of this word" |
+| under 10 s left (after a press) | "Not enough time", grey for the rest of the turn; a press does nothing | "Less than 10 seconds left" |
+
+- **Green:** white text on the badge's `#22c55e` has too little contrast (2.3:1), so the button uses
+  a darker green of the same family (5:1).
+- **Only real clicks count** (`event.isTrusted`), from the mouse or, with the button focused, the
+  keyboard. So the page's own scripts can't press it.
+- **It doesn't take the focus** on a mouse press, so typing in the chat goes on. So the grey button is
+  `aria-disabled`, not `disabled`: a press on a disabled one takes the focus away, and no listener
+  is told (seen live, T9.7).
+- **Only you see it:** it is in your copy of the page. The other players see the canvas clear and
+  the new drawing, as when you press Clear yourself.
+- **If `gameBar` is missing,** there is no button; the shortcut still works.

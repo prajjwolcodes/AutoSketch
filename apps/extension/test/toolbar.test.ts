@@ -1,7 +1,12 @@
 // T4.4: toolbar selection on the fake page (docs/specs/02-skribbl-integration.md §6).
 import type { BrushSize } from "@autosketch/shared";
 import { afterEach, describe, expect, it } from "vitest";
-import { selectToolbar, ToolbarMissingError } from "../src/drawing/toolbar";
+import {
+  canClearCanvas,
+  clearCanvas,
+  selectToolbar,
+  ToolbarMissingError,
+} from "../src/drawing/toolbar";
 import { BRUSH_SIZES, SELECTORS } from "../src/skribbl/selectors";
 import { createFakeGame, type FakeGame } from "./fixtures/fake-game";
 
@@ -88,5 +93,26 @@ describe("selectToolbar", () => {
     start();
     document.querySelector(SELECTORS.toolbar)?.remove();
     expect(() => selectToolbar(4)).toThrow("skribbl.io toolbar: no brush, black, size control");
+  });
+});
+
+describe("clearCanvas (spec 02 §6a, T9.2)", () => {
+  const pageEvents = () => game.getEvents().map((e) => `${e.type} ${e.target}`);
+
+  it("presses the game's Clear with one click, and nothing else", () => {
+    start();
+    expect(canClearCanvas()).toBe(true);
+    expect(pageEvents()).toEqual([]);
+    expect(clearCanvas()).toBe(true);
+    expect(game.getClears()).toHaveLength(1);
+    expect(pageEvents()).toEqual(["click action:1"]);
+  });
+
+  it("does nothing when the page has no Clear control", () => {
+    start();
+    document.querySelectorAll(SELECTORS.actions)[1]?.remove(); // only Undo is left
+    expect(canClearCanvas()).toBe(false);
+    expect(clearCanvas()).toBe(false);
+    expect(pageEvents()).toEqual([]);
   });
 });

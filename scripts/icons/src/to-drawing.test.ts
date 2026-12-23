@@ -47,17 +47,17 @@ describe("toDrawing", () => {
     ]);
   });
 
-  it("rejects more than 25 strokes, and empty or single-point drawings", () => {
-    const strokes = Array.from({ length: 26 }, (_, i) => [
+  it("rejects more than 50 strokes, and empty or single-point drawings", () => {
+    const strokes = Array.from({ length: 51 }, (_, i) => [
       { x: i, y: 0 },
       { x: i, y: 10 },
     ]);
     expect(toDrawing(strokes)).toMatchObject({
       ok: false,
       reason: "too-many-strokes",
-      strokes: 26,
+      strokes: 51,
     });
-    expect(toDrawing(strokes.slice(0, 25)).ok).toBe(true);
+    expect(toDrawing(strokes.slice(0, 50)).ok).toBe(true);
     expect(toDrawing([])).toMatchObject({ ok: false, reason: "empty" });
     expect(toDrawing([[{ x: 3, y: 3 }]])).toMatchObject({ ok: false, reason: "empty" });
   });

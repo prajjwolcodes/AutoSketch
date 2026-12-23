@@ -1,17 +1,50 @@
-// The alias file (apps/api/data/aliases.json, spec 04 §3) checked against the deployed categories.
-import { normalizeWord, resolveCategory, type AliasTable } from "@autosketch/shared";
+// The alias file (apps/api/data/aliases.json, spec 04 §3) checked against the deployed categories
+// and the served icons.
+import {
+  isRejected,
+  normalizeWord,
+  resolveCategory,
+  type AliasFile,
+  type AliasTable,
+} from "@autosketch/shared";
 import { describe, expect, it } from "vitest";
 import aliasesJson from "../data/aliases.json";
+import { matchWord, wordData } from "../lib/words";
 import index from "../public/data/index.json";
 
-const table: AliasTable = aliasesJson;
+const table: AliasFile = aliasesJson;
 const categories = index.categories.map((c) => c.name);
 const compact = (word: string) => normalizeWord(word).replace(/[\s-]/g, "");
 
 describe("aliases.json", () => {
-  it("writes alias keys and deny entries in normalized form", () => {
-    for (const word of [...Object.keys(table.aliases), ...table.deny]) {
-      expect(normalizeWord(word), word).toBe(word);
+  it("writes alias keys and deny entries in normalized form, sorted, each once", () => {
+    for (const list of [Object.keys(table.aliases), Object.keys(table.icons), table.deny]) {
+      expect(list.length).toBeGreaterThan(0);
+      for (const word of list) expect(normalizeWord(word), word).toBe(word);
+      expect(list).toEqual([...new Set(list)].sort());
+    }
+    const both = Object.keys(table.icons).filter((word) => word in table.aliases);
+    expect(both).toEqual([]);
+  });
+
+  it("maps every icon alias to a served key", () => {
+    const missing = Object.entries(table.icons).filter(([, key]) => !wordData.icons.keys.has(key));
+    expect(missing).toEqual([]);
+  });
+
+  it("has no alias that never applies: nothing earlier draws its word (spec 08 §2)", () => {
+    // Nothing draws a word the review rejected. Its alias may stay in the file.
+    const used = ([word]: [string, string]) => !isRejected(word, wordData.deniedWords);
+    for (const [word, category] of Object.entries(table.aliases).filter(used)) {
+      expect(matchWord(word), word).toEqual({ source: "quickdraw", category, via: "alias" });
+    }
+    for (const [word, key] of Object.entries(table.icons).filter(used)) {
+      expect(matchWord(word), word).toEqual({
+        source: "icons",
+        key,
+        keys: [key],
+        via: "icon-alias",
+      });
     }
   });
 

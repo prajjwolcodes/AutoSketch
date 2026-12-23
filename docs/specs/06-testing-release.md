@@ -22,6 +22,9 @@ Tests:
 4. Switch OFF mid-drawing → same as 3.
 5. Trusted user pointerdown (simulated via a flag in the fake) → bot aborts.
 6. No match → no events, status `no-match`.
+7. *(v1.2, T9.2)* "Draw another" → the canvas is cleared once, then only the new drawing is on it;
+   mid-drawing too, with the pointer released before the clear. The fake has the bar and the action
+   buttons of spec 02 §6a, and its canvas's pixels follow what was drawn and cleared.
 
 ## 3. Manual end-to-end checklist (before each release)
 Use two Chrome profiles in a **private** skribbl.io room you create.
@@ -39,11 +42,22 @@ Use two Chrome profiles in a **private** skribbl.io room you create.
 - [x] *(v1.1)* Combination mode: two drawable words → both drawn side by side; a pair with an
   undrawable word → no-match, nothing drawn.
 - [x] *(v1.1)* A word with no drawing shows up in the popup's "Missed words"; Copy and Clear work.
+- [x] *(v1.2)* "Draw another" shows in the bar on your turn only; a click clears the canvas for both
+  players and draws a different picture, after the drawing and in the middle of it; a guess of the
+  word is still taken.
+- [x] *(v1.2)* A word with one drawing says "No other drawing". OFF → no button.
+- [ ] *(v1.2)* `Alt+Shift+S` does the same as the button.
 
 *(T8.11, 2026-12-23)* The four v1.1 lines were ticked from `apps/extension/e2e/live-v11.ts`
 (`pnpm --filter extension e2e:v11`). It plays them on the live site in Chrome, against a local API
 built from this checkout. Two runs in a row passed every check (TASKS T8.11's notes). The other
 lines are v1.0's and are still done by hand before each release.
+
+*(T9.7, 2026-12-23)* Two of the v1.2 lines were ticked from `apps/extension/e2e/live-v12.ts`
+(`pnpm --filter extension e2e:v12`), which works the same way (TASKS T9.7's notes). It compares both
+players' canvases with the drawings the API serves. A script can't press a browser's shortcut: this one
+fires the command itself, which draws another as it should, and checks that the popup shows the key the
+browser gave. So the key's line stays open: press it once by hand.
 
 ## 4. Release
 1. Bump `version` in `apps/extension/package.json` (semver).

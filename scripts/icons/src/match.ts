@@ -3,8 +3,7 @@
 // "camera-off" never stand for "car" or "camera". The key and its forms come from
 // `packages/shared` (`iconKey`, `iconKeyForms`); which form a word gets is `resolveWord`'s choice,
 // over the served keys (src/shipped.ts, T8.12).
-import { iconKey, type IconKeyForm } from "@autosketch/shared";
+import type { IconKeyForm } from "@autosketch/shared";
 
-export { iconKey };
-
-export type IconVia = IconKeyForm["via"];
+/** How a word reaches a key: its own name, its singular or plural, or an icon alias *(v1.2)*. */
+export type IconVia = IconKeyForm["via"] | "alias";

@@ -1,14 +1,16 @@
 import { describe, expect, it } from "vitest";
+import { normalizeWord } from "./normalize";
+import { splitCombination } from "./combination";
 import {
   COMBINATION_JOINER,
-  findIconKey,
+  iconAliasTargets,
   iconKey,
   iconKeyForms,
+  rejectForms,
   resolveCategory,
   resolveWord,
   wordDataFrom,
   type AliasTable,
-  type IconKeys,
   type WordData,
 } from "./resolve";
 
@@ -234,20 +236,78 @@ describe("iconKey and iconKeyForms (spec 08 §2)", () => {
   });
 });
 
-describe("resolveWord (spec 08 §2)", () => {
-  const icons = (keys: string[], deniedWords: string[] = []): IconKeys => ({
-    keys: new Set(keys),
-    deniedWords: new Set(deniedWords),
+describe("iconAliasTargets (spec 08 §2, v1.2)", () => {
+  const targets = (word: string, aliases: Record<string, string>) =>
+    iconAliasTargets(word, new Map(Object.entries(aliases)));
+
+  it("gives the target of the word's own alias, then its singulars', then its plural's", () => {
+    const aliases = { boxes: "crate", boxe: "chest", box: "parcel", boxess: "case" };
+    expect(targets("Boxes!", aliases)).toEqual(["crate", "chest", "parcel", "case"]);
+    expect(targets("box", aliases)).toEqual(["parcel"]);
+    expect(targets("boxe", aliases)).toEqual(["chest", "crate"]);
   });
+
+  it("gives none for a word without one", () => {
+    expect(targets("box", {})).toEqual([]);
+    expect(targets("boxer", { box: "parcel" })).toEqual([]);
+    expect(targets("", { s: "parcel" })).toEqual(["parcel"]); // "" plus "s": resolveWord never asks
+  });
+});
+
+describe("rejectForms (spec 04 §3, step 2)", () => {
+  it("is the word itself, normalized, and what it can be the regular plural of", () => {
+    expect(rejectForms(" Ring!")).toEqual(["ring"]);
+    expect(rejectForms("Rings")).toEqual(["rings", "ring"]);
+    expect(rejectForms("boxes")).toContain("box");
+    expect(rejectForms("puppies")).toContain("puppy");
+    expect(rejectForms("wolves")).toContain("wolf");
+    expect(rejectForms("knives")).toContain("knife");
+    // "-ves" gives "-fe" after an i only: "caves" isn't the plural of "café".
+    expect(rejectForms("caves")).toEqual(["caves", "cave", "cav", "caf"]);
+  });
+
+  it("has each of them with spaces and with hyphens", () => {
+    expect(rejectForms("Machu-Picchu")).toEqual(["machu-picchu", "machu picchu"]);
+    expect(rejectForms("Machu Picchu")).toEqual(["machu picchu", "machu-picchu"]);
+    expect(rejectForms("gold rings")).toEqual([
+      ...["gold rings", "gold-rings"],
+      ...["gold ring", "gold-ring"],
+    ]);
+  });
+
+  it("has only the word itself for one that just looks like a plural", () => {
+    for (const word of ["news", "Shorts", "clothes"]) {
+      expect(rejectForms(word)).toEqual([word.toLowerCase()]);
+    }
+  });
+
+  it("doesn't go from a word to its plural, nor from a phrase to its last word", () => {
+    expect(rejectForms("bean")).toEqual(["bean"]);
+    expect(rejectForms("gold ring")).not.toContain("ring");
+  });
+});
+
+describe("resolveWord (spec 08 §2)", () => {
+  /** The alias file's `icons`; tests of other steps never reach one. */
+  const ICON_ALIASES = { padlock: "lock", "stair lift": "elevator", bunny: "box" };
   const data = (keys: string[], deniedWords: string[] = []): WordData => ({
     categories: CATEGORIES,
     aliases: TABLE,
-    icons: icons(keys, deniedWords),
+    icons: { keys: new Set(keys) },
+    iconAliases: new Map(Object.entries(ICON_ALIASES)),
+    deniedWords: new Set(deniedWords),
     joiner: "+",
   });
   const KEYS = ["lock", "boot", "box", "bells", "fire-extinguisher", "race-car", "dog-house"];
   const resolve = (word: string, keys = KEYS, denied: string[] = []) =>
     resolveWord(word, data(keys, denied));
+  /** An icon match; `keys` defaults to the key alone. */
+  const icon = (key: string, ...others: string[]) => ({
+    source: "icons",
+    key,
+    keys: [key, ...others],
+    via: "icon",
+  });
 
   it("1. a word with the Combination joiner matches nothing, though both parts would", () => {
     expect(resolve("cat+lock")).toBeNull();
@@ -262,19 +322,15 @@ describe("resolveWord (spec 08 §2)", () => {
     expect(() => resolveWord("cat", { ...data(KEYS), joiner: "" })).toThrow(RangeError);
   });
 
-  it("2. the alias deny list stops Quick, Draw! only: icons are still tried", () => {
+  it("3. the alias deny list stops Quick, Draw! only: icons are still tried", () => {
     // "dog house" is denied (rule 5 would give "house"); its icon key still matches.
-    expect(resolve("dog house")).toEqual({ source: "icons", key: "dog-house", via: "icon" });
+    expect(resolve("dog house")).toEqual(icon("dog-house"));
     expect(resolve("dog house", ["lock"])).toBeNull();
     // A denied word's plural is denied too ("sea lions" for "sea lion"), and gets no rule 5.
-    expect(resolve("sea lions", ["sea-lion"])).toEqual({
-      source: "icons",
-      key: "sea-lion",
-      via: "icon",
-    });
+    expect(resolve("sea lions", ["sea-lion"])).toEqual(icon("sea-lion"));
   });
 
-  it("3. Quick, Draw! rules 1–4 come before icons", () => {
+  it("4. Quick, Draw! rules 1–4 come before icons", () => {
     const all = [...KEYS, "cat", "kitten", "cats", "teddy-bear", "rabbits"];
     expect(resolve("cat", all)).toEqual({ source: "quickdraw", category: "cat", via: "exact" });
     expect(resolve("kitten", all)).toEqual({ source: "quickdraw", category: "cat", via: "alias" });
@@ -287,75 +343,170 @@ describe("resolveWord (spec 08 §2)", () => {
     expect(resolve("bunnies", all)).toBeNull(); // no rule: "bunnie" isn't an alias, nor a key
   });
 
-  it("4. icons: the whole key, or its singular or plural", () => {
-    expect(resolve("lock")).toEqual({ source: "icons", key: "lock", via: "icon" });
-    expect(resolve("Locks")).toEqual({ source: "icons", key: "lock", via: "icon" });
-    expect(resolve("boots")).toEqual({ source: "icons", key: "boot", via: "icon" });
-    expect(resolve("boxes")).toEqual({ source: "icons", key: "box", via: "icon" });
-    expect(resolve("bell")).toEqual({ source: "icons", key: "bells", via: "icon" });
-    expect(resolve("Fire Extinguisher")).toEqual({
-      source: "icons",
-      key: "fire-extinguisher",
-      via: "icon",
-    });
+  it("5. icons: the whole key, or its singular or plural", () => {
+    expect(resolve("lock")).toEqual(icon("lock"));
+    expect(resolve("Locks")).toEqual(icon("lock"));
+    expect(resolve("boots")).toEqual(icon("boot"));
+    expect(resolve("boxes")).toEqual(icon("box"));
+    expect(resolve("bell")).toEqual(icon("bells"));
+    expect(resolve("Fire Extinguisher")).toEqual(icon("fire-extinguisher"));
     // Only whole keys: "bell" doesn't reach bell-off, "fire" doesn't reach fire-extinguisher.
     expect(resolve("bell", ["bell-off"])).toBeNull();
     expect(resolve("fire")).toBeNull();
   });
 
-  it("5. rule 5 (partial) comes after icons", () => {
-    expect(resolve("race car")).toEqual({ source: "icons", key: "race-car", via: "icon" });
-    expect(resolve("race car", ["lock"])).toEqual({
-      source: "quickdraw",
-      category: "car",
-      via: "partial",
-    });
+  it("keys: all the word's forms that are served, the one its first drawing comes from first", () => {
+    expect(resolve("bell", ["bell", "bells", "bells-ring"])).toEqual(icon("bell", "bells"));
+    expect(resolve("bells", ["bell", "bells"])).toEqual(icon("bells", "bell"));
   });
 
-  it("deniedWords: the word gets no icon, whatever key it reaches; other forms still do", () => {
-    const keys = ["rings", "race-car"];
-    expect(findIconKey("ring", icons(keys))).toBe("rings"); // by plus "s"
-    expect(resolve("ring", keys, ["ring"])).toBeNull();
-    expect(resolve("Ring ", keys, ["ring"])).toBeNull(); // compared normalized
-    expect(resolve("rings", keys, ["ring"])).toEqual({
-      source: "icons",
-      key: "rings",
-      via: "icon",
-    });
-    // A denied word still gets rule 5.
-    expect(resolve("race car", keys, ["race car"])).toEqual({
-      source: "quickdraw",
-      category: "car",
-      via: "partial",
-    });
+  it("6. icon aliases: for a word no icon is named after, or its singular or plural", () => {
+    const lock = { source: "icons", key: "lock", keys: ["lock"], via: "icon-alias" };
+    expect(resolve("padlock")).toEqual(lock);
+    expect(resolve(" PadLocks!")).toEqual(lock);
+    // One key only: the target's plural could be something else.
+    expect(resolve("padlock", ["lock", "locks"])).toEqual(lock);
+    // The word's own icon comes first, and so do Quick, Draw!'s rules 1–4 ("bunny" → rabbit).
+    expect(resolve("padlock", ["lock", "padlock"])).toEqual(icon("padlock"));
+    expect(resolve("bunny")).toMatchObject({ category: "rabbit", via: "alias" });
+    // A target that isn't served is ignored.
+    expect(resolve("stair lift")).toBeNull();
+    expect(resolve("padlock", ["box"])).toBeNull();
   });
 
-  it("6. no match: null", () => {
+  it("an icon alias's plural form: minus s, minus es, plus s, as rule 3", () => {
+    const resolveWith = (word: string, aliases: Record<string, string>) =>
+      resolveWord(word, {
+        ...data(["lock", "box"]),
+        iconAliases: new Map(Object.entries(aliases)),
+      });
+    expect(resolveWith("safes", { safe: "lock", saf: "box" })).toMatchObject({ key: "lock" });
+    expect(resolveWith("crutches", { crutch: "box" })).toMatchObject({ key: "box" });
+    expect(resolveWith("scissor", { scissors: "box" })).toMatchObject({ key: "box" });
+    // The first form whose target is served, not the first form with an alias.
+    expect(resolveWith("safes", { safe: "vault", saf: "box" })).toMatchObject({ key: "box" });
+  });
+
+  it("7. rule 5 (partial) comes after icons and icon aliases", () => {
+    expect(resolve("race car")).toEqual(icon("race-car"));
+    const partial = { source: "quickdraw", category: "car", via: "partial" };
+    expect(resolve("race car", ["lock"])).toEqual(partial);
+    const aliased = { ...data(["lock"]), iconAliases: new Map([["race car", "lock"]]) };
+    expect(resolveWord("race car", aliased)).toMatchObject({ key: "lock", via: "icon-alias" });
+  });
+
+  it("8. no match: null", () => {
     expect(resolve("xyzzy")).toBeNull();
     expect(resolve("   ")).toBeNull();
+  });
+
+  describe("2. a rejected word and its plural match nothing, whatever could draw them", () => {
+    /**
+     * Every way to draw a word: [how, the word, its plural, the served keys, what draws it]. The
+     * plural is null where nothing would draw it anyway.
+     */
+    const ways: [string, string, string | null, string[], object][] = [
+      ["Quick, Draw! rule 1 (exact)", "cat", "cats", [], { category: "cat", via: "exact" }],
+      ["rule 2 (alias)", "Bunny", "bunnys", [], { category: "rabbit", via: "alias" }],
+      ["rule 3 (plural)", "pant", "pants", [], { category: "pants", via: "plural" }],
+      ["rule 4 (compact)", "teddy bear", null, [], { via: "compact" }],
+      ["rule 5 (partial)", "race car", null, [], { category: "car", via: "partial" }],
+      ["an icon of its name", "lock", "locks", ["lock"], { key: "lock", via: "icon" }],
+      ["an icon of its plural's name", "ring", "Rings", ["rings"], { key: "rings", via: "icon" }],
+      ["an icon alias", "padlock", "padlocks", ["lock"], { key: "lock", via: "icon-alias" }],
+    ];
+
+    it.each(ways)("%s", (_how, word, plural, keys, match) => {
+      expect(resolve(word, keys)).toMatchObject(match);
+      const rejected = [normalizeWord(word)];
+      expect(resolve(word, keys, rejected)).toBeNull();
+      expect(resolve(` ${word.toUpperCase()}! `, keys, rejected)).toBeNull();
+      // Another word's reject changes nothing.
+      expect(resolve(word, keys, ["xyzzy"])).toMatchObject(match);
+      if (plural === null) return;
+      expect(resolve(plural, keys)).not.toBeNull();
+      expect(resolve(plural, keys, rejected)).toBeNull();
+    });
+
+    it("stays so when a new icon set brings an icon of its name, its plural's, or both", () => {
+      expect(resolve("ring", [])).toBeNull();
+      for (const added of [["ring"], ["rings"], ["ring", "rings"]]) {
+        expect(resolve("ring", added)).not.toBeNull();
+        expect(resolve("rings", added)).not.toBeNull();
+        expect(resolve("ring", added, ["ring"])).toBeNull();
+        expect(resolve("rings", added, ["ring"])).toBeNull();
+      }
+    });
+
+    it("blocks plurals in -ies and -ves, which no other rule here knows", () => {
+      const keys = ["puppies", "wolves", "knives"];
+      for (const [word, plural] of [
+        ["puppy", "puppies"],
+        ["wolf", "wolves"],
+        ["knife", "knives"],
+      ] as const) {
+        expect(resolve(plural, keys)).toEqual(icon(plural));
+        expect(resolve(plural, keys, [word])).toBeNull();
+      }
+    });
+
+    it("holds for the word spelled with a hyphen or a space instead", () => {
+      const keys = ["machu-picchu"];
+      for (const word of ["Machu Picchu", "Machu-Picchu"]) {
+        expect(resolve(word, keys)).toEqual(icon("machu-picchu"));
+        expect(resolve(word, keys, ["machu picchu"])).toBeNull();
+        expect(resolve(word, keys, ["machu-picchu"])).toBeNull();
+      }
+    });
+
+    it("holds for each part of a Combination word, which the extension asks for on its own", () => {
+      const parts = splitCombination("lock+Ring", COMBINATION_JOINER);
+      if (parts === null || parts === "malformed") throw new Error("not a Combination word");
+      const keys = ["lock", "ring"];
+      expect(resolve(parts.second, keys)).toEqual(icon("ring"));
+      expect(resolve(parts.second, keys, ["ring"])).toBeNull();
+      expect(resolve(parts.first, keys, ["ring"])).toEqual(icon("lock"));
+    });
+
+    it("leaves other words alone: a look-alike, a rejected plural's singular, a longer phrase", () => {
+      const keys = ["news", "bean", "beans", "gold-ring", "lock"];
+      expect(resolve("news", keys, ["new"])).toEqual(icon("news"));
+      expect(resolve("bean", keys, ["beans"])).toEqual(icon("bean", "beans"));
+      expect(resolve("gold ring", keys, ["ring"])).toEqual(icon("gold-ring"));
+      // And a word that borrows a rejected word's icon: only the word was rejected.
+      expect(resolve("padlock", keys, ["lock"])).toMatchObject({ key: "lock", via: "icon-alias" });
+    });
   });
 });
 
 describe("wordDataFrom (T8.12)", () => {
   const files = {
     index: { categories: CATEGORIES.map((name) => ({ name, slug: name.replace(/ /g, "-") })) },
-    aliases: TABLE,
+    aliases: { ...TABLE, icons: { padlock: "lock" } },
     icons: { keys: ["lock", "tools"], deniedWords: ["ring"] },
   };
+
+  it("looks icon aliases up by normalized word, however the file writes them", () => {
+    const written = { ...files, aliases: { ...TABLE, icons: { "Pad  Lock": "lock" } } };
+    expect([...wordDataFrom(written).iconAliases]).toEqual([["pad lock", "lock"]]);
+    expect(resolveWord("pad lock", wordDataFrom(written))).toMatchObject({ key: "lock" });
+  });
 
   it("builds resolveWord's data from the API's files, with the Combination joiner", () => {
     const data = wordDataFrom(files);
     expect(data.categories).toEqual(CATEGORIES);
-    expect(data.aliases).toBe(TABLE);
+    expect(data.aliases).toEqual(TABLE);
     expect([...data.icons.keys]).toEqual(["lock", "tools"]);
-    expect([...data.icons.deniedWords]).toEqual(["ring"]);
+    expect([...data.deniedWords]).toEqual(["ring"]);
+    expect([...data.iconAliases]).toEqual([["padlock", "lock"]]);
     expect(data.joiner).toBe(COMBINATION_JOINER);
     expect(COMBINATION_JOINER).toBe("+");
   });
 
   it("resolves through it: an icon under the plural when the word's own key isn't served", () => {
     const data = wordDataFrom(files);
-    expect(resolveWord("tool", data)).toEqual({ source: "icons", key: "tools", via: "icon" });
+    expect(resolveWord("tool", data)).toMatchObject({ source: "icons", key: "tools", via: "icon" });
+    expect(resolveWord("padlock", data)).toMatchObject({ key: "lock", via: "icon-alias" });
     expect(resolveWord("lock+tool", data)).toBeNull();
   });
 });

@@ -139,7 +139,7 @@ fieldset.row legend {
   display: none;
 }
 
-.missed summary {
+summary {
   cursor: pointer;
 }
 

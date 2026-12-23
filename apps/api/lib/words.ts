@@ -29,9 +29,9 @@ export function isEnglish(lang: string | null): boolean {
 export const wordData: WordData = wordDataFrom({ index, aliases, icons: iconIndex });
 
 /**
- * What a word draws, or null (spec 08 §2): the Combination rule, Quick, Draw! rules 1–4, icons,
- * then rule 5. The Combination rule is checked on the word as sent, since normalizing would drop
- * the "+".
+ * What a word draws, or null (spec 08 §2): the Combination rule, rejected words, Quick, Draw! rules
+ * 1–4, icons, icon aliases, then rule 5. The Combination rule is checked on the word as sent, since
+ * normalizing would drop the "+".
  */
 export function matchWord(word: string): WordMatch | null {
   return resolveWord(word, wordData);
