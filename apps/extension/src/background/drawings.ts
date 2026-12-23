@@ -4,6 +4,7 @@
 // at random from those not used yet, so a category's 30 drawings all come up before any repeats.
 // The cache is mirrored to chrome.storage.session because MV3 workers are stopped when idle.
 import {
+  ICON_CATEGORY_PREFIX,
   normalizeWord,
   type AllDrawingsResponse,
   type DrawingResponse,
@@ -144,11 +145,7 @@ export function createDrawingSource({
       const entry = (await (cache ??= readMirror(session))).words.get(normalizeWord(word));
       if (entry === undefined) return null;
       if ("reason" in entry) return { drawable: false, source: null };
-      // Icon words' categories are "icons:<key>" (spec 08 §5).
-      return {
-        drawable: true,
-        source: entry.category.startsWith("icons:") ? "icons" : "quickdraw",
-      };
+      return { drawable: true, source: sourceOf(entry.category) };
     },
     async get(word) {
       const known = await (cache ??= readMirror(session));
@@ -185,11 +182,17 @@ export function createDrawingSource({
         word,
         category: entry.category,
         via,
+        source: sourceOf(entry.category),
         drawing,
         attribution: category.attribution,
       };
     },
   };
+}
+
+/** Icon words' categories are "icons:<key>" (spec 08 §5); every other one is Quick, Draw!'s. */
+function sourceOf(category: string): SourceKind {
+  return category.startsWith(ICON_CATEGORY_PREFIX) ? "icons" : "quickdraw";
 }
 
 function first<K>(map: Map<K, unknown>): K {

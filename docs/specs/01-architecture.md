@@ -39,7 +39,7 @@ type Status =
   | { kind: "error"; message: string };    // incl. "skribbl.io changed" self-check
 
 // content → background
-{ type: "GET_DRAWING"; word: string } → DrawingResponse | { error: string }   // see spec 04
+{ type: "GET_DRAWING"; word: string } → GetDrawingReply   // TurnDrawing | no-match | { error }; see spec 04
 { type: "STATUS"; status: Status }
 { type: "RESOLVE_WORDS"; words: string[] } → ResolveReply   // v1.1, spec 07 §5 (T8.5)
 // popup → background
@@ -162,7 +162,10 @@ Implementation (T4.6, 2026-12-22; approved; cache changed the same day): `apps/e
 - **`drawings.ts`, `GET_DRAWING`:**
   - It fetches `${WXT_API_BASE}/api/v1/drawing?word=<encoded>&all=1` for a word it hasn't seen,
     with a 10 s timeout and no `lang` (the API defaults to English). It answers the content script
-    with one drawing, in the `DrawingResponse` shape.
+    with one drawing, as a `TurnDrawing`: the API's match fields, plus `source`, read from the
+    category (`icons:<key>` is an icon). *(Changed 2026-12-23, T8.9: until then the reply was the
+    API's `DrawingResponse`, which now also carries an icon match's `set`; the cache keeps only
+    each category's `attribution` string, so the reply has its own type.)*
   - Replies:
     - 400 → `{ matched: false, word, reason: "no-category" }` (the word is empty or too long, so no
       category can match);

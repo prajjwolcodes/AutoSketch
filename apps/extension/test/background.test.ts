@@ -2,10 +2,10 @@
 // store and the message handler (docs/specs/01-architecture.md, spec 04 §4), with a fake fetch.
 import type {
   AllDrawingsResponse,
-  DrawingResponse,
   QDDrawing,
   ResolveReply,
   Status,
+  TurnDrawing,
 } from "@autosketch/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
@@ -58,6 +58,7 @@ function allReply(word: string, count = 30): AllDrawingsResponse {
     word,
     category,
     via: category === word ? "exact" : "plural",
+    source: "quickdraw",
     drawings: drawingsOf(category, count),
     attribution: ATTRIBUTION,
   };
@@ -138,9 +139,56 @@ describe("createDrawingSource", () => {
       word: "ice cream & cone",
       category: "ice cream & cone",
       via: "exact",
+      source: "quickdraw",
       drawing: drawingsOf("ice cream & cone")[15]!, // r = 0.5 of 30
       attribution: ATTRIBUTION,
-    } satisfies DrawingResponse);
+    } satisfies TurnDrawing);
+  });
+
+  it("draws an icon word (spec 08 §5): source icons, its one drawing every turn", async () => {
+    const icon: QDDrawing = {
+      id: "lucide:lock",
+      strokes: [
+        [
+          [0, 255],
+          [0, 255],
+        ],
+      ],
+      width: 256,
+      height: 256,
+    };
+    fetch.mockImplementation(async () =>
+      json({
+        matched: true,
+        word: "locks",
+        category: "icons:lock",
+        via: "icon",
+        source: "icons",
+        drawings: [icon],
+        attribution: "Lucide by Lucide Contributors, ISC",
+        set: {
+          prefix: "lucide",
+          name: "Lucide",
+          author: "Lucide Contributors",
+          licence: "ISC",
+          licenceUrl: "https://github.com/lucide-icons/lucide/blob/main/LICENSE",
+        },
+      } satisfies AllDrawingsResponse),
+    );
+    const drawings = source();
+    const expected: TurnDrawing = {
+      matched: true,
+      word: "locks",
+      category: "icons:lock",
+      via: "icon",
+      source: "icons",
+      drawing: icon,
+      attribution: "Lucide by Lucide Contributors, ISC",
+    };
+    expect(await drawings.get("locks")).toEqual(expected);
+    expect(await drawings.get("locks")).toEqual(expected);
+    expect(await drawings.known("Locks")).toEqual({ drawable: true, source: "icons" });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it("gives up after timeoutMs (default FETCH_TIMEOUT_MS, 10 s)", async () => {
@@ -451,11 +499,12 @@ describe("createStatusStore", () => {
 describe("createMessageHandler", () => {
   const status = createStatusStore(memorySession());
   it("answers our five messages and leaves anything else alone", async () => {
-    const one = (word: string): DrawingResponse => ({
+    const one = (word: string): TurnDrawing => ({
       matched: true,
       word,
       category: "cat",
       via: "exact",
+      source: "quickdraw",
       drawing: drawingsOf("cat")[0]!,
       attribution: ATTRIBUTION,
     });

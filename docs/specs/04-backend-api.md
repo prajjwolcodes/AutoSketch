@@ -3,8 +3,8 @@
 *v1.1 (M8, drafted 2026-12-22):*
 - `GET /api/v1/resolve` and the Combination rule: spec 07 §5–6, now in §3 and §4 here (T8.2,
   T8.3).
-- The icon source, the new resolution order and the response's `source` and `set` fields are in
-  spec 08 §2 and §5. This spec takes them over when T8.9 lands.
+- The icon source: its data and pipeline are in spec 08. The resolution order with icons and the
+  responses' `source` and `set` fields are in §3 and §4 here since T8.9 (2026-12-23).
 
 ## 1. Data source
 Google Quick, Draw! dataset, simplified ndjson (one file per category, 345 categories):
@@ -120,11 +120,28 @@ Otherwise it tries, in order:
    "cat"). Exact multi-word categories like "police car" and "hot dog" are caught by rule 1 first;
    "small police car" → "car".
 6. No match → `null`.
-Returns `{ category, via: "exact" | "alias" | "plural" | "compact" | "partial" }`.
+Returns `{ category, via: "exact" | "alias" | "plural" | "compact" | "partial" }` (`QuickDrawVia`).
+
+**With icons: `resolveWord(word, data)`** *(v1.1, T8.9, 2026-12-23; spec 08 §2)*, in `resolve.ts`,
+is what both word routes use. `data` is the categories, the alias table, the icon index's keys and
+`deniedWords`, and the Combination joiner. In order:
+1. A word containing the joiner (`+`) matches nothing (below).
+2. `resolveCategory`'s deny list stops the Quick, Draw! rules only; icons are still tried.
+3. Quick, Draw! rules 1–4.
+4. **Icons:** `iconKey(word)` is the normalized word with spaces → hyphens ("Fire extinguisher" →
+   `fire-extinguisher`). `iconKeyForms` tries it, minus `s`, minus `es`, plus `s`; the first
+   served key wins. Only whole keys match. A word in the index's `deniedWords` (compared
+   normalized) skips this step: "ring" gets no icon, though it would reach `rings`.
+5. Quick, Draw! rule 5 (partial). Icons come first: "cable car" is `lucide:cable-car`, not "car".
+6. `null`.
+
+Returns `{ source: "quickdraw", category, via }`, `{ source: "icons", key, via: "icon" }` or
+`null`. The icon pipeline (`scripts/icons/src/match.ts`) uses the same `iconKey` and
+`iconKeyForms`.
 
 **Combination words** *(v1.1, T8.2, 2026-12-23)*: `/api/v1/drawing` answers `no-category` for any
 `word` that contains `+`, checked on the word as sent, before `resolveCategory` (normalizing would
-drop the `+`). skribbl.io joins a Combination-mode word's parts with `+` (spec 02 §2), and
+drop the `+`). Since T8.9 this is step 1 of `resolveWord`, so it covers icons too. skribbl.io joins a Combination-mode word's parts with `+` (spec 02 §2), and
 `resolveCategory` would match the joined word wrongly: "eye+baseball bat" → "bat" by rule 5. v1.1
 sends each part on its own (spec 07 §6); the rule protects v1.0 copies. `resolveCategory` itself
 is unchanged. The constant is `COMBINATION_JOINER` in `apps/api/lib/words.ts`, matching the
@@ -142,25 +159,44 @@ Unit tests cover each rule with fixtures. Seed `aliases.json` with ~50 entries f
 
 ## 4. API (Next.js App Router, `apps/api/app/api/v1/...`)
 
-### `GET /api/v1/drawing?word=<string>&lang=en` (`app/api/v1/drawing/route.ts`, `lib/drawings.ts`, `lib/words.ts`)
+### `GET /api/v1/drawing?word=<string>&lang=en` (`app/api/v1/drawing/route.ts`, `lib/drawings.ts`, `lib/icons.ts`, `lib/words.ts`)
 - 400 if `word` is missing, empty or only whitespace → `{ "error": "missing-word" }`; or longer than
   64 Unicode characters → `{ "error": "word-too-long" }`. Checked before `lang`. (Type `ApiError`,
   which also holds `/resolve`'s codes and the 429's.)
 - `lang` defaults to `en` and is compared case-insensitively; `en` and any `en-*` tag (`en-US`,
   `en-GB`, …) count as English. Anything else (including `en_US` and `eng`) → 200
   `{ matched: false, reason: "unsupported-language" }`.
-- Resolve the category (§3, with `apps/api/data/aliases.json`); load `public/data/<slug>.json`
-  (module-level cache: read with `fs` on first use per server instance); pick a random drawing
-  (`Math.random`) from its 30 (chosen in §2 step 5). Public files are served by the CDN and not
-  shipped with functions, so `next.config.ts` lists `public/data/*.json` in
-  `outputFileTracingIncludes` for this route.
-- `word` in every response is echoed exactly as sent; `via` says which §3 rule matched.
-- 200 response:
+- Resolve the word (`resolveWord`, §3, with `apps/api/data/aliases.json` and the icon index).
+  - **Quick, Draw!:** load `public/data/<slug>.json` (module-level cache: read with `fs` on first
+    use per server instance); pick a random drawing (`Math.random`) from its 30 (chosen in §2 step
+    5).
+  - **Icons** *(v1.1, T8.9)*: load the key's bucket, `public/data/icons/<key[0]>.json` (cached the
+    same way); a key has one drawing, id `<set>:<icon>`. `public/data/icons/index.json` is
+    bundled (`lib/icons.ts`), so resolving never reads a file.
+  - Public files are served by the CDN and not shipped with functions, so `next.config.ts` lists
+    `public/data/*.json` and `public/data/icons/*.json` in `outputFileTracingIncludes` for this
+    route. Checked in a production build: the route's trace holds all 26 icon files.
+- `word` in every response is echoed exactly as sent; `via` says which §3 rule matched, or
+  `"icon"`.
+- **`source`** *(v1.1)*: `"quickdraw"` or `"icons"`, on every match.
+- 200 response (type `DrawingResponse`; its matched fields are `MatchedFields`):
 ```json
-{ "matched": true, "word": "cat", "category": "cat", "via": "exact",
+{ "matched": true, "word": "cat", "category": "cat", "via": "exact", "source": "quickdraw",
   "drawing": { "id": "4567…", "strokes": [[[..],[..]]], "width": 256, "height": 256 },
   "attribution": "Quick, Draw! by Google Creative Lab, CC BY 4.0" }
 ```
+- An icon match *(v1.1)*: `category` is `icons:<key>`, `via` is `"icon"`, `attribution` is the
+  set's (`IconSetInfo.attribution`), and `set` gives its credit (type `IconSetAttribution`):
+```json
+{ "matched": true, "word": "lock", "category": "icons:lock", "via": "icon", "source": "icons",
+  "drawing": { "id": "lucide:lock", "strokes": [[[..],[..]]], "width": 256, "height": 256 },
+  "attribution": "Lucide by Lucide Contributors, ISC",
+  "set": { "prefix": "lucide", "name": "Lucide", "author": "Lucide Contributors",
+           "licence": "ISC", "licenceUrl": "https://github.com/lucide-icons/lucide/blob/main/LICENSE" } }
+```
+- **v1.0 copies** of the extension check only that `word`, `category`, `via` and `attribution`
+  are strings and that `drawings` have strokes (`all=1`). They draw icon words unchanged:
+  `test/icons.test.ts` runs v1.0's check, copied from commit `60ab35e`, on icon answers.
 - No match: 200 `{ "matched": false, "word": "…", "reason": "no-category" }`.
 - Headers: `Cache-Control: public, s-maxage=60` on every 200 (random pick, so keep CDN caching
   short); `no-store` on 400s.
@@ -181,6 +217,7 @@ in the data file's order, instead of one at random. The extension picks among th
 - **Headers:** every 200 with `all=1` has `Cache-Control: public, s-maxage=86400`. The answer has
   no random part and changes only with a deploy, as for `/api/v1/categories`.
 - **Size:** a category file is about 10 KB (3.4 MB for all 346 files), so one answer is about that.
+- **Icons** *(v1.1)*: `drawings` holds the key's one drawing.
 
 ### `GET /api/v1/resolve?words=<w1>,<w2>,…&lang=en` (`app/api/v1/resolve/route.ts`, `lib/words.ts`) *(T8.3, 2026-12-23)*
 Which of up to 10 words can be drawn, without sending any drawing. The extension asks it while the
@@ -193,29 +230,35 @@ user picks a word (spec 07 §5). Types `ResolveResponse` and `ResolveResult` in 
   - `{ "error": "word-too-long" }`: an entry over 64 Unicode characters.
 - **`lang`:** as for `/drawing`. Not English → 200 with every result
   `{ word, drawable: false, source: null }` and a top-level `"reason": "unsupported-language"`.
-- **Resolution:** `matchWord` (`lib/words.ts`), the same function `/drawing` uses: the Combination
-  rule, then `resolveCategory` (§3). No data file is read.
+- **Resolution:** `matchWord` (`lib/words.ts`), the same function `/drawing` uses:
+  `resolveWord` (§3). No data file is read.
 - **200:** one result per entry, in order, duplicates kept; `word` is the entry, trimmed:
   ```json
   { "results": [
     { "word": "puppet", "drawable": false, "source": null },
-    { "word": "cat", "drawable": true, "source": "quickdraw", "category": "cat", "via": "exact" }
+    { "word": "cat", "drawable": true, "source": "quickdraw", "category": "cat", "via": "exact" },
+    { "word": "lock", "drawable": true, "source": "icons", "category": "icons:lock", "via": "icon" }
   ] }
   ```
-  Until icons ship (T8.9) `source` is always `"quickdraw"`.
+  `source`, `category` and `via` are what `/drawing` gives for the word.
 - **Headers:** `Cache-Control: public, s-maxage=86400` on every 200; the answer changes only with a
   deploy.
 - **CORS and the rate limit** apply as for every `/api/*` route (below).
 - **Tests:** `test/resolve.test.ts`: each 400 and limit, order and duplicates, trimming, `lang`,
   `+` words, the cache header, the rate limit, and the same answer as `/drawing` for every
-  category, alias key and deny entry.
+  category, alias key and deny entry. `test/icons.test.ts` checks the same for every served icon
+  key, 4,795 *(T8.9)*.
 
 ### `GET /api/health`
-- 200 `{ "ok": true, "categories": 345, "dataVersion": 1, "dataHash": "78865bc4bfeea77b" }`:
+- 200 `{ "ok": true, "categories": 345, "dataVersion": 1, "dataHash": "78865bc4bfeea77b",
+  "icons": 4795, "iconsVersion": 1, "iconsHash": "cec42a642f03bd35" }`:
   `categories` is the number of categories in `index.json`; `dataVersion` and `dataHash` are
-  its `version` and `dataHash`. (Type: `HealthResponse` in `packages/shared`.)
-- `index.json` is imported, so it is bundled at build time and the response describes the data
-  deployed with that build. Compare `dataHash` with the committed `index.json` to check a deploy.
+  its `version` and `dataHash`. *(v1.1, T8.9)* `icons`, `iconsVersion` and `iconsHash` are the
+  same for `icons/index.json` (the number of served keys). (Type: `HealthResponse` in
+  `packages/shared`.)
+- Both `index.json` files are imported, so they are bundled at build time and the response
+  describes the data deployed with that build. Compare the hashes with the committed files to
+  check a deploy.
 - Headers: `Cache-Control: no-store`. Not versioned (`/api/health`, not `/api/v1/health`).
 
 ### `GET /api/v1/categories`

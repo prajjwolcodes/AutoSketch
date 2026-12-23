@@ -1,6 +1,6 @@
 // T8.5: the background's RESOLVE_WORDS (docs/specs/07-word-choice.md §5) with a fake fetch: local
 // answers from the drawing cache, one request for the rest, the session cache and its mirror, errors.
-import type { AllDrawingsResponse } from "@autosketch/shared";
+import type { AllDrawingsResponse, QDDrawing } from "@autosketch/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   API_ERRORS,
@@ -258,14 +258,34 @@ describe("createWordResolver", () => {
 });
 
 describe("DrawingSource.known (the drawing cache's word map)", () => {
-  const allReply = (word: string, category: string): AllDrawingsResponse => ({
-    matched: true,
-    word,
-    category,
-    via: "exact",
-    drawings: [{ id: "1", strokes: [[[0], [0]]], width: 256, height: 256 }],
-    attribution: "a",
-  });
+  const drawings: QDDrawing[] = [{ id: "1", strokes: [[[0], [0]]], width: 256, height: 256 }];
+  const allReply = (word: string, category: string): AllDrawingsResponse =>
+    category.startsWith("icons:")
+      ? {
+          matched: true,
+          word,
+          category: category as `icons:${string}`,
+          via: "icon",
+          source: "icons",
+          drawings,
+          attribution: "Lucide by Lucide Contributors, ISC",
+          set: {
+            prefix: "lucide",
+            name: "Lucide",
+            author: "Lucide Contributors",
+            licence: "ISC",
+            licenceUrl: "https://github.com/lucide-icons/lucide/blob/main/LICENSE",
+          },
+        }
+      : {
+          matched: true,
+          word,
+          category,
+          via: "exact",
+          source: "quickdraw",
+          drawings,
+          attribution: "a",
+        };
 
   it("answers for words it has fetched, by normalized form, and null for others", async () => {
     const drawingFetch = vi.fn<typeof globalThis.fetch>(async (input) => {

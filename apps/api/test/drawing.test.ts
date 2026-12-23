@@ -83,6 +83,7 @@ describe("GET /api/v1/drawing: matches", () => {
       word: "cat",
       category: "cat",
       via: "exact",
+      source: "quickdraw",
       attribution: "Quick, Draw! by Google Creative Lab, CC BY 4.0",
     });
     if (!result.matched) throw new Error("expected a match");

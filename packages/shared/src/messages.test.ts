@@ -1,12 +1,21 @@
 // Type-level tests: `tsc` (pnpm typecheck) checks these; at runtime they are no-ops.
 import { describe, expectTypeOf, it } from "vitest";
-import type { DrawingResponse, MessageResponse, Settings, Status, Stroke } from "./index";
+import type {
+  DrawingResponse,
+  MessageResponse,
+  Settings,
+  Status,
+  Stroke,
+  TurnDrawing,
+} from "./index";
 
 describe("MessageResponse", () => {
   it("maps each message to its reply from spec 01", () => {
     expectTypeOf<MessageResponse<{ type: "GET_DRAWING"; word: string }>>().toEqualTypeOf<
-      DrawingResponse | { error: string }
+      TurnDrawing | Extract<DrawingResponse, { matched: false }> | { error: string }
     >();
+    // The turn's drawing says its source (v1.1, T8.9).
+    expectTypeOf<TurnDrawing["source"]>().toEqualTypeOf<"quickdraw" | "icons">();
     expectTypeOf<MessageResponse<{ type: "GET_STATUS" }>>().toEqualTypeOf<Status>();
     expectTypeOf<MessageResponse<{ type: "STATUS"; status: Status }>>().toEqualTypeOf<void>();
   });

@@ -1,6 +1,6 @@
 // T8.6: the missed-words list (docs/specs/07-word-choice.md §7): the background's store in
 // chrome.storage.local, and what the message handler records in it.
-import type { DrawingResponse, GetDrawingReply, ResolveReply } from "@autosketch/shared";
+import type { GetDrawingReply, ResolveReply, TurnDrawing } from "@autosketch/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMessageHandler } from "../src/background/handler";
 import {
@@ -111,11 +111,12 @@ describe("what the handler records (spec 07 §7)", () => {
       status,
       missed: store,
     });
-  const matched = (word: string): DrawingResponse => ({
+  const matched = (word: string): TurnDrawing => ({
     matched: true,
     word,
     category: "cat",
     via: "exact",
+    source: "quickdraw",
     drawing: { id: "1", strokes: [[[0], [0]]], width: 256, height: 256 },
     attribution: "a",
   });

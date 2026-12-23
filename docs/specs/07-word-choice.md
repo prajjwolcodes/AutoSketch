@@ -179,7 +179,7 @@ type ResolveReply =
 - **`lang`:** as for `/api/v1/drawing`. Not English → 200 with every result
   `{ word, drawable: false, source: null }` and a top-level `"reason": "unsupported-language"`.
 - **Resolution:** each word is resolved exactly as `/api/v1/drawing` would resolve it: spec 04 §3,
-  the icon rules of spec 08 §2 once icons ship, and the Combination rule (§6). No drawing file is
+  the icon rules of spec 08 §2 (since T8.9, `resolveWord`), and the Combination rule (§6). No drawing file is
   read.
 - **200** `{ "results": [ … ] }`. One result per entry, in order, duplicates included; `word` is the
   entry as sent (trimmed):

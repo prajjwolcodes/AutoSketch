@@ -9,6 +9,7 @@ const matched = {
   word: "cat",
   category: "cat",
   via: "exact",
+  source: "quickdraw",
   drawing: {
     id: "4567",
     strokes: [
@@ -34,11 +35,30 @@ const unsupportedLanguage = {
   reason: "unsupported-language",
 } satisfies DrawingResponse;
 
+/** Spec 08 §5's icon example. */
+const iconMatched = {
+  matched: true,
+  word: "lock",
+  category: "icons:lock",
+  via: "icon",
+  source: "icons",
+  drawing: { id: "lucide:lock", strokes: matched.drawing.strokes, width: 256, height: 256 },
+  attribution: "Lucide by Lucide Contributors, ISC",
+  set: {
+    prefix: "lucide",
+    name: "Lucide",
+    author: "Lucide Contributors",
+    licence: "ISC",
+    licenceUrl: "https://github.com/lucide-icons/lucide/blob/main/LICENSE",
+  },
+} satisfies DrawingResponse;
+
 const asResponse = (body: DrawingResponse) => body;
 
 describe("DrawingResponse contract (spec 04 §4)", () => {
   it("accepts the documented examples", () => {
     expectTypeOf(matched).toExtend<DrawingResponse>();
+    expectTypeOf(iconMatched).toExtend<DrawingResponse>();
     expectTypeOf(noCategory).toExtend<DrawingResponse>();
     expectTypeOf(unsupportedLanguage).toExtend<DrawingResponse>();
   });
@@ -50,6 +70,16 @@ describe("DrawingResponse contract (spec 04 §4)", () => {
     asResponse({ ...matched, via: "fuzzy" });
     // @ts-expect-error a no-category response must echo the word
     asResponse({ matched: false, reason: "no-category" });
+    // @ts-expect-error every match says its source (v1.1)
+    asResponse({ ...matched, source: undefined });
+    // @ts-expect-error an icon match carries its set
+    asResponse({ ...iconMatched, set: undefined });
+    // @ts-expect-error an icon match's category is icons:<key>
+    asResponse({ ...iconMatched, category: "lock" });
+    // @ts-expect-error an icon match's via is "icon"
+    asResponse({ ...iconMatched, via: "exact" });
+    // @ts-expect-error a Quick, Draw! match has no icon via
+    asResponse({ ...matched, via: "icon" });
   });
 });
 
@@ -58,15 +88,20 @@ const allMatched = {
   word: "cat",
   category: "cat",
   via: "exact",
+  source: "quickdraw",
   drawings: [matched.drawing],
   attribution: "Quick, Draw! by Google Creative Lab, CC BY 4.0",
 } satisfies AllDrawingsResponse;
+
+const { drawing: iconDrawing, ...iconFields } = iconMatched;
+const allIcon = { ...iconFields, drawings: [iconDrawing] } satisfies AllDrawingsResponse;
 
 const asAll = (body: AllDrawingsResponse) => body;
 
 describe("AllDrawingsResponse contract (spec 04 §4, all=1)", () => {
   it("accepts the documented example and the same no-match bodies", () => {
     expectTypeOf(allMatched).toExtend<AllDrawingsResponse>();
+    expectTypeOf(allIcon).toExtend<AllDrawingsResponse>();
     expectTypeOf(noCategory).toExtend<AllDrawingsResponse>();
     expectTypeOf(unsupportedLanguage).toExtend<AllDrawingsResponse>();
   });

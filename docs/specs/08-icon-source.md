@@ -3,7 +3,8 @@
 *Status: decisions approved 2026-12-22 (M8, v1.1); the review by eye was done on 2026-12-23
 (`scripts/icons/review/deny.json`, §8). The pipeline's spike (T8.1) is in `scripts/icons/`, with
 the automatic filter and the review tool. `build-data` (T8.8, 2026-12-23) writes the served data,
-`apps/api/public/data/icons/`; the API serves it from T8.9.*
+`apps/api/public/data/icons/`. The API serves it since T8.9 (`resolveWord`, `lib/icons.ts`); spec 04 §3–4
+now describe the resolution and the responses, and §5 below is kept as the design.*
 
 Quick, Draw! covers 381 of skribbl.io's 3,689 English words (10.3%). Outline icon sets name
 thousands of everyday things, and their icons are already line drawings. This spec turns them into
@@ -155,14 +156,14 @@ the word, or a hint of it, is what skribbl.io players report.
 - 66 lost their icon.
 - Over the whole index, 4,837 of 7,975 clean names pass.
 
-### Word → icon key (`iconKey`, `findIcon` in `scripts/icons/src/match.ts`; moves to `packages/shared` in T8.9)
+### Word → icon key (`iconKey`, `iconKeyForms` in `packages/shared/src/words/resolve.ts`; the pipeline's `findIcon` uses them)
 1. **Key:** `normalizeWord(word)` (spec 04 §3), then spaces become hyphens. "Fire extinguisher" →
    `fire-extinguisher`.
 2. **Tried in order:** the key, the key minus a final `s`, minus a final `es`, plus `s`. The first
    one that names a usable icon wins. "boots" → `boot`; "beans" → `bean`.
    - Run together ("fastfood" ↔ "fast-food") is not tried.
 
-### Resolution order (`resolveWord`, `packages/shared/src/words/resolve.ts`, T8.9)
+### Resolution order (`resolveWord`, `packages/shared/src/words/resolve.ts`, built in T8.9)
 1. The Combination rule: a word with `+` matches nothing here; the extension splits it (spec 07
    §6).
 2. The alias file's deny list (spec 04 §3) stops the **Quick, Draw!** rules for the word. Icons are
@@ -478,11 +479,16 @@ Nothing from them reaches the extension. The API gets only the built JSON.
   deleted, no upstream version.
 - **The data (1):** `deny.json` changed without a rebuild.
 
-**To add in T8.9:**
-- `resolveWord` for each step of §2's order;
-- the API's icon responses;
-- health;
-- the About list.
+**T8.9's tests** (2026-12-23):
+- `packages/shared`: `iconKey` and `iconKeyForms`; `resolveWord` for each step of §2's order,
+  `deniedWords` ("ring" none, "rings" still), rule 5 for a denied word.
+- `apps/api/test/icons.test.ts`: an icon answer, field by field; `all=1`; Quick, Draw! first;
+  the 8 conflicts; rule 5 without an icon; `deniedWords`; Combination words; v1.0's response
+  check on icon answers; every served key drawn, with `/resolve` agreeing; `loadIcon`.
+- Health's icon fields; the contract test's icon example.
+- The extension: an icon word drawn, `source` icons.
+
+**To add in T8.10:** the About list.
 
 ## 10. Later
 - An allow list for good icons in dropped categories (stopwatch, search, pray…), if the review

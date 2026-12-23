@@ -1,5 +1,6 @@
 // Extension settings, status and runtime messages (docs/specs/01-architecture.md).
-import type { DrawingResponse, SourceKind } from "./api";
+import type { DrawingResponse, MatchVia, SourceKind } from "./api";
+import type { QDDrawing } from "./drawing";
 
 export type Speed = "fast" | "natural";
 
@@ -41,8 +42,23 @@ export type Status =
 
 /** Content script → background: get a drawing for the word. */
 export type GetDrawingMessage = { type: "GET_DRAWING"; word: string };
-/** The API's answer, or why the background couldn't get one (network, HTTP 429/5xx, bad JSON). */
-export type GetDrawingReply = DrawingResponse | { error: string };
+/** A drawing, the API's no-match, or why the background couldn't get one (network, HTTP 429/5xx, bad JSON). */
+export type GetDrawingReply =
+  TurnDrawing | Extract<DrawingResponse, { matched: false }> | { error: string };
+/**
+ * A drawing for the turn word, from the background's cache. Not the API's wire type: `source` is
+ * read from the category (`icons:<key>` is an icon, spec 08 §5), and the icon set's credit stays
+ * with the cached category's `attribution`. *(v1.1, T8.9)*
+ */
+export type TurnDrawing = {
+  matched: true;
+  word: string;
+  category: string;
+  via: MatchVia;
+  source: SourceKind;
+  drawing: QDDrawing;
+  attribution: string;
+};
 /** Content script → background: which of the offered words can be drawn (spec 07 §5). */
 export type ResolveWordsMessage = { type: "RESOLVE_WORDS"; words: string[] };
 /** Whether one word can be drawn, and from which source. */

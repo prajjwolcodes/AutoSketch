@@ -1,7 +1,8 @@
 // What the word routes share (docs/specs/04-backend-api.md §3–4): the input limits, the language
 // rule, and how a word is matched, so /api/v1/drawing and /api/v1/resolve always agree.
-import { resolveCategory, type ApiError, type Resolution } from "@autosketch/shared";
+import { resolveWord, type ApiError, type WordData, type WordMatch } from "@autosketch/shared";
 import { aliases, categories } from "./drawings";
+import { iconKeys } from "./icons";
 
 /** Longest accepted word, in Unicode characters. */
 export const MAX_WORD_LENGTH = 64;
@@ -23,13 +24,21 @@ export function isEnglish(lang: string | null): boolean {
   return tag === "en" || tag.startsWith("en-");
 }
 
+/** What `resolveWord` reads: the bundled categories, aliases and icon index. */
+export const wordData: WordData = {
+  categories,
+  aliases,
+  icons: iconKeys,
+  joiner: COMBINATION_JOINER,
+};
+
 /**
- * The category a word gets, or null. The Combination rule is checked on the word as sent, since
- * normalizing would drop the "+".
+ * What a word draws, or null (spec 08 §2): the Combination rule, Quick, Draw! rules 1–4, icons,
+ * then rule 5. The Combination rule is checked on the word as sent, since normalizing would drop
+ * the "+".
  */
-export function matchWord(word: string): Resolution | null {
-  if (word.includes(COMBINATION_JOINER)) return null;
-  return resolveCategory(word, categories, aliases);
+export function matchWord(word: string): WordMatch | null {
+  return resolveWord(word, wordData);
 }
 
 /** Over the length limit, counted in Unicode characters (an emoji is one). */

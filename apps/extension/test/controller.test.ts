@@ -5,7 +5,7 @@ import {
   fitSideBySide,
   fitStrokes,
   planSchedule,
-  type DrawingResponse,
+  type TurnDrawing,
   type GetDrawingReply,
   type ResolveReply,
   type Settings,
@@ -52,12 +52,13 @@ const STROKES: Stroke[] = [
   [[128], [100]],
 ];
 
-function matched(word: string): DrawingResponse {
+function matched(word: string): TurnDrawing {
   return {
     matched: true,
     word,
     category: word,
     via: "exact",
+    source: "quickdraw",
     drawing: { id: "1", strokes: STROKES, width: 256, height: 256 },
     attribution: "Quick, Draw! by Google, CC BY 4.0",
   };

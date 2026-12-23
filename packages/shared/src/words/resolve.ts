@@ -1,5 +1,6 @@
-// Word → Quick, Draw! category (docs/specs/04-backend-api.md §3).
-import type { MatchVia } from "../api";
+// Word → drawing: a Quick, Draw! category (docs/specs/04-backend-api.md §3) or an icon key
+// (docs/specs/08-icon-source.md §2), in the order of `resolveWord`.
+import type { QuickDrawVia } from "../api";
 import { normalizeWord } from "./normalize";
 
 /** The alias file, `apps/api/data/aliases.json`. Keys and entries are in normalized form. */
@@ -10,7 +11,7 @@ export type AliasTable = {
   deny: readonly string[];
 };
 
-export type Resolution = { category: string; via: MatchVia };
+export type Resolution = { category: string; via: QuickDrawVia };
 
 /** Rule 5 only applies to phrases of 2 up to this many words. */
 export const MAX_PARTIAL_WORDS = 3;
@@ -42,7 +43,7 @@ export function resolveCategory(
     const key = normalizeWord(category);
     if (!byNormal.has(key)) byNormal.set(key, category);
   }
-  const found = (via: MatchVia, key: string): Resolution | null => {
+  const found = (via: QuickDrawVia, key: string): Resolution | null => {
     const category = byNormal.get(key);
     return category === undefined ? null : { category, via };
   };
@@ -52,7 +53,7 @@ export function resolveCategory(
     const normalKey = normalizeWord(key);
     if (!aliasTarget.has(normalKey)) aliasTarget.set(normalKey, normalizeWord(target));
   }
-  const viaAlias = (via: MatchVia, key: string): Resolution | null => {
+  const viaAlias = (via: QuickDrawVia, key: string): Resolution | null => {
     const target = aliasTarget.get(key);
     return target === undefined ? null : found(via, target);
   };
@@ -102,4 +103,80 @@ function singularForms(word: string): string[] {
 
 function compact(word: string): string {
   return word.replace(/[\s-]/gu, "");
+}
+
+/** An icon word's `category` starts with this (spec 08 §5): `icons:lock`. */
+export const ICON_CATEGORY_PREFIX = "icons:";
+
+/** What icon matching needs from the icon index (spec 08 §4). */
+export type IconKeys = {
+  /** Every served key. */
+  keys: ReadonlySet<string>;
+  /** Normalized words that get no icon, whatever key they would reach. */
+  deniedWords: ReadonlySet<string>;
+};
+
+/** Everything `resolveWord` looks at. */
+export type WordData = {
+  /** Quick, Draw! category names, as in categories.txt. */
+  categories: readonly string[];
+  aliases: AliasTable;
+  icons: IconKeys;
+  /**
+   * A word containing this matches nothing (spec 07 §6): skribbl.io's Combination joiner, "+",
+   * which the API passes. Must not be empty.
+   */
+  joiner: string;
+};
+
+export type WordMatch =
+  | { source: "quickdraw"; category: string; via: QuickDrawVia }
+  | { source: "icons"; key: string; via: "icon" };
+
+/** The word as an icon key (spec 08 §2): normalized (spec 04 §3), spaces → hyphens. */
+export function iconKey(word: string): string {
+  return normalizeWord(word).replace(/ /g, "-");
+}
+
+export type IconKeyForm = { key: string; via: "exact" | "plural" };
+
+/**
+ * The keys tried for a word, in order: the key; minus a final "s"; minus a final "es"; plus "s"
+ * (as spec 04 §3 rule 3). Only whole keys match: "car" never reaches `car-crash`.
+ */
+export function iconKeyForms(word: string): IconKeyForm[] {
+  const key = iconKey(word);
+  if (key === "") return [];
+  const forms: IconKeyForm[] = [{ key, via: "exact" }];
+  if (key.endsWith("s") && key.length > 1) forms.push({ key: key.slice(0, -1), via: "plural" });
+  if (key.endsWith("es") && key.length > 2) forms.push({ key: key.slice(0, -2), via: "plural" });
+  forms.push({ key: `${key}s`, via: "plural" });
+  return forms;
+}
+
+/** The first of the word's key forms that is served, or null; none for a denied word. */
+export function findIconKey(word: string, icons: IconKeys): string | null {
+  if (icons.deniedWords.has(normalizeWord(word))) return null;
+  for (const { key } of iconKeyForms(word)) if (icons.keys.has(key)) return key;
+  return null;
+}
+
+/**
+ * What a word draws, in spec 08 §2's order:
+ * 1. a word containing the Combination joiner matches nothing (the extension splits it);
+ * 2. the alias file's deny list stops the Quick, Draw! rules only (inside `resolveCategory`);
+ * 3. Quick, Draw! rules 1–4 (exact, alias, plural, compact);
+ * 4. an icon key, unless the word is in the icon index's `deniedWords`;
+ * 5. Quick, Draw! rule 5 (partial);
+ * 6. null.
+ */
+export function resolveWord(word: string, data: WordData): WordMatch | null {
+  if (data.joiner === "") throw new RangeError("the Combination joiner must not be empty");
+  if (word.includes(data.joiner)) return null;
+  const quickdraw = resolveCategory(word, data.categories, data.aliases);
+  if (quickdraw !== null && quickdraw.via !== "partial")
+    return { source: "quickdraw", ...quickdraw };
+  const key = findIconKey(word, data.icons);
+  if (key !== null) return { source: "icons", key, via: "icon" };
+  return quickdraw === null ? null : { source: "quickdraw", ...quickdraw };
 }
