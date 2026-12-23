@@ -89,7 +89,8 @@ Status texts:
 | error | message (e.g. "skribbl.io changed — AutoSketch needs an update") |
 
 *v1.1 (M8):* About gains the icon sets' line (spec 08 §6), and a collapsed "Missed words (N)"
-section goes below the settings (spec 07 §7).
+section goes below the settings (spec 07 §7; built in T8.6, `#missed` in the popup's markup,
+hidden while the list is empty).
 
 Plain TypeScript + CSS is enough; no UI framework needed. Must be keyboard-accessible
 (switch is a `<button role="switch" aria-checked>`).

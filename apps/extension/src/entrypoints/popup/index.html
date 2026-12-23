@@ -78,6 +78,28 @@
         </label>
       </section>
 
+      <details id="missed" class="missed" hidden>
+        <summary>Missed words (<span id="missed-count">0</span>)</summary>
+        <p class="missed-help">
+          Words AutoSketch couldn't draw, newest first. A dot means it came up on your turn. Kept on
+          this device only.
+        </p>
+        <ul id="missed-list" class="missed-list"></ul>
+        <p class="missed-actions">
+          <button id="missed-copy" type="button">Copy</button>
+          <button id="missed-clear" type="button">Clear</button>
+          <span id="missed-note" role="status" aria-live="polite"></span>
+        </p>
+        <textarea
+          id="missed-text"
+          class="missed-text"
+          readonly
+          hidden
+          rows="4"
+          aria-label="Missed words, one per line"
+        ></textarea>
+      </details>
+
       <footer class="bottom">
         <p>
           Shortcut: <kbd id="shortcut">Alt+Shift+D</kbd>

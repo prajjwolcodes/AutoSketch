@@ -64,6 +64,8 @@ h1 {
 .switch:focus-visible,
 input:focus-visible,
 select:focus-visible,
+button:focus-visible,
+summary:focus-visible,
 a:focus-visible {
   outline: 2px solid var(--green);
   outline-offset: 2px;
@@ -123,6 +125,69 @@ fieldset.row legend {
 
 .delay input {
   width: 4em;
+}
+
+/* Missed words (spec 07 §7), collapsed below the settings. */
+.missed {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.missed[hidden],
+.missed-text[hidden] {
+  display: none;
+}
+
+.missed summary {
+  cursor: pointer;
+}
+
+.missed-help {
+  margin: 6px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.missed-list {
+  max-height: 120px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.missed-list li {
+  padding: 1px 0;
+}
+
+.missed-list .count,
+.missed-list .turn {
+  margin-left: 6px;
+  color: var(--muted);
+}
+
+.missed-list .turn {
+  color: var(--green);
+}
+
+.missed-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 0;
+}
+
+.missed-actions [role="status"] {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.missed-text {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 6px;
+  font: inherit;
 }
 
 .bottom {

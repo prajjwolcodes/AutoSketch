@@ -1,10 +1,17 @@
 // The popup (docs/specs/05-extension-ui.md §2–§3, T5.2): the real markup from
 // entrypoints/popup/index.html, the real settings in the fake browser's sync storage, and a fake
 // status, tab check and shortcut.
-import { DEFAULT_SETTINGS, type Settings, type Status } from "@autosketch/shared";
+import {
+  DEFAULT_SETTINGS,
+  type ClearMissedWordsReply,
+  type MissedWord,
+  type Settings,
+  type Status,
+} from "@autosketch/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import popupHtml from "../src/entrypoints/popup/index.html?raw";
+import { MISSED_KEY } from "../src/background/missed";
 import { STATUS_KEY } from "../src/background/status";
 import { browserPopupDeps, mountPopup, toMs, type PopupDeps } from "../src/popup/popup";
 import { readSettings, watchSettings, writeSettings } from "../src/settings";
@@ -37,6 +44,7 @@ function change(element: HTMLInputElement | HTMLSelectElement, value?: string): 
 type Harness = {
   deps: PopupDeps;
   emitStatus(status: Status): void;
+  emitMissed(words: MissedWord[]): void;
   unmount: () => void;
 };
 
@@ -46,10 +54,14 @@ async function mount(
     status?: Status;
     tabOpen?: boolean;
     shortcut?: string;
+    missed?: MissedWord[] | "fails";
+    copy?: "fails";
+    clear?: ClearMissedWordsReply | "rejects";
   } = {},
 ): Promise<Harness> {
   if (options.settings !== undefined) await writeSettings(options.settings);
   const statusListeners = new Set<(status: Status) => void>();
+  const missedListeners = new Set<(words: MissedWord[]) => void>();
   const deps: PopupDeps = {
     readSettings,
     writeSettings: vi.fn(writeSettings),
@@ -62,11 +74,28 @@ async function mount(
     skribblTabOpen: async () => options.tabOpen ?? true,
     getShortcut: async () => options.shortcut ?? "Alt+Shift+D",
     openShortcutSettings: vi.fn(),
+    getMissedWords: async () => {
+      if (options.missed === "fails") throw new Error("storage unavailable");
+      return options.missed ?? [];
+    },
+    watchMissedWords(listener) {
+      missedListeners.add(listener);
+      return () => missedListeners.delete(listener);
+    },
+    clearMissedWords: vi.fn(async (): Promise<ClearMissedWordsReply> => {
+      if (options.clear === "rejects") throw new Error("no background");
+      return options.clear ?? { ok: true };
+    }),
+    copyText: vi.fn(async () => {
+      if (options.copy === "fails")
+        throw new DOMException("Document is not focused", "NotAllowedError");
+    }),
   };
   const unmount = await mountPopup(document, deps);
   return {
     deps,
     emitStatus: (status) => statusListeners.forEach((listener) => listener(status)),
+    emitMissed: (words) => missedListeners.forEach((listener) => listener(words)),
     unmount,
   };
 }
@@ -403,6 +432,94 @@ describe("popup: errors (T6.1)", () => {
   });
 });
 
+describe("popup: missed words (spec 07 §7)", () => {
+  const section = () => $<HTMLDetailsElement>("#missed");
+  const items = () => [...document.querySelectorAll("#missed-list li")].map((li) => li.textContent);
+  const note = () => $<HTMLElement>("#missed-note").textContent;
+  const text = () => $<HTMLTextAreaElement>("#missed-text");
+  const click = (selector: string) => $<HTMLButtonElement>(selector).click();
+  const MISSED: MissedWord[] = [
+    { word: "puppet", count: 3, lastAt: 3, turn: true },
+    { word: "Wales", count: 1, lastAt: 2, turn: false },
+    { word: "run", count: 2, lastAt: 1, turn: false },
+  ];
+
+  it("is hidden while the list is empty", async () => {
+    await mount();
+    expect(section().hidden).toBe(true);
+  });
+
+  it("lists the words newest first, with ×count above 1 and a dot for a turn word, collapsed", async () => {
+    await mount({ missed: MISSED });
+    expect(section().hidden).toBe(false);
+    expect(section().open).toBe(false);
+    expect($("#missed summary").textContent).toBe("Missed words (3)");
+    expect(items()).toEqual(["puppet×3●", "Wales", "run×2"]);
+    expect($("#missed-list .turn").getAttribute("title")).toBe("Came up on your turn");
+  });
+
+  it("follows changes to the list, and hides again when it empties", async () => {
+    const popup = await mount();
+    popup.emitMissed(MISSED.slice(1));
+    expect(items()).toEqual(["Wales", "run×2"]);
+    popup.emitMissed([]);
+    expect(section().hidden).toBe(true);
+  });
+
+  it("Copy writes the words, one per line, to the clipboard", async () => {
+    const popup = await mount({ missed: MISSED });
+    click("#missed-copy");
+    await flush();
+    expect(popup.deps.copyText).toHaveBeenCalledWith("puppet\nWales\nrun");
+    expect(note()).toBe("Copied");
+    expect(text().hidden).toBe(true);
+  });
+
+  it("if the clipboard refuses, shows the words selected in a read-only box instead", async () => {
+    await mount({ missed: MISSED, copy: "fails" });
+    click("#missed-copy");
+    await flush();
+    expect(text().hidden).toBe(false);
+    expect(text().readOnly).toBe(true);
+    expect(text().value).toBe("puppet\nWales\nrun");
+    expect(note()).toBe("Select the words and copy them");
+  });
+
+  it("Clear asks the background to empty the list, then hides the section", async () => {
+    const popup = await mount({ missed: MISSED });
+    click("#missed-clear");
+    await flush();
+    expect(popup.deps.clearMissedWords).toHaveBeenCalledTimes(1);
+    expect(section().hidden).toBe(true);
+  });
+
+  it("a Clear that fails says so and keeps the list", async () => {
+    await mount({ missed: MISSED, clear: { error: "AutoSketch couldn't clear the list: full" } });
+    click("#missed-clear");
+    await flush();
+    expect(note()).toBe("AutoSketch couldn't clear the list: full");
+    expect(items()).toHaveLength(3);
+    document.body.replaceChildren();
+    loadMarkup();
+    await mount({ missed: MISSED, clear: "rejects" });
+    click("#missed-clear");
+    await flush();
+    expect(note()).toBe("AutoSketch couldn't clear the list: no background");
+  });
+
+  it("a list that can't be read stays hidden, and the popup still works (T6.1)", async () => {
+    await mount({ missed: "fails" });
+    expect(section().hidden).toBe(true);
+    expect(statusText()).toBe("AutoSketch is off");
+  });
+
+  it("builds each entry with text only, so a word can't add markup", async () => {
+    await mount({ missed: [{ word: "<b>x</b>", count: 1, lastAt: 1, turn: false }] });
+    expect(items()).toEqual(["<b>x</b>"]);
+    expect(document.querySelector("#missed-list b")).toBeNull();
+  });
+});
+
 describe("popup: shortcut link", () => {
   it("opens the browser's shortcut settings instead of following the link", async () => {
     const popup = await mount();
@@ -434,6 +551,32 @@ describe("toMs", () => {
 });
 
 describe("browserPopupDeps", () => {
+  it("reads the missed words from local storage and follows that key only", async () => {
+    const deps = browserPopupDeps();
+    expect(await deps.getMissedWords()).toEqual([]);
+    const listener = vi.fn();
+    const stop = deps.watchMissedWords(listener);
+    const words: MissedWord[] = [{ word: "puppet", count: 1, lastAt: 1, turn: false }];
+    await fakeBrowser.storage.local.set({ [MISSED_KEY]: { version: 1, words } });
+    await fakeBrowser.storage.session.set({ [MISSED_KEY]: { version: 1, words: [] } });
+    expect(listener.mock.calls).toEqual([[words]]);
+    expect(await deps.getMissedWords()).toEqual(words);
+    stop();
+    await fakeBrowser.storage.local.set({ [MISSED_KEY]: { version: 1, words: [] } });
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("clearMissedWords sends CLEAR_MISSED_WORDS to the background", async () => {
+    const messages: unknown[] = [];
+    fakeBrowser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+      messages.push(message);
+      sendResponse({ ok: true });
+      return true;
+    });
+    expect(await browserPopupDeps().clearMissedWords()).toEqual({ ok: true });
+    expect(messages).toEqual([{ type: "CLEAR_MISSED_WORDS" }]);
+  });
+
   it("skribblTabOpen asks for tabs on skribbl.io by URL pattern", async () => {
     const query = stubTabsQueryOnce([]);
     expect(await browserPopupDeps().skribblTabOpen()).toBe(false);

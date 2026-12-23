@@ -265,6 +265,10 @@ The words AutoSketch couldn't draw, kept on this device only, so you can grow
   - `turn` is true once the word has come up as a word you had to draw.
   - The background is the only writer (`src/background/missed.ts`), and its writes run one after
     another, like the settings writes (spec 01).
+  - *(T8.6, 2026-12-23)* The popup reads the key and follows `storage.onChanged`; its Clear sends
+    `{ type: "CLEAR_MISSED_WORDS" }` → `{ ok: true } | { error }`, and the background empties the
+    list. The list logic (`addMissedWord`, `parseMissedWords`) is in `packages/shared`.
+  - Misses are recorded without making the reply wait, and a failed write is dropped.
 - **De-duplicated** by `normalizeWord`. A repeat moves the entry to the front, adds 1 to `count`,
   keeps the newest spelling and sets `turn` if this one was a turn.
 - **At most 100 entries;** the oldest goes. About 6 KB.
@@ -272,9 +276,10 @@ The words AutoSketch couldn't draw, kept on this device only, so you can grow
   settings.
   - Newest first; each word with `×count` when above 1, and a dot when it came up on your turn.
   - **Copy:** copies the words, one per line, with `navigator.clipboard.writeText` from the click.
-    To verify in T8.6: Chrome should allow this in the popup without the `clipboardWrite`
-    permission. If it doesn't, show the words in a read-only textarea to select instead, since a
-    new permission needs a spec change first.
+    *Verified 2026-12-23 (T8.6):* in Chrome's real toolbar popup, opened with
+    `chrome.action.openPopup()` and clicked with trusted input over CDP, it copies with only the
+    `storage` permission; `clipboard-write` reads "granted". If a browser refuses anyway, the
+    popup shows the words selected in a read-only textarea instead.
   - **Clear:** empties the list.
   - Hidden when the list is empty.
 - **Privacy:** never sent anywhere. The /privacy page says it exists and stays local.

@@ -49,13 +49,20 @@ export type ResolveWordsMessage = { type: "RESOLVE_WORDS"; words: string[] };
 export type WordResolution = { word: string; drawable: boolean; source: SourceKind | null };
 /** One result per word asked, or why the background couldn't tell (the `GET_DRAWING` error texts). */
 export type ResolveReply = { results: WordResolution[] } | { error: string };
+/** Popup → background: empty the missed-words list (spec 07 §7); the background is its only writer. */
+export type ClearMissedWordsMessage = { type: "CLEAR_MISSED_WORDS" };
+export type ClearMissedWordsReply = { ok: true } | { error: string };
 /** Content script → background: report the current status. */
 export type StatusMessage = { type: "STATUS"; status: Status };
 /** Popup → background: read the current status. */
 export type GetStatusMessage = { type: "GET_STATUS" };
 
 export type ExtensionMessage =
-  GetDrawingMessage | ResolveWordsMessage | StatusMessage | GetStatusMessage;
+  | GetDrawingMessage
+  | ResolveWordsMessage
+  | StatusMessage
+  | GetStatusMessage
+  | ClearMissedWordsMessage;
 
 /** The reply to each message type. Adding a message type without an entry here is a type error. */
 export type MessageResponses = {
@@ -63,6 +70,7 @@ export type MessageResponses = {
   RESOLVE_WORDS: ResolveReply;
   STATUS: void;
   GET_STATUS: Status;
+  CLEAR_MISSED_WORDS: ClearMissedWordsReply;
 };
 
 export type MessageResponse<M extends ExtensionMessage> = MessageResponses[M["type"]];

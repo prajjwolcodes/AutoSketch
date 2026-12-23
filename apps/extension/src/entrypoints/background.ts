@@ -8,6 +8,7 @@ import { resolveApiBase } from "../api-base";
 import { describeError } from "../contain";
 import { createDrawingSource } from "../background/drawings";
 import { createMessageHandler } from "../background/handler";
+import { createMissedWordsStore } from "../background/missed";
 import { createWordResolver } from "../background/resolve";
 import { createStatusStore } from "../background/status";
 import { showSwitch, TOGGLE_COMMAND, toggleSwitch } from "../background/switch";
@@ -29,7 +30,8 @@ export default defineBackground(() => {
   const base = resolveApiBase(import.meta.env.WXT_API_BASE);
   const drawings = createDrawingSource({ base, session });
   const words = createWordResolver({ base, session, known: (word) => drawings.known(word) });
-  const handle = createMessageHandler({ drawings, words, status });
+  const missed = createMissedWordsStore({ local: browser.storage.local });
+  const handle = createMessageHandler({ drawings, words, status, missed });
   browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     const reply = handle(message);
     if (reply === undefined) return false; // not ours

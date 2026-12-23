@@ -450,7 +450,7 @@ describe("createStatusStore", () => {
 
 describe("createMessageHandler", () => {
   const status = createStatusStore(memorySession());
-  it("answers our four messages and leaves anything else alone", async () => {
+  it("answers our five messages and leaves anything else alone", async () => {
     const one = (word: string): DrawingResponse => ({
       matched: true,
       word,
@@ -464,9 +464,12 @@ describe("createMessageHandler", () => {
       results: [{ word: "cat", drawable: true, source: "quickdraw" }],
     };
     const words = { resolve: vi.fn(async () => resolved) };
-    const handle = createMessageHandler({ drawings, words, status });
+    const missed = { add: vi.fn(async () => {}), clear: vi.fn(async () => {}) };
+    const handle = createMessageHandler({ drawings, words, status, missed });
 
     expect(await handle({ type: "GET_DRAWING", word: "cat" })).toEqual(one("cat"));
+    expect(await handle({ type: "CLEAR_MISSED_WORDS" })).toEqual({ ok: true });
+    expect(missed.clear).toHaveBeenCalledTimes(1);
     expect(await handle({ type: "RESOLVE_WORDS", words: ["cat"] })).toEqual(resolved);
     expect(words.resolve).toHaveBeenCalledWith(["cat"]);
     expect(await handle({ type: "STATUS", status: { kind: "idle" } })).toBeUndefined();
@@ -495,13 +498,21 @@ describe("createMessageHandler", () => {
   it("turns a failure into an error reply", async () => {
     const drawings = { get: vi.fn(() => Promise.reject(new Error("boom"))) };
     const words = { resolve: vi.fn(() => Promise.reject(new Error("bang"))) };
-    const handle = createMessageHandler({ drawings, words, status });
+    const missed = {
+      add: vi.fn(async () => {}),
+      clear: vi.fn(() => Promise.reject(new Error("full"))),
+    };
+    const handle = createMessageHandler({ drawings, words, status, missed });
     expect(await handle({ type: "GET_DRAWING", word: "cat" })).toEqual({
       error: "AutoSketch couldn't get a drawing: boom",
     });
     expect(await handle({ type: "RESOLVE_WORDS", words: ["cat"] })).toEqual({
       error: "AutoSketch couldn't check the words: bang",
     });
+    expect(await handle({ type: "CLEAR_MISSED_WORDS" })).toEqual({
+      error: "AutoSketch couldn't clear the list: full",
+    });
+    expect(missed.add).not.toHaveBeenCalled();
   });
 });
 

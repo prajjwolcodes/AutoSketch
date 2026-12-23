@@ -44,6 +44,7 @@ type Status =
 { type: "RESOLVE_WORDS"; words: string[] } → ResolveReply   // v1.1, spec 07 §5 (T8.5)
 // popup → background
 { type: "GET_STATUS" } → Status
+{ type: "CLEAR_MISSED_WORDS" } → { ok: true } | { error: string }   // v1.1, spec 07 §7 (T8.6)
 ```
 Settings live in `chrome.storage.sync` under key `settings`. Every context listens to
 `chrome.storage.onChanged`; nothing caches settings without listening for changes.
@@ -199,7 +200,11 @@ Implementation (T4.6, 2026-12-22; approved; cache changed the same day): `apps/e
     unexpected answer". Errors aren't cached.
   - Cache: 500 words, the oldest dropped first, mirrored under `resolve-words` as
     `[word, { drawable, source }][]` (an array keeps the order) and read once per worker start.
-- **`handler.ts`:** it answers only our four message types and leaves any other message to other
+- *(v1.1, T8.6)* **`missed.ts`:** the missed-words list in `chrome.storage.local` (spec 07 §7). The
+  handler records a `GET_DRAWING` answered `no-category` as a turn word, and each `RESOLVE_WORDS`
+  result that isn't drawable as an offered word; never a word with `+`. `CLEAR_MISSED_WORDS`
+  empties it.
+- **`handler.ts`:** it answers only our five message types and leaves any other message to other
   listeners. Replies use `sendResponse` and return `true`. A `RESOLVE_WORDS` that throws answers
   `{ error: "AutoSketch couldn't check the words: <reason>" }`.
 - *(T6.1, 2026-12-22)* **Errors:**

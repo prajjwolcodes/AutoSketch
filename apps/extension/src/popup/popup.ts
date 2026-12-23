@@ -1,16 +1,20 @@
 // The popup (docs/specs/05-extension-ui.md §2–§3, T5.2): the switch, the status with progress, the
-// settings, the shortcut and the About line. It binds the markup in entrypoints/popup/index.html.
+// settings, the missed words (spec 07 §7, T8.6), the shortcut and the About line. It binds the markup in entrypoints/popup/index.html.
 // Every control writes to chrome.storage.sync; the page redraws from storage changes, so it also
 // follows the keyboard command or another popup.
 import {
   DEFAULT_SETTINGS,
   MAX_START_DELAY_MS,
+  parseMissedWords,
   type BrushSize,
+  type ClearMissedWordsReply,
+  type MissedWord,
   type Settings,
   type Speed,
   type Status,
 } from "@autosketch/shared";
 import { browser } from "wxt/browser";
+import { MISSED_KEY } from "../background/missed";
 import { STATUS_KEY } from "../background/status";
 import { describeError } from "../contain";
 import { sendMessage } from "../messaging";
@@ -29,6 +33,13 @@ export type PopupDeps = {
   /** The keyboard command's shortcut, or "" if it has none. */
   getShortcut(): Promise<string>;
   openShortcutSettings(): void;
+  /** The missed-words list, newest first (spec 07 §7). */
+  getMissedWords(): Promise<MissedWord[]>;
+  watchMissedWords(listener: (words: MissedWord[]) => void): () => void;
+  /** Asks the background, the list's only writer, to empty it. */
+  clearMissedWords(): Promise<ClearMissedWordsReply>;
+  /** `navigator.clipboard.writeText`, from the click. */
+  copyText(text: string): Promise<void>;
 };
 
 /** Binds the popup's markup in `doc`; returns a function that stops listening. */
@@ -50,6 +61,13 @@ export async function mountPopup(doc: Document, deps: PopupDeps): Promise<() => 
   const stopWhenUserDraws = find<HTMLInputElement>("#stop-when-user-draws");
   const shortcut = find<HTMLElement>("#shortcut");
   const changeShortcut = find<HTMLAnchorElement>("#change-shortcut");
+  const missed = find<HTMLDetailsElement>("#missed");
+  const missedCount = find<HTMLElement>("#missed-count");
+  const missedList = find<HTMLUListElement>("#missed-list");
+  const missedCopy = find<HTMLButtonElement>("#missed-copy");
+  const missedClear = find<HTMLButtonElement>("#missed-clear");
+  const missedNote = find<HTMLElement>("#missed-note");
+  const missedText = find<HTMLTextAreaElement>("#missed-text");
 
   // T6.1: a failed read or write shows in the status line, and the popup keeps working.
   /** The popup's own error, shown instead of the status until a write succeeds. */
@@ -64,6 +82,8 @@ export async function mountPopup(doc: Document, deps: PopupDeps): Promise<() => 
   });
   // If the tabs can't be listed, say "waiting" rather than "open skribbl.io".
   let skribblTabOpen = await deps.skribblTabOpen().catch(() => true);
+  // A list that can't be read is shown as empty, so the section stays hidden.
+  let missedWords: MissedWord[] = await deps.getMissedWords().catch(() => []);
 
   function renderStatus(): void {
     const view =
@@ -88,9 +108,39 @@ export async function mountPopup(doc: Document, deps: PopupDeps): Promise<() => 
     stopWhenUserDraws.checked = settings.stopWhenUserDraws;
   }
 
+  /** Hidden when empty; newest first, with ×count above 1 and a dot for a turn word. */
+  function renderMissed(): void {
+    missed.hidden = missedWords.length === 0;
+    missedCount.textContent = String(missedWords.length);
+    missedList.replaceChildren(
+      ...missedWords.map(({ word, count, turn }) => {
+        const item = doc.createElement("li");
+        item.textContent = word;
+        if (count > 1) {
+          const times = doc.createElement("span");
+          times.className = "count";
+          times.textContent = `×${count}`;
+          item.append(times);
+        }
+        if (turn) {
+          const dot = doc.createElement("span");
+          dot.className = "turn";
+          dot.title = "Came up on your turn";
+          dot.textContent = "●";
+          item.append(dot);
+        }
+        return item;
+      }),
+    );
+    if (!missedText.hidden) missedText.value = wordsText();
+  }
+
+  const wordsText = () => missedWords.map(({ word }) => word).join("\n");
+
   const render = () => {
     renderSettings();
     renderStatus();
+    renderMissed();
   };
   // Shown at once, so a quick second click flips what the first one set; then what was stored,
   // or, if the write failed, what is still stored.
@@ -133,6 +183,37 @@ export async function mountPopup(doc: Document, deps: PopupDeps): Promise<() => 
     "change",
     () => void save({ stopWhenUserDraws: stopWhenUserDraws.checked }),
   );
+  // Spec 07 §7: copied from the click; if the clipboard refuses, the words are shown to select.
+  missedCopy.addEventListener("click", () => {
+    deps.copyText(wordsText()).then(
+      () => {
+        missedText.hidden = true;
+        missedNote.textContent = "Copied";
+      },
+      () => {
+        missedText.hidden = false;
+        missedText.value = wordsText();
+        missedText.select();
+        missedNote.textContent = "Select the words and copy them";
+      },
+    );
+  });
+  missedClear.addEventListener("click", () => {
+    deps.clearMissedWords().then(
+      (reply) => {
+        if ("error" in reply) missedNote.textContent = reply.error;
+        else {
+          missedWords = [];
+          missedText.hidden = true;
+          missedNote.textContent = "";
+          renderMissed();
+        }
+      },
+      (error: unknown) => {
+        missedNote.textContent = `AutoSketch couldn't clear the list: ${describeError(error)}`;
+      },
+    );
+  });
   changeShortcut.addEventListener("click", (event) => {
     event.preventDefault();
     deps.openShortcutSettings();
@@ -148,6 +229,10 @@ export async function mountPopup(doc: Document, deps: PopupDeps): Promise<() => 
     if (next.kind !== "off") skribblTabOpen = true;
     renderStatus();
   });
+  const unwatchMissed = deps.watchMissedWords((next) => {
+    missedWords = next;
+    renderMissed();
+  });
 
   render();
   // If the commands can't be read, the markup's default stays.
@@ -159,6 +244,7 @@ export async function mountPopup(doc: Document, deps: PopupDeps): Promise<() => 
   return () => {
     unwatchSettings();
     unwatchStatus();
+    unwatchMissed();
   };
 }
 
@@ -195,6 +281,19 @@ export function browserPopupDeps(): PopupDeps {
     skribblTabOpen: async () =>
       (await browser.tabs.query({ url: [...SKRIBBL_MATCHES] })).length > 0,
     getShortcut: readShortcut,
+    // Read here; only the background writes it.
+    getMissedWords: async () =>
+      parseMissedWords((await browser.storage.local.get(MISSED_KEY))[MISSED_KEY]),
+    watchMissedWords(listener) {
+      const onChanged = (changes: Record<string, { newValue?: unknown }>, area: string) => {
+        const change = changes[MISSED_KEY];
+        if (area === "local" && change !== undefined) listener(parseMissedWords(change.newValue));
+      };
+      browser.storage.onChanged.addListener(onChanged);
+      return () => browser.storage.onChanged.removeListener(onChanged);
+    },
+    clearMissedWords: () => sendMessage({ type: "CLEAR_MISSED_WORDS" }),
+    copyText: (text) => navigator.clipboard.writeText(text),
     openShortcutSettings() {
       // Edge has its own scheme for the same page.
       const scheme = navigator.userAgent.includes("Edg/") ? "edge" : "chrome";

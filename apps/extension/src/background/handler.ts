@@ -2,6 +2,7 @@
 import type { ExtensionMessage, MessageResponses } from "@autosketch/shared";
 import { describeError } from "../contain";
 import type { DrawingSource } from "./drawings";
+import type { Miss, MissedWordsStore } from "./missed";
 import type { WordResolver } from "./resolve";
 import type { StatusStore } from "./status";
 
@@ -15,20 +16,41 @@ export function createMessageHandler(deps: {
   drawings: Pick<DrawingSource, "get">;
   words: WordResolver;
   status: StatusStore;
+  missed: Pick<MissedWordsStore, "add" | "clear">;
 }) {
+  /** Spec 07 §7. Not awaited: the reply doesn't wait for storage, and a failed write is dropped. */
+  const record = (misses: Miss[]) => void deps.missed.add(misses).catch(() => {});
+
   async function answer(message: ExtensionMessage): Promise<Reply> {
     switch (message.type) {
       case "GET_DRAWING":
         try {
-          return await deps.drawings.get(message.word);
+          const reply = await deps.drawings.get(message.word);
+          // A turn word with no drawing; not errors or another language.
+          if ("matched" in reply && !reply.matched && reply.reason === "no-category") {
+            record([{ word: message.word, turn: true }]);
+          }
+          return reply;
         } catch (error) {
           return { error: `AutoSketch couldn't get a drawing: ${describeError(error)}` };
         }
       case "RESOLVE_WORDS":
         try {
-          return await deps.words.resolve(message.words);
+          const reply = await deps.words.resolve(message.words);
+          if ("results" in reply) {
+            const missed = reply.results.filter((result) => !result.drawable);
+            record(missed.map(({ word }) => ({ word, turn: false })));
+          }
+          return reply;
         } catch (error) {
           return { error: `AutoSketch couldn't check the words: ${describeError(error)}` };
+        }
+      case "CLEAR_MISSED_WORDS":
+        try {
+          await deps.missed.clear();
+          return { ok: true };
+        } catch (error) {
+          return { error: `AutoSketch couldn't clear the list: ${describeError(error)}` };
         }
       case "STATUS":
         await deps.status.set(message.status);
@@ -60,6 +82,7 @@ function isExtensionMessage(value: unknown): value is ExtensionMessage {
         "kind" in value.status
       );
     case "GET_STATUS":
+    case "CLEAR_MISSED_WORDS":
       return true;
     default:
       return false;
