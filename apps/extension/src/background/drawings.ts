@@ -10,6 +10,7 @@ import {
   type GetDrawingReply,
   type MatchVia,
   type QDDrawing,
+  type SourceKind,
 } from "@autosketch/shared";
 
 /** The part of `chrome.storage.session` used here (and by the status store). */
@@ -27,6 +28,17 @@ export const CATEGORY_CACHE_LIMIT = 100;
 /** Words kept, matched or not; the oldest goes first. */
 export const WORD_CACHE_LIMIT = 500;
 export const FETCH_TIMEOUT_MS = 10_000;
+
+/** The reply texts for a failed API request; RESOLVE_WORDS uses the same (spec 07 §5). */
+export const API_ERRORS = {
+  unreachable: "Couldn't reach the AutoSketch server",
+  busy: "The AutoSketch server is busy; try again in a minute",
+  unexpected: "The AutoSketch server sent an unexpected answer",
+  http: (status: number) => `The AutoSketch server answered HTTP ${status}`,
+} as const;
+
+/** Whether a word can be drawn, and from which source. */
+export type Drawability = { drawable: boolean; source: SourceKind | null };
 
 type NoMatch = Extract<DrawingResponse, { matched: false }>;
 /** What a word resolved to. A no-match keeps its reason; the word is echoed from each request. */
@@ -51,7 +63,11 @@ export type DrawingSourceOptions = {
   random?: () => number;
 };
 
-export type DrawingSource = { get(word: string): Promise<GetDrawingReply> };
+export type DrawingSource = {
+  get(word: string): Promise<GetDrawingReply>;
+  /** What the cache already knows about the word (by `normalizeWord`), without fetching; else null. */
+  known(word: string): Promise<Drawability | null>;
+};
 
 export function createDrawingSource({
   base,
@@ -69,18 +85,14 @@ export function createDrawingSource({
       const url = `${base}/api/v1/drawing?word=${encodeURIComponent(word)}&all=1`;
       response = await fetchImpl(url, { signal: AbortSignal.timeout(timeoutMs) });
     } catch {
-      return { error: "Couldn't reach the AutoSketch server" };
+      return { error: API_ERRORS.unreachable };
     }
     // 400 means the word is empty or over 64 characters: no category can match it.
     if (response.status === 400) return { matched: false, word, reason: "no-category" };
-    if (response.status === 429) {
-      return { error: "The AutoSketch server is busy; try again in a minute" };
-    }
-    if (!response.ok) return { error: `The AutoSketch server answered HTTP ${response.status}` };
+    if (response.status === 429) return { error: API_ERRORS.busy };
+    if (!response.ok) return { error: API_ERRORS.http(response.status) };
     const body: unknown = await response.json().catch(() => null);
-    return isAllDrawingsResponse(body)
-      ? body
-      : { error: "The AutoSketch server sent an unexpected answer" };
+    return isAllDrawingsResponse(body) ? body : { error: API_ERRORS.unexpected };
   }
 
   function pick(category: Category): QDDrawing {
@@ -128,6 +140,16 @@ export function createDrawingSource({
   }
 
   return {
+    async known(word) {
+      const entry = (await (cache ??= readMirror(session))).words.get(normalizeWord(word));
+      if (entry === undefined) return null;
+      if ("reason" in entry) return { drawable: false, source: null };
+      // Icon words' categories are "icons:<key>" (spec 08 §5).
+      return {
+        drawable: true,
+        source: entry.category.startsWith("icons:") ? "icons" : "quickdraw",
+      };
+    },
     async get(word) {
       const known = await (cache ??= readMirror(session));
       const key = normalizeWord(word);

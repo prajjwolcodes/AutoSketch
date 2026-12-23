@@ -1,12 +1,14 @@
 // Background service worker (docs/specs/01-architecture.md, spec 05): fetches drawings for the
-// content script (the API's host permission exempts it from CORS), keeps the latest status, shows
-// the switch on the toolbar, handles the keyboard command and opens the welcome page on install.
+// content script, and which offered words are drawable (spec 07 §5; the API's host permission
+// exempts these fetches from CORS), keeps the latest status, shows the switch on the toolbar,
+// handles the keyboard command and opens the welcome page on install.
 import { browser } from "wxt/browser";
 import { defineBackground } from "wxt/utils/define-background";
 import { resolveApiBase } from "../api-base";
 import { describeError } from "../contain";
 import { createDrawingSource } from "../background/drawings";
 import { createMessageHandler } from "../background/handler";
+import { createWordResolver } from "../background/resolve";
 import { createStatusStore } from "../background/status";
 import { showSwitch, TOGGLE_COMMAND, toggleSwitch } from "../background/switch";
 import { readSettings, watchSettings, writeSettings } from "../settings";
@@ -24,10 +26,10 @@ export const toggleFailed = (error: unknown) =>
 export default defineBackground(() => {
   const session = browser.storage.session;
   const status = createStatusStore(session);
-  const handle = createMessageHandler({
-    drawings: createDrawingSource({ base: resolveApiBase(import.meta.env.WXT_API_BASE), session }),
-    status,
-  });
+  const base = resolveApiBase(import.meta.env.WXT_API_BASE);
+  const drawings = createDrawingSource({ base, session });
+  const words = createWordResolver({ base, session, known: (word) => drawings.known(word) });
+  const handle = createMessageHandler({ drawings, words, status });
   browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     const reply = handle(message);
     if (reply === undefined) return false; // not ours

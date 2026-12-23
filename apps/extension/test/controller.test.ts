@@ -7,6 +7,7 @@ import {
   planSchedule,
   type DrawingResponse,
   type GetDrawingReply,
+  type ResolveReply,
   type Settings,
   type Status,
   type Stroke,
@@ -17,6 +18,7 @@ import { installPointerCaptureShim, SYNTHETIC_POINTER_ID } from "../src/skribbl/
 import { SELECTORS } from "../src/skribbl/selectors";
 import { SKRIBBL_CHANGED_STATUS, SELF_CHECK_GRACE_MS } from "../src/skribbl/self-check";
 import { TURN_DEBOUNCE_MS } from "../src/skribbl/turn-detector";
+import { MARK_ATTRIBUTE, STYLE_ID, WORD_CHOICE_DEBOUNCE_MS } from "../src/skribbl/word-choice";
 import { createFakeGame, type FakeGame } from "./fixtures/fake-game";
 
 /** Counts MutationObservers that are observing, so tests can check none run while OFF. */
@@ -71,6 +73,7 @@ let afterReport: ((status: Status) => void) | null;
 let stored: Settings;
 let listeners: Set<(settings: Settings) => void>;
 let getDrawing: Mock<(word: string) => Promise<GetDrawingReply>>;
+let resolveWords: Mock<(words: string[]) => Promise<ResolveReply>>;
 let controller: Controller;
 
 beforeEach(() => {
@@ -85,8 +88,10 @@ beforeEach(() => {
   stored = { ...DEFAULT_SETTINGS };
   listeners = new Set();
   getDrawing = vi.fn((word: string) => Promise.resolve<GetDrawingReply>(matched(word)));
+  resolveWords = vi.fn(() => Promise.resolve<ResolveReply>({ error: "not in these tests" }));
   controller = createController({
     getDrawing: (word) => getDrawing(word),
+    resolveWords: (words) => resolveWords(words),
     reportStatus(status) {
       statuses.push(status);
       afterReport?.(status);
@@ -160,6 +165,7 @@ describe("switched OFF", () => {
     expect(CountingObserver.created).toBe(0);
     expect(statuses).toEqual([]);
     expect(getDrawing).not.toHaveBeenCalled();
+    expect(resolveWords).not.toHaveBeenCalled();
     expect(pageEvents()).toEqual([]);
     expect(game.getSegments()).toEqual([]);
     game.endTurn();
@@ -174,6 +180,77 @@ describe("switched OFF", () => {
     expect(statuses).toEqual([{ kind: "idle" }, { kind: "off" }]);
     expect(CountingObserver.active.size).toBe(0);
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("the word-choice highlight (spec 07 §3)", () => {
+  const marked = () =>
+    Array.from(document.querySelectorAll(`[${MARK_ATTRIBUTE}]`)).map((e) => e.textContent);
+  const drawableCat = (words: string[]): ResolveReply => ({
+    results: words.map((word) => ({
+      word,
+      drawable: word === "cat",
+      source: word === "cat" ? "quickdraw" : null,
+    })),
+  });
+
+  it("OFF: offered words are never sent or marked, and nothing observes the page", async () => {
+    await controller.start();
+    game.offerWords(["cat", "dog"]);
+    await wait(1_000);
+    expect(resolveWords).not.toHaveBeenCalled();
+    expect(CountingObserver.created).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(marked()).toEqual([]);
+  });
+
+  it("ON: marks the drawable words without changing the status, then draws the picked one", async () => {
+    resolveWords.mockImplementation(async (words) => drawableCat(words));
+    stored = { ...ON };
+    await controller.start();
+    game.offerWords(["cat", "puppet"]);
+    await wait(WORD_CHOICE_DEBOUNCE_MS);
+    expect(resolveWords.mock.calls).toEqual([[["cat", "puppet"]]]);
+    expect(marked()).toEqual(["cat"]);
+    expect(statuses).toEqual([{ kind: "idle" }]);
+
+    game.pickWord(0);
+    await startTurn("cat");
+    expect(marked()).toEqual([]);
+    expect(document.getElementById(STYLE_ID)).toBeNull();
+    await waitFor("done");
+    expect(getDrawing.mock.calls).toEqual([["cat"]]);
+  });
+
+  it("switching OFF or stopping during a choice takes the marks away at once", async () => {
+    resolveWords.mockImplementation(async (words) => drawableCat(words));
+    stored = { ...ON };
+    await controller.start();
+    game.offerWords(["cat"]);
+    await wait(WORD_CHOICE_DEBOUNCE_MS);
+    expect(marked()).toEqual(["cat"]);
+    change({ enabled: false });
+    expect(marked()).toEqual([]);
+    expect(document.getElementById(STYLE_ID)).toBeNull();
+    expect(CountingObserver.active.size).toBe(0);
+
+    change({ enabled: true });
+    await wait(WORD_CHOICE_DEBOUNCE_MS); // the choice still showing is found again
+    expect(marked()).toEqual(["cat"]);
+    controller.stop();
+    expect(marked()).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("an error thrown by the highlight's callbacks shows as an error status (T6.1)", async () => {
+    resolveWords.mockImplementation(() => {
+      throw new Error("boom");
+    });
+    stored = { ...ON };
+    await controller.start();
+    game.offerWords(["cat"]);
+    await wait(WORD_CHOICE_DEBOUNCE_MS);
+    expect(statuses.at(-1)).toEqual({ kind: "error", message: "AutoSketch hit an error: boom" });
   });
 });
 
@@ -970,10 +1047,12 @@ describe("settings", () => {
   it("switching on and off repeatedly keeps one set of observers", async () => {
     await controller.start();
     change({ enabled: true });
+    // The turn detector's and the word-choice highlight's (spec 07 §3).
+    expect(CountingObserver.active.size).toBe(2);
     change({ enabled: true, speed: "natural" }); // not a switch: nothing new
     change({ enabled: false });
     change({ enabled: true });
     expect(kinds()).toEqual(["idle", "off", "idle"]);
-    expect(CountingObserver.active.size).toBe(1);
+    expect(CountingObserver.active.size).toBe(2);
   });
 });

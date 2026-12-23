@@ -1,8 +1,9 @@
 // The content script's state machine (docs/specs/01-architecture.md, T4.6): follows the master
 // switch, and on each of your turns gets a drawing from the background, waits the start delay, plans
 // it to fit the time left and draws it. A Combination-mode word gets one drawing per part, drawn side
-// by side (docs/specs/07-word-choice.md §6). Everything it does to the page happens between switchOn
-// and switchOff; while OFF it only listens for settings changes.
+// by side (docs/specs/07-word-choice.md §6). While you choose a word, the drawable ones are
+// highlighted (spec 07 §3). Everything it does to the page happens between switchOn and switchOff;
+// while OFF it only listens for settings changes.
 import {
   DEFAULT_SETTINGS,
   fitSideBySide,
@@ -16,6 +17,7 @@ import {
   type AbortReason,
   type GetDrawingReply,
   type Point,
+  type ResolveReply,
   type QDDrawing,
   type Settings,
   type Status,
@@ -25,10 +27,13 @@ import { drawPlan } from "../drawing/driver";
 import { COMBINATION_JOINER, SELECTORS } from "../skribbl/selectors";
 import { createSelfCheck, SKRIBBL_CHANGED_STATUS } from "../skribbl/self-check";
 import { createTurnDetector, readDrawerWord, type Turn } from "../skribbl/turn-detector";
+import { createWordChoiceWatcher } from "../skribbl/word-choice";
 
 export type ControllerOptions = {
   /** Ask the background for a drawing (GET_DRAWING). May reject: that counts as an error reply. */
   getDrawing(word: string): Promise<GetDrawingReply>;
+  /** Ask the background which offered words are drawable (RESOLVE_WORDS). May reject. */
+  resolveWords(words: string[]): Promise<ResolveReply>;
   /** Tell the background the current status (STATUS). Fire and forget. */
   reportStatus(status: Status): void;
   readSettings(): Promise<Settings>;
@@ -124,6 +129,14 @@ export function createController(options: ControllerOptions): Controller {
     },
   });
 
+  // Spec 07 §3: its outcomes never change the status; only a thrown error reaches `fail`.
+  const wordChoice = createWordChoiceWatcher({
+    resolveWords: (words) => options.resolveWords(words),
+    document: doc,
+    now,
+    onError: fail,
+  });
+
   const selfCheck = createSelfCheck({
     document: doc,
     now,
@@ -160,6 +173,7 @@ export function createController(options: ControllerOptions): Controller {
     broken = false;
     show({ kind: "idle" });
     detector.start();
+    wordChoice.start();
     selfCheck.start();
     doc.addEventListener("pointerdown", onPointerDown, true);
   }
@@ -167,6 +181,7 @@ export function createController(options: ControllerOptions): Controller {
   function switchOff(): void {
     enabled = false;
     detector.stop();
+    wordChoice.stop();
     selfCheck.stop();
     doc.removeEventListener("pointerdown", onPointerDown, true);
     broken = false;
@@ -304,6 +319,7 @@ export function createController(options: ControllerOptions): Controller {
       unwatch?.();
       unwatch = null;
       detector.stop();
+      wordChoice.stop();
       selfCheck.stop();
       doc.removeEventListener("pointerdown", onPointerDown, true);
       active?.abort.abort("switched-off" satisfies AbortReason);

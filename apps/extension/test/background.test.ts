@@ -1,6 +1,12 @@
 // T4.6: the background worker's GET_DRAWING with its per-category cache (spec 03 §6), the status
 // store and the message handler (docs/specs/01-architecture.md, spec 04 §4), with a fake fetch.
-import type { AllDrawingsResponse, DrawingResponse, QDDrawing, Status } from "@autosketch/shared";
+import type {
+  AllDrawingsResponse,
+  DrawingResponse,
+  QDDrawing,
+  ResolveReply,
+  Status,
+} from "@autosketch/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { DEFAULT_API_BASE, resolveApiBase } from "../src/api-base";
@@ -444,7 +450,7 @@ describe("createStatusStore", () => {
 
 describe("createMessageHandler", () => {
   const status = createStatusStore(memorySession());
-  it("answers our three messages and leaves anything else alone", async () => {
+  it("answers our four messages and leaves anything else alone", async () => {
     const one = (word: string): DrawingResponse => ({
       matched: true,
       word,
@@ -454,9 +460,15 @@ describe("createMessageHandler", () => {
       attribution: ATTRIBUTION,
     });
     const drawings = { get: vi.fn(async (word: string) => one(word)) };
-    const handle = createMessageHandler({ drawings, status });
+    const resolved: ResolveReply = {
+      results: [{ word: "cat", drawable: true, source: "quickdraw" }],
+    };
+    const words = { resolve: vi.fn(async () => resolved) };
+    const handle = createMessageHandler({ drawings, words, status });
 
     expect(await handle({ type: "GET_DRAWING", word: "cat" })).toEqual(one("cat"));
+    expect(await handle({ type: "RESOLVE_WORDS", words: ["cat"] })).toEqual(resolved);
+    expect(words.resolve).toHaveBeenCalledWith(["cat"]);
     expect(await handle({ type: "STATUS", status: { kind: "idle" } })).toBeUndefined();
     expect(await handle({ type: "GET_STATUS" })).toEqual({ kind: "idle" });
     for (const other of [
@@ -464,6 +476,9 @@ describe("createMessageHandler", () => {
       "GET_STATUS",
       { type: "OTHER" },
       { type: "GET_DRAWING" },
+      { type: "RESOLVE_WORDS" },
+      { type: "RESOLVE_WORDS", words: "cat" },
+      { type: "RESOLVE_WORDS", words: ["cat", 1] },
       {
         type: "STATUS",
         status: "idle",
@@ -479,9 +494,13 @@ describe("createMessageHandler", () => {
 
   it("turns a failure into an error reply", async () => {
     const drawings = { get: vi.fn(() => Promise.reject(new Error("boom"))) };
-    const handle = createMessageHandler({ drawings, status });
+    const words = { resolve: vi.fn(() => Promise.reject(new Error("bang"))) };
+    const handle = createMessageHandler({ drawings, words, status });
     expect(await handle({ type: "GET_DRAWING", word: "cat" })).toEqual({
       error: "AutoSketch couldn't get a drawing: boom",
+    });
+    expect(await handle({ type: "RESOLVE_WORDS", words: ["cat"] })).toEqual({
+      error: "AutoSketch couldn't check the words: bang",
     });
   });
 });
@@ -525,6 +544,29 @@ describe("background entrypoint", () => {
     await sendMessage({ type: "STATUS", status: drawing });
     expect(await sendMessage({ type: "GET_STATUS" })).toEqual(drawing);
     expect(await fakeBrowser.storage.session.get(STATUS_KEY)).toEqual({ [STATUS_KEY]: drawing });
+    vi.unstubAllGlobals();
+  });
+
+  it("answers RESOLVE_WORDS from the drawing cache, then GET /api/v1/resolve for the rest", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/api/v1/drawing") return json(allReply("cat"));
+      return json({ results: [{ word: "puppet", drawable: false, source: null }] });
+    });
+    vi.stubGlobal("fetch", fetch);
+    background.main();
+
+    await sendMessage({ type: "GET_DRAWING", word: "cat" });
+    expect(await sendMessage({ type: "RESOLVE_WORDS", words: ["cat", "puppet"] })).toEqual({
+      results: [
+        { word: "cat", drawable: true, source: "quickdraw" },
+        { word: "puppet", drawable: false, source: null },
+      ],
+    });
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
+      `${DEFAULT_API_BASE}/api/v1/drawing?word=cat&all=1`,
+      `${DEFAULT_API_BASE}/api/v1/resolve?words=puppet`,
+    ]);
     vi.unstubAllGlobals();
   });
 

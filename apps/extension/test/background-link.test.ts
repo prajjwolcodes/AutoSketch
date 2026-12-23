@@ -20,13 +20,15 @@ function setup(send: (message: ExtensionMessage) => Promise<unknown>) {
 }
 
 describe("createBackgroundLink", () => {
-  it("passes GET_DRAWING and STATUS on to the background", async () => {
+  it("passes GET_DRAWING, RESOLVE_WORDS and STATUS on to the background", async () => {
     const reply = { matched: false, word: "x", reason: "no-category" } as const;
     const { sent, link } = setup(async () => reply);
     expect(await link.getDrawing("x")).toEqual(reply);
+    expect(await link.resolveWords(["x", "y"])).toEqual(reply);
     link.reportStatus(idle);
     expect(sent.mock.calls).toEqual([
       [{ type: "GET_DRAWING", word: "x" }],
+      [{ type: "RESOLVE_WORDS", words: ["x", "y"] }],
       [{ type: "STATUS", status: idle }],
     ]);
   });
@@ -48,11 +50,12 @@ describe("createBackgroundLink", () => {
     await expect(link.getDrawing("cat")).rejects.toThrow("Extension context invalidated.");
   });
 
-  it("orphaned: sends nothing; GET_DRAWING answers with an error", async () => {
+  it("orphaned: sends nothing; GET_DRAWING and RESOLVE_WORDS answer with an error", async () => {
     const { ctx, sent, link } = setup(async () => undefined);
     ctx.isInvalid = true;
     link.reportStatus(idle);
     expect(await link.getDrawing("cat")).toEqual({ error: ORPHANED_ERROR });
+    expect(await link.resolveWords(["cat"])).toEqual({ error: ORPHANED_ERROR });
     expect(sent.mock.calls).toEqual([]);
   });
 });

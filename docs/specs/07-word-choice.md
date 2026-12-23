@@ -1,7 +1,8 @@
 # Spec 07 — Word choices: highlight what AutoSketch can draw; missed words
 
 *Status: approved 2026-12-22 (M8, v1.1), with one change in review: Combination turns are drawn
-side by side (§6). Built so far: §6's Combination turns (T8.2), §5's API route (T8.3).*
+side by side (§6). Built so far: §6's Combination turns (T8.2), §5's API route (T8.3), the
+highlight of §3–5 (T8.5).*
 
 While you choose your word, AutoSketch outlines in green the words it can draw, with a small
 pencil badge. **You still click**: the extension never picks a word (PRD §3 keeps auto-picking a
@@ -105,6 +106,15 @@ The watcher (`apps/extension/src/skribbl/word-choice.ts`, T8.5):
 - **Errors** in its callbacks go to the controller's `fail` (spec 01, T6.1), like the turn
   detector's.
 
+**Built (T8.5, 2026-12-23):** `readWordChoice` and `createWordChoiceWatcher` in `word-choice.ts`;
+the controller starts and stops it with the turn detector. Where the text above is silent:
+- The end of a choice is checked in the observer's callback itself, so the marks go at once; only
+  finding a new choice waits the 50 ms debounce.
+- A choice is its elements as well as its words: the same words in new elements (the next turn) are
+  a new choice and are asked about again.
+- Empty words aren't sent; a choice with none sends nothing.
+- A `RESOLVE_WORDS` that rejects (no background) marks nothing and isn't an error.
+
 **Self-check (spec 02 §8):** `wordChoices` joins the selectors required in a room. It is always in
 the page, so its absence means the markup changed.
 
@@ -130,7 +140,8 @@ the page, so its absence means the markup changed.
   }
   ```
   The selector in the CSS comes from `selectors.ts` (it is built from `SELECTORS.wordChoice`), so no
-  selector is written twice. `#22c55e` is the badge green of spec 05 §3.
+  selector is written twice. `#22c55e` is the badge green of spec 05 §3. The pencil is our own
+  SVG (`MARK_CSS` in `word-choice.ts`).
 - **Hover:** the game turns the word white on hover. The outline stays green.
 
 ## 5. Asking the API

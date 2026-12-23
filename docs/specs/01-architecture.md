@@ -41,7 +41,7 @@ type Status =
 // content → background
 { type: "GET_DRAWING"; word: string } → DrawingResponse | { error: string }   // see spec 04
 { type: "STATUS"; status: Status }
-// v1.1 (M8, spec 07 §5): { type: "RESOLVE_WORDS"; words: string[] } → ResolveReply
+{ type: "RESOLVE_WORDS"; words: string[] } → ResolveReply   // v1.1, spec 07 §5 (T8.5)
 // popup → background
 { type: "GET_STATUS" } → Status
 ```
@@ -188,8 +188,20 @@ Implementation (T4.6, 2026-12-22; approved; cache changed the same day): `apps/e
     - If storage fails, the cache works from memory.
 - **`status.ts`:** the latest `STATUS` is kept in memory and mirrored to session storage under
   `status`. `GET_STATUS` answers `off` if nothing was reported since the browser started.
-- **`handler.ts`:** it answers only our three message types and leaves any other message to other
-  listeners. Replies use `sendResponse` and return `true`.
+- *(v1.1, T8.5, 2026-12-23)* **`resolve.ts`, `RESOLVE_WORDS`** (spec 07 §5): which offered words are
+  drawable.
+  - First from the drawing cache's words (`DrawingSource.known`, by `normalizeWord`), then from its
+    own session cache, then one `GET /api/v1/resolve` for the rest (10 words a request), with
+    `GET_DRAWING`'s timeout and error texts (`API_ERRORS` in `drawings.ts`).
+  - A word with no letters or digits, or over 64 characters, is answered "not drawable" without
+    asking: the API couldn't match it.
+  - The API's results must be for exactly the words sent, in order; anything else is "an
+    unexpected answer". Errors aren't cached.
+  - Cache: 500 words, the oldest dropped first, mirrored under `resolve-words` as
+    `[word, { drawable, source }][]` (an array keeps the order) and read once per worker start.
+- **`handler.ts`:** it answers only our four message types and leaves any other message to other
+  listeners. Replies use `sendResponse` and return `true`. A `RESOLVE_WORDS` that throws answers
+  `{ error: "AutoSketch couldn't check the words: <reason>" }`.
 - *(T6.1, 2026-12-22)* **Errors:**
   - If the keyboard command's write fails, the status becomes `{ kind: "error", message:
     "AutoSketch couldn't switch on or off: <reason>" }`, so the popup shows it.

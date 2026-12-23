@@ -17,13 +17,18 @@ export const ORPHANED_ERROR =
 export function createBackgroundLink(
   ctx: ContextLike,
   send: <M extends ExtensionMessage>(message: M) => Promise<MessageResponse<M>> = sendMessage,
-): Pick<ControllerOptions, "getDrawing" | "reportStatus"> {
+): Pick<ControllerOptions, "getDrawing" | "resolveWords" | "reportStatus"> {
   return {
     // async: a synchronous throw from \`send\` becomes a rejection, which the controller turns
     // into an error status.
     async getDrawing(word) {
       if (ctx.isInvalid) return { error: ORPHANED_ERROR };
       return send({ type: "GET_DRAWING", word });
+    },
+    // The same for the word choice: an orphaned copy marks nothing (spec 07 §5).
+    async resolveWords(words) {
+      if (ctx.isInvalid) return { error: ORPHANED_ERROR };
+      return send({ type: "RESOLVE_WORDS", words });
     },
     reportStatus(status) {
       if (ctx.isInvalid) return;
