@@ -80,6 +80,7 @@ Icons: 16/32/48/128 px PNG, plus a grey variant for OFF (`chrome.action.setIcon`
 │ Brush size   [Auto ▾]            │
 │ Start delay  [1.0]–[2.5] s       │
 │ [x] Stop when I draw             │
+│ Image detail     ───●───  Medium │ ← v1.3, spec 09 §7
 ├──────────────────────────────────┤
 │ Shortcut: Alt+Shift+D  (change)  │ ← opens chrome://extensions/shortcuts
 │ Draw another: Alt+Shift+S        │ ← v1.2, §5
@@ -94,7 +95,7 @@ Status texts:
 | fetching | "Finding a drawing for 'X'…" |
 | drawing | "Drawing 'X'…" + progress bar |
 | done | "Drew 'X'" |
-| no-match | "No drawing for 'X'. You'll have to draw this one." |
+| no-match | "No drawing for 'X'. Drop or paste an image on the skribbl.io page to draw it, or draw it yourself." *(v1.3, spec 09 §1)* |
 | no-time | "Not enough time to draw 'X'" |
 | late-start | "Turned on mid-turn, so I'll draw next turn" |
 | aborted | "Stopped (you switched it off / you started drawing / turn ended)" |
@@ -113,8 +114,8 @@ hidden while the list is empty).
   licence asks for that, and how many of their icons are used: "Icons made by Delapouite (1,945),
   Lorc (1,387), …" (spec 08 §6).
 
-*v1.3 (M10, planned):* a slider "Image detail" (spec 09 §7), a checkbox for the breakage report (spec 10
-§5), and a longer `no-match` text that offers to draw an image (spec 09 §1).
+*v1.3 (M10):* the slider "Image detail" is built (T10.4, `#image-detail` in the popup's markup; what it
+does is in spec 09 §7). *Planned:* a checkbox for the breakage report (spec 10 §5).
 
 Plain TypeScript + CSS is enough; no UI framework needed. Must be keyboard-accessible
 (switch is a `<button role="switch" aria-checked>`).

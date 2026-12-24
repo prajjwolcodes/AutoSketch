@@ -7,7 +7,6 @@
 // drawable ones are highlighted (spec 07 §3). Everything it does to the page happens between switchOn
 // and switchOff; while OFF it only listens for settings changes.
 import {
-  DEFAULT_IMAGE_DETAIL,
   DEFAULT_SETTINGS,
   fitSideBySide,
   fitStrokes,
@@ -533,12 +532,13 @@ export function createController(options: ControllerOptions): Controller {
 
   /** An image was dropped or pasted (spec 09 §6). A drawing under way goes on until it is ready. */
   function takeImage(file: File): void {
+    const { imageDetail } = settings; // a later change counts for the next image
     startImage(async (current, image, run) => {
       note.show("tracing");
-      const raster = await makeSmallCopy(file, DEFAULT_IMAGE_DETAIL);
+      const raster = await makeSmallCopy(file, imageDetail);
       if (run.abort.signal.aborted) return;
       if (typeof raster === "string") return setImageAside(image, raster);
-      const lines = traceImage(raster, DEFAULT_IMAGE_DETAIL);
+      const lines = traceImage(raster, imageDetail);
       if (lines.length === 0) return setImageAside(image, "no-lines");
       await placeImage(current, image, run, lines);
     });

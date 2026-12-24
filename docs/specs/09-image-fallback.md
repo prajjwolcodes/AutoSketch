@@ -1,9 +1,9 @@
 # Spec 09 — Image fallback for words with no drawing
 
 *Status: approved 2026-12-24 (M10, v1.3). Changed by the user: decision 4 (a paste while the cursor is
-in a text field) and decision 5 (your own drawing). **Built:** §1–§6 (T10.2, T10.3). **Not yet:** the
-slider and the popup's text (T10.4); until then every image is traced at medium. What is said about the
-browser was seen in Chrome 159, and what `e2e/image-drop.ts` checks (§10) in Edge 159 too.*
+in a text field) and decision 5 (your own drawing). **Built:** §1–§7 (T10.2, T10.3, T10.4). **Not yet:**
+the texts of §8 (T10.10) and the live checks (T10.11). What is said about the browser was seen in Chrome
+159, and what `e2e/image-drop.ts` checks (§10) in Edge 159 too.*
 
 When it's your turn and AutoSketch has no drawing for your word, you can give it an image: drop an
 image file on the page, or copy an image and press Ctrl+V. AutoSketch turns it into lines, in your
@@ -269,8 +269,11 @@ After a drop or a paste, in this order:
 `imageDetail: "low" | "medium" | "high"` in `Settings` (spec 01), default `"medium"`, which also stands
 in for a missing or invalid value.
 - **In the popup:** a slider with three positions, "Image detail", below "Stop when I draw", with the
-  level's name beside it.
-- It counts for the next image. Moving it redraws nothing.
+  level's name beside it. The mouse moves it, or the arrow keys, Home and End. Screen readers say the
+  name, not a number. Tooltip: "For an image that you drop or paste on the skribbl.io page".
+- The name follows the slider; the level is stored when you let go of it.
+- It counts for the next image. Moving it redraws nothing, and an image that is being read keeps the
+  level it was given at.
 - Settings sync between browsers. A copy older than v1.3 on another computer drops the field when it
   saves its own settings; the slider is then back at medium.
 
@@ -305,7 +308,7 @@ The settings list there gains "image detail".
 | `apps/extension/src/skribbl/image-drop.ts` | §3's listeners: what came, an image or why not |
 | `apps/extension/src/skribbl/image-note.ts` | §2: the note, the question, the canvas's outline |
 | `apps/extension/src/content/controller.ts` | §1's offer, §6's order |
-| `apps/extension/src/popup/` | the slider, the `no-match` text (T10.4) |
+| `apps/extension/src/popup/` | the slider, the `no-match` text |
 | `packages/shared/test/` | the tracer's tests and their images; `pnpm --filter shared test-images` draws those |
 | `apps/extension/e2e/image-drop.ts` | §10's check in a real browser: `pnpm --filter extension e2e:images` |
 
@@ -346,12 +349,17 @@ The settings list there gains "image detail".
   - with the cursor in the chat box, a `<textarea>` or editable text: a paste with text in it isn't
     touched, with an image or without. An image without text is drawn, and the field neither gets it
     nor hears of it. A paste without an image isn't touched anywhere;
-  - nothing is sent to the background but the status.
+  - nothing is sent to the background but the status;
+  - one picture gives one line at low, two at medium and three at high. A new level counts for the next
+    image, and redraws nothing.
+- **Popup** (Vitest): the slider shows the stored level and its name, follows the keys, and stores a level
+  when it is let go; a missing or invalid value is medium.
 - **Real browser, hidden** (`pnpm --filter extension e2e:images`, about 20 s; `E2E_CHANNEL=msedge` for
   Edge): the built extension on the fake page, served as `https://skribbl.io/` by the test. Real drops
   of each file type of §3, and a real Ctrl+V, also with the cursor in the chat box, with and without
-  text on the clipboard; the question, answered with real clicks and with the keyboard. Nothing leaves
-  the computer. A hidden Chrome or Edge has a clipboard of its own, so the computer's isn't touched
+  text on the clipboard; the question, answered with real clicks and with the keyboard; the popup's text
+  and its slider, moved with the keyboard, each time with an image after it. Nothing leaves the
+  computer. A hidden Chrome or Edge has a clipboard of its own, so the computer's isn't touched
   *(seen 2026-12-24)*.
 - **Live,** in a private room: a word with no drawing, a dropped image; both players' canvases show it,
   only the drawer sees the note, and a right guess is taken.

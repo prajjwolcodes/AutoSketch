@@ -40,7 +40,8 @@ export type Player = { name: PlayerName; page: Page };
 export type ConsoleError = { player: string; phase: string; text: string; source: string };
 export type Probe = {
   installedAt: number;
-  messages: { type: string; at: number }[];
+  /** `status`: the kind of status that a STATUS message brought. */
+  messages: { type: string; status?: string; at: number }[];
   fetches: { url: string; at: number }[];
 };
 export type Ink = { nonWhite: number; black: number; left: number; right: number };
@@ -402,7 +403,10 @@ export async function waitForTurnEnd(drawer: Player, timeoutMs: number): Promise
 /** The service worker's `chrome`, for the calls the worker functions make. */
 declare const chrome: {
   storage: {
-    sync: { set(items: Record<string, unknown>): Promise<void> };
+    sync: {
+      get(key: string): Promise<Record<string, unknown>>;
+      set(items: Record<string, unknown>): Promise<void>;
+    };
     session: { get(key: string): Promise<Record<string, unknown>> };
   };
   runtime: { onMessage: { addListener(listener: (message: unknown) => void): void } };
@@ -410,6 +414,12 @@ declare const chrome: {
 
 export function writeSettings(settings: Settings): Promise<void> {
   return chrome.storage.sync.set({ settings });
+}
+
+/** The settings as they are stored: undefined if none are. */
+export async function readSettings(): Promise<Partial<Settings> | undefined> {
+  const { settings } = await chrome.storage.sync.get("settings");
+  return settings as Partial<Settings> | undefined;
 }
 
 export async function readStatus(): Promise<Status | null> {
@@ -427,8 +437,8 @@ export function installProbe(): number {
   const probe: Probe = { installedAt: Date.now(), messages: [], fetches: [] };
   scope.__autosketchProbe = probe;
   chrome.runtime.onMessage.addListener((message) => {
-    const type = (message as { type?: unknown } | null)?.type;
-    probe.messages.push({ type: String(type), at: Date.now() });
+    const { type, status } = (message ?? {}) as { type?: unknown; status?: { kind: string } };
+    probe.messages.push({ type: String(type), status: status?.kind, at: Date.now() });
   });
   const original = globalThis.fetch;
   globalThis.fetch = (input, init) => {

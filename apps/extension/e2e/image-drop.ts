@@ -1,7 +1,8 @@
 // Real-browser check for images (T10.3 in docs/TASKS.md; docs/specs/09-image-fallback.md §10): the
 // built extension in a hidden browser, on the tests' fake page, which this script serves as
 // https://skribbl.io/. What the unit tests can't do happens for real here: files dropped from the
-// computer, Ctrl+V, clicks, the browser's decoder and canvas, and the note's place on a page.
+// computer, Ctrl+V, clicks, the browser's decoder and canvas, the note's place on a page, and the
+// popup's slider moved with the keyboard.
 //
 // Nothing leaves the computer. Every other request of the page is blocked, and the extension is built
 // to ask a stand-in for our API, run by this script, that has no drawing for any word. The build goes
@@ -19,7 +20,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium, type BrowserContext, type Worker } from "playwright";
+import { chromium, type BrowserContext, type Page, type Worker } from "playwright";
 import { build as bundle } from "vite";
 import { build as buildExtension } from "wxt";
 // The package's index re-exports without file extensions, which Node can't load.
@@ -33,6 +34,7 @@ import {
   closeWelcomeTab,
   installProbe,
   readProbe,
+  readSettings,
   readStatus,
   serviceWorker,
   sleep,
@@ -116,15 +118,15 @@ try {
   await worker.evaluate(installProbe);
   step(`${CHANNEL} ${context.browser()!.version()} loaded the extension; the switch is ON`);
 
-  await checkImages(context, worker);
+  await checkImages(context, worker, id);
 
   // Privacy (spec 09 §8): the whole time, only words went out, and only to our API. No word of this
   // test has a dot, so a file's name isn't taken for one.
   const probe = await worker.evaluate(readProbe);
   const messages = [...new Set(probe?.messages.map(({ type }) => type))].sort();
   expect(
-    "the background got only GET_DRAWING and STATUS",
-    messages.join() === "GET_DRAWING,STATUS",
+    "the background got only GET_DRAWING and STATUS, and the popup's GET_STATUS",
+    messages.join() === "GET_DRAWING,GET_STATUS,STATUS",
     messages,
   );
   const strange = api.asked.filter(
@@ -153,13 +155,17 @@ step(
 );
 process.exitCode = failed === 0 ? 0 : 1;
 
-async function checkImages(context: BrowserContext, worker: Worker): Promise<void> {
-  const page = await context.newPage();
+async function checkImages(context: BrowserContext, worker: Worker, id: string): Promise<void> {
   const problems: string[] = [];
-  page.on("console", (message) => {
-    if (message.type() === "error") problems.push(message.text());
-  });
-  page.on("pageerror", (error) => problems.push(String(error)));
+  async function newPage(): Promise<Page> {
+    const page = await context.newPage();
+    page.on("console", (message) => {
+      if (message.type() === "error") problems.push(message.text());
+    });
+    page.on("pageerror", (error) => problems.push(String(error)));
+    return page;
+  }
+  const page = await newPage();
   await page.goto(SITE);
   const png = await readFile(join(TEST_IMAGES, "star.png"));
   const files = await writeFiles(png, await page.evaluate(encodeInPage, png.toString("base64")));
@@ -173,8 +179,15 @@ async function checkImages(context: BrowserContext, worker: Worker): Promise<voi
     const data = { items: carried.items ?? [], files: carried.files ?? [], dragOperationsMask: 1 };
     for (const type of steps) await cdp.send("Input.dispatchDragEvent", { type, ...at, data });
   }
-  const drop = (name: string, at = center) =>
-    drag(["dragEnter", "dragOver", "drop"], { files: [files(name)] }, at);
+  /** The kinds of status that the extension has reported so far, and how many of them were there when
+   * the last image was given. */
+  const reported = async () =>
+    (await worker.evaluate(readProbe))?.messages.flatMap(({ status }) => status ?? []) ?? [];
+  let reportedBefore = 0;
+  async function drop(name: string, at = center): Promise<void> {
+    reportedBefore = (await reported()).length;
+    await drag(["dragEnter", "dragOver", "drop"], { files: [files(name)] }, at);
+  }
   /** A line across the canvas with the mouse. */
   async function draw(): Promise<void> {
     await page.mouse.move(center.x - 80, center.y + 60);
@@ -189,6 +202,7 @@ async function checkImages(context: BrowserContext, worker: Worker): Promise<voi
   /** Puts these on the hidden browser's clipboard, then pastes them with the keyboard. */
   async function paste(kinds: string[]): Promise<void> {
     await page.evaluate(copyInPage, { png: png.toString("base64"), kinds });
+    reportedBefore = (await reported()).length;
     await page.keyboard.press("Control+V");
   }
 
@@ -222,11 +236,14 @@ async function checkImages(context: BrowserContext, worker: Worker): Promise<voi
       if (Date.now() > deadline) throw new Error(`no "${kind}", but ${JSON.stringify(now)}`);
     }
   }
-  /** An image was just given: waits until its drawing has started, and is finished. */
+  /** Waits until the image that was just given is drawn. A small one takes less time than a look at the
+   * status, so this goes by what was reported. */
   async function drawn(): Promise<Look> {
-    await status("drawing");
-    await status("done");
-    return look();
+    for (const deadline = Date.now() + 40_000; ; await sleep(30)) {
+      const since = (await reported()).slice(reportedBefore);
+      if (since.includes("drawing") && since.at(-1) === "done") return look();
+      if (Date.now() > deadline) throw new Error(`never drawn, but ${JSON.stringify(since)}`);
+    }
   }
   /** Your turn, with a word that has no drawing, on a blank canvas. */
   async function newTurn(word: string): Promise<void> {
@@ -404,6 +421,47 @@ async function checkImages(context: BrowserContext, worker: Worker): Promise<voi
     { strokes: pasted.lines.length, apart: farthest(pasted.lines, star) },
   );
 
+  // ---- The popup: what it offers, and the slider, moved with the keyboard.
+
+  await newTurn("detail");
+  const popup = await newPage();
+  await popup.setViewportSize({ width: 360, height: 640 });
+  await popup.goto(`chrome-extension://${id}/popup.html`);
+  const offer = await popup.locator("#status").filter({ hasNotText: "…" }).textContent();
+  const on = await popup.getByRole("switch").getAttribute("aria-checked");
+  expect(
+    "the popup is ON and offers it too",
+    on === "true" &&
+      offer ===
+        "No drawing for 'detail'. Drop or paste an image on the skribbl.io page to draw it, or draw it yourself.",
+    { on, offer },
+  );
+  // Without "disabled", the switch is still on its way from OFF.
+  await popup.screenshot({ path: join(OUT, "5-popup.png"), animations: "disabled" });
+  const storedDetail = async () => (await worker.evaluate(readSettings))?.imageDetail;
+  for (const [key, level, strokes] of [
+    ["ArrowLeft", "low", 1],
+    ["End", "high", 3],
+    ["ArrowLeft", "medium", 2],
+  ] as const) {
+    await popup.bringToFront();
+    await popup.focus("#image-detail");
+    await popup.keyboard.press(key);
+    const name = await popup.textContent("#image-detail-name");
+    const deadline = Date.now() + 2_000;
+    while ((await storedDetail()) !== level && Date.now() < deadline) await sleep(20);
+    await page.bringToFront();
+    await drop("levels.svg");
+    const { lines } = await drawn();
+    const stored = await storedDetail();
+    expect(
+      `the slider at ${level}, by ${key}: stored, and the next image has ${strokes} line(s)`,
+      name === level && stored === level && lines.length === strokes,
+      { name, stored, strokes: lines.length },
+    );
+  }
+  await popup.close();
+
   // ---- What can't be drawn, and the note's other texts.
 
   await newTurn("refused");
@@ -553,6 +611,11 @@ async function writeFiles(png: Buffer, encoded: Record<"jpeg" | "webp", string>)
     "star.bmp": bmp(pixels),
     "star.svg": Buffer.from(
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><polygon points="${corners.join(" ")}" fill="#e53935"/></svg>`,
+    ),
+    // A long black line and two short grey ones, 7.5% and 4.4% of the side: low draws one of them,
+    // medium two and high all three (spec 09 §4).
+    "levels.svg": Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" stroke-width="10"><path d="M100 250H800" stroke="#000"/><path d="M100 500h75M100 750h44" stroke="#c8c8c8"/></svg>`,
     ),
     "ring.png": await readFile(join(TEST_IMAGES, "ring.png")),
     "empty.png": await readFile(join(TEST_IMAGES, "empty.png")),

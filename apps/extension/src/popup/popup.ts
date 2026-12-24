@@ -5,6 +5,7 @@
 // follows the keyboard command or another popup.
 import {
   DEFAULT_SETTINGS,
+  IMAGE_DETAIL_VALUES,
   MAX_START_DELAY_MS,
   parseMissedWords,
   type BrushSize,
@@ -66,6 +67,8 @@ export async function mountPopup(doc: Document, deps: PopupDeps): Promise<() => 
   const delayMin = find<HTMLInputElement>("#delay-min");
   const delayMax = find<HTMLInputElement>("#delay-max");
   const stopWhenUserDraws = find<HTMLInputElement>("#stop-when-user-draws");
+  const imageDetail = find<HTMLInputElement>("#image-detail");
+  const imageDetailName = find<HTMLElement>("#image-detail-name");
   /** Each keyboard command and where its shortcut is shown. */
   const shortcuts: [command: string, HTMLElement][] = [
     [TOGGLE_COMMAND, find<HTMLElement>("#shortcut")],
@@ -123,6 +126,17 @@ export async function mountPopup(doc: Document, deps: PopupDeps): Promise<() => 
     delayMin.value = seconds(settings.startDelayMs[0]);
     delayMax.value = seconds(settings.startDelayMs[1]);
     stopWhenUserDraws.checked = settings.stopWhenUserDraws;
+    imageDetail.value = String(IMAGE_DETAIL_VALUES.indexOf(settings.imageDetail));
+    nameImageDetail();
+  }
+
+  /** The level that the slider is at. */
+  const chosenDetail = () =>
+    IMAGE_DETAIL_VALUES[Number(imageDetail.value)] ?? DEFAULT_SETTINGS.imageDetail;
+  /** Its name beside it, which screen readers say instead of the slider's number. */
+  function nameImageDetail(): void {
+    imageDetailName.textContent = chosenDetail();
+    imageDetail.setAttribute("aria-valuetext", chosenDetail());
   }
 
   /** Hidden when empty; newest first, with ×count above 1 and a dot for a turn word. */
@@ -200,6 +214,9 @@ export async function mountPopup(doc: Document, deps: PopupDeps): Promise<() => 
     "change",
     () => void save({ stopWhenUserDraws: stopWhenUserDraws.checked }),
   );
+  // Named while it moves, stored when it is let go.
+  imageDetail.addEventListener("input", nameImageDetail);
+  imageDetail.addEventListener("change", () => void save({ imageDetail: chosenDetail() }));
   // Spec 07 §7: copied from the click; if the clipboard refuses, the words are shown to select.
   missedCopy.addEventListener("click", () => {
     deps.copyText(wordsText()).then(

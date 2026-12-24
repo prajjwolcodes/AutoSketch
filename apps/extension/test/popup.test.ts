@@ -3,6 +3,7 @@
 // status, tab check and shortcut.
 import {
   DEFAULT_SETTINGS,
+  IMAGE_DETAIL_VALUES,
   type ClearMissedWordsReply,
   type IconIndex,
   type MissedWord,
@@ -42,6 +43,12 @@ const brush = () => $<HTMLSelectElement>("#brush");
 const delayMin = () => $<HTMLInputElement>("#delay-min");
 const delayMax = () => $<HTMLInputElement>("#delay-max");
 const stopBox = () => $<HTMLInputElement>("#stop-when-user-draws");
+const detail = () => $<HTMLInputElement>("#image-detail");
+/** What the slider shows, and what a screen reader says for it. */
+const detailNames = () => [
+  $("#image-detail-name").textContent,
+  detail().getAttribute("aria-valuetext"),
+];
 
 function change(element: HTMLInputElement | HTMLSelectElement, value?: string): void {
   if (value !== undefined) element.value = value;
@@ -124,7 +131,7 @@ afterEach(() => {
 });
 
 describe("popup: first render", () => {
-  it("shows the stored settings: OFF, fast, auto brush, 1.0–2.5 s, stop when I draw", async () => {
+  it("shows the stored settings: OFF, fast, auto brush, 1.0–2.5 s, stop when I draw, medium", async () => {
     await mount();
     expect(toggle().getAttribute("aria-checked")).toBe("false");
     expect(toggle().classList.contains("on")).toBe(false);
@@ -134,6 +141,8 @@ describe("popup: first render", () => {
     expect(delayMin().value).toBe("1.0");
     expect(delayMax().value).toBe("2.5");
     expect(stopBox().checked).toBe(true);
+    expect(detail().value).toBe("1");
+    expect(detailNames()).toEqual(["medium", "medium"]);
     expect(statusText()).toBe("AutoSketch is off");
     expect(progress().hidden).toBe(true);
     expect($("#shortcut").textContent).toBe("Alt+Shift+D");
@@ -148,6 +157,7 @@ describe("popup: first render", () => {
         brush: 32,
         startDelayMs: [0, 12_300],
         stopWhenUserDraws: false,
+        imageDetail: "high",
       },
       status: { kind: "idle" },
     });
@@ -159,6 +169,8 @@ describe("popup: first render", () => {
     expect(delayMin().value).toBe("0.0");
     expect(delayMax().value).toBe("12.3");
     expect(stopBox().checked).toBe(false);
+    expect(detail().value).toBe("2");
+    expect(detailNames()).toEqual(["high", "high"]);
     expect(statusText()).toBe("Waiting for your turn…");
   });
 
@@ -398,6 +410,52 @@ describe("popup: settings", () => {
     change(stopBox());
     await flush();
     expect((await readSettings()).stopWhenUserDraws).toBe(false);
+  });
+
+  it("image detail: named while the slider moves, stored when it is let go", async () => {
+    const popup = await mount();
+    for (const [value, level] of [
+      ["0", "low"],
+      ["2", "high"],
+      ["1", "medium"],
+    ] as const) {
+      vi.mocked(popup.deps.writeSettings).mockClear();
+      detail().value = value;
+      detail().dispatchEvent(new Event("input", { bubbles: true }));
+      expect(detailNames()).toEqual([level, level]);
+      await flush();
+      expect(popup.deps.writeSettings).not.toHaveBeenCalled();
+      change(detail());
+      await flush();
+      expect(vi.mocked(popup.deps.writeSettings).mock.calls).toEqual([[{ imageDetail: level }]]);
+      expect((await readSettings()).imageDetail).toBe(level);
+      expect([detail().value, ...detailNames()]).toEqual([value, level, level]);
+    }
+  });
+
+  it("image detail: a slider with a position for each level, below 'Stop when I draw'", async () => {
+    await mount();
+    expect(detail().type).toBe("range"); // the arrow keys, Home and End move it
+    expect([detail().min, detail().max, detail().step]).toEqual([
+      "0",
+      String(IMAGE_DETAIL_VALUES.length - 1),
+      "1",
+    ]);
+    expect($('label[for="image-detail"]').textContent).toBe("Image detail");
+    expect(detail().closest<HTMLElement>(".row")?.title).toBe(
+      "For an image that you drop or paste on the skribbl.io page",
+    );
+    const after = stopBox().compareDocumentPosition(detail());
+    expect(after & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("image detail: a failed write puts back the stored level", async () => {
+    const popup = await mount({ settings: { imageDetail: "low" } });
+    vi.mocked(popup.deps.writeSettings).mockRejectedValueOnce(new Error("quota"));
+    change(detail(), "2");
+    await flush();
+    expect([detail().value, ...detailNames()]).toEqual(["0", "low", "low"]);
+    expect(statusText()).toBe("AutoSketch couldn't save that: quota");
   });
 
   it("start delay in seconds, stored in ms rounded to 100 ms", async () => {

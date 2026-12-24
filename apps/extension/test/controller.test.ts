@@ -10,6 +10,7 @@ import {
   traceImage,
   type TurnDrawing,
   type GetDrawingReply,
+  type ImageDetail,
   type Raster,
   type ResolveReply,
   type Settings,
@@ -1290,12 +1291,13 @@ describe("Draw another (spec 01, T9.2)", () => {
 });
 
 describe("an image for a word with no drawing (spec 09, T10.3)", () => {
-  /** 96 × 72 px: black where `dark` says so, else white. */
-  function picture(dark: (x: number, y: number) => boolean): Raster {
+  /** 96 × 72 px: black, or that grey, where `dark` says so, else white. */
+  function picture(dark: (x: number, y: number) => boolean | number): Raster {
     const [width, height] = [96, 72];
     const data = new Uint8ClampedArray(width * height * 4).fill(255);
     for (let i = 0; i < width * height; i++) {
-      if (dark(i % width, Math.floor(i / width))) data.fill(0, i * 4, i * 4 + 3);
+      const here = dark(i % width, Math.floor(i / width));
+      if (here !== false) data.fill(Number(here === true ? 0 : here), i * 4, i * 4 + 3);
     }
     return { width, height, data };
   }
@@ -1305,11 +1307,17 @@ describe("an image for a word with no drawing (spec 09, T10.3)", () => {
     return out <= 0 && out > -3;
   });
   const NOTHING = picture(() => false);
+  /** A long black line and two short grey ones: low draws one of them, medium two, high all three. */
+  const LEVELS = picture((x, y) => {
+    const [row, from] = [Math.floor(y / 24), x - 10];
+    if (y % 24 !== 12 && y % 24 !== 13) return false;
+    return from >= 0 && from < [70, 9, 6][row]! && (row === 0 || 200);
+  });
 
   /** Where the lines of an image belong: fitted to the canvas with spec 09 §4's margin. */
-  const linesOf = (image: Raster) => {
+  const linesOf = (image: Raster, detail: ImageDetail = "medium") => {
     const { width, height } = game.canvas;
-    return fitStrokes({ strokes: traceImage(image, "medium") }, width, height, IMAGE_MARGIN_RATIO);
+    return fitStrokes({ strokes: traceImage(image, detail) }, width, height, IMAGE_MARGIN_RATIO);
   };
   /** What is on the canvas: each stroke's points, as the game took them. */
   const ink = () => {
@@ -1557,6 +1565,39 @@ describe("an image for a word with no drawing (spec 09, T10.3)", () => {
       await wait(100);
       const [, second, third] = game.getInk();
       expect(third!.time - second!.time).toBeGreaterThanOrEqual(20);
+    });
+
+    it.each<[ImageDetail, number]>([
+      ["low", 1],
+      ["medium", 2],
+      ["high", 3],
+    ])("with image detail at %s it draws that level's %i lines", async (detail, strokes) => {
+      stored = { ...ON, imageDetail: detail };
+      await offered();
+      await drop(LEVELS);
+      await waitFor("done");
+      expect(readImage.mock.calls).toEqual([[FILE, detail]]);
+      expect(ink()).toEqual(linesOf(LEVELS, detail));
+      expect(ink()).toHaveLength(strokes);
+    });
+
+    it("a new image detail counts for the next image, and redraws nothing", async () => {
+      await offered();
+      const read = dropSlowly();
+      change({ imageDetail: "high" });
+      await read(LEVELS); // its small copy was made for medium
+      await waitFor("done");
+      expect(ink()).toHaveLength(2);
+
+      statuses = [];
+      change({ imageDetail: "low" });
+      await wait(1_000);
+      expect(ink()).toHaveLength(2);
+      expect(statuses).toEqual([]);
+      await drop(LEVELS);
+      await waitFor("done");
+      expect(ink()).toHaveLength(1);
+      expect(readImage.mock.calls.map(([, detail]) => detail)).toEqual(["medium", "low"]);
     });
 
     it("only the user's own count, not those of the page's scripts", async () => {

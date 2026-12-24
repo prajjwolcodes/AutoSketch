@@ -1,4 +1,5 @@
 // Extension settings: defaults and reading what storage holds (docs/specs/01-architecture.md).
+import type { ImageDetail } from "./image/levels";
 import type { BrushSize, Settings, Speed } from "./messages";
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze<Settings>({
@@ -7,10 +8,13 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze<Settings>({
   brush: "auto",
   startDelayMs: [1000, 2500],
   stopWhenUserDraws: true,
+  imageDetail: "medium",
 });
 
 /** Every `BrushSize`, smallest first. */
 export const BRUSH_SIZE_VALUES: readonly BrushSize[] = [4, 10, 20, 32, 40];
+/** Every `ImageDetail`, least first, as on the popup's slider. */
+export const IMAGE_DETAIL_VALUES: readonly ImageDetail[] = ["low", "medium", "high"];
 const SPEEDS: readonly Speed[] = ["fast", "natural"];
 /** The longest start delay accepted from storage. */
 export const MAX_START_DELAY_MS = 60_000;
@@ -21,7 +25,7 @@ export const MAX_START_DELAY_MS = 60_000;
  */
 export function sanitizeSettings(raw: unknown): Settings {
   const value: Record<string, unknown> = typeof raw === "object" && raw !== null ? { ...raw } : {};
-  const { enabled, speed, brush, startDelayMs, stopWhenUserDraws } = value;
+  const { enabled, speed, brush, startDelayMs, stopWhenUserDraws, imageDetail } = value;
   return {
     enabled: typeof enabled === "boolean" ? enabled : DEFAULT_SETTINGS.enabled,
     speed: SPEEDS.find((s) => s === speed) ?? DEFAULT_SETTINGS.speed,
@@ -34,6 +38,8 @@ export function sanitizeSettings(raw: unknown): Settings {
       typeof stopWhenUserDraws === "boolean"
         ? stopWhenUserDraws
         : DEFAULT_SETTINGS.stopWhenUserDraws,
+    imageDetail:
+      IMAGE_DETAIL_VALUES.find((detail) => detail === imageDetail) ?? DEFAULT_SETTINGS.imageDetail,
   };
 }
 

@@ -127,6 +127,23 @@ fieldset.row legend {
   width: 4em;
 }
 
+.detail {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.detail input {
+  width: 100px;
+  margin: 0;
+}
+
+/* Room for the longest name, so that the slider doesn't move with it. */
+.detail span {
+  width: 4em;
+  text-transform: capitalize;
+}
+
 /* Missed words (spec 07 §7), collapsed below the settings. */
 .missed {
   margin-top: 10px;

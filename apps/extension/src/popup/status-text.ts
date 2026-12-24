@@ -34,7 +34,10 @@ export function describeStatus(
     case "done":
       return view(`Drew '${status.word}'`);
     case "no-match":
-      return view(`No drawing for '${status.word}'. You'll have to draw this one.`);
+      // The note on the page offers it too (spec 09 §1).
+      return view(
+        `No drawing for '${status.word}'. Drop or paste an image on the skribbl.io page to draw it, or draw it yourself.`,
+      );
     case "no-time":
       return view(`Not enough time to draw '${status.word}'`);
     case "late-start":

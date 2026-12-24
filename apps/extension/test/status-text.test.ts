@@ -12,7 +12,7 @@ describe("describeStatus", () => {
     [{ kind: "done", word: "giraffe" }, "Drew 'giraffe'"],
     [
       { kind: "no-match", word: "zebra crossing" },
-      "No drawing for 'zebra crossing'. You'll have to draw this one.",
+      "No drawing for 'zebra crossing'. Drop or paste an image on the skribbl.io page to draw it, or draw it yourself.",
     ],
     [{ kind: "no-time", word: "giraffe" }, "Not enough time to draw 'giraffe'"],
     [{ kind: "late-start" }, "Turned on mid-turn, so I'll draw next turn"],

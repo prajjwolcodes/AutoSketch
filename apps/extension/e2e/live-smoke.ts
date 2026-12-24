@@ -79,11 +79,10 @@ const WORDS_FIELD = (
  */
 const START_DELAY_MS = 8_000;
 const B_SETTINGS: Settings = {
+  ...DEFAULT_SETTINGS,
   enabled: true,
   speed: STORE_SHOTS ? "natural" : "fast",
-  brush: "auto",
   startDelayMs: [START_DELAY_MS, START_DELAY_MS],
-  stopWhenUserDraws: true,
 };
 const WAIT_AFTER_DRAWING_MS = 5_000;
 const FINAL_STATUSES: readonly Status["kind"][] = [

@@ -1,6 +1,12 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
+import { DETAIL_LEVELS } from "./image/levels";
 import type { BrushSize } from "./messages";
-import { BRUSH_SIZE_VALUES, DEFAULT_SETTINGS, sanitizeSettings } from "./settings";
+import {
+  BRUSH_SIZE_VALUES,
+  DEFAULT_SETTINGS,
+  IMAGE_DETAIL_VALUES,
+  sanitizeSettings,
+} from "./settings";
 
 describe("sanitizeSettings", () => {
   it("gives the defaults of spec 01 for nothing stored", () => {
@@ -11,6 +17,7 @@ describe("sanitizeSettings", () => {
         brush: "auto",
         startDelayMs: [1000, 2500],
         stopWhenUserDraws: true,
+        imageDetail: "medium",
       });
     }
   });
@@ -22,8 +29,17 @@ describe("sanitizeSettings", () => {
       brush: 32,
       startDelayMs: [0, 4000],
       stopWhenUserDraws: false,
+      imageDetail: "high",
     } as const;
     expect(sanitizeSettings(settings)).toEqual(settings);
+    expect(sanitizeSettings({ ...settings, imageDetail: "low" }).imageDetail).toBe("low");
+  });
+
+  it("an image detail that is missing or isn't a level becomes medium", () => {
+    expect(sanitizeSettings({ enabled: true }).imageDetail).toBe("medium");
+    for (const imageDetail of ["LOW", "max", "", 2, null, ["low"], "toString"]) {
+      expect(sanitizeSettings({ imageDetail }).imageDetail).toBe("medium");
+    }
   });
 
   it("replaces each invalid field by its default and keeps the rest", () => {
@@ -62,5 +78,11 @@ describe("sanitizeSettings", () => {
   it("BRUSH_SIZE_VALUES lists every BrushSize", () => {
     expectTypeOf<(typeof BRUSH_SIZE_VALUES)[number]>().toEqualTypeOf<BrushSize>();
     expect(BRUSH_SIZE_VALUES).toEqual([4, 10, 20, 32, 40]);
+  });
+
+  it("IMAGE_DETAIL_VALUES lists every level, least detail first", () => {
+    expect(IMAGE_DETAIL_VALUES).toEqual(Object.keys(DETAIL_LEVELS));
+    const lines = IMAGE_DETAIL_VALUES.map((detail) => DETAIL_LEVELS[detail].maxLines);
+    expect(lines).toEqual([...lines].sort((a, b) => a - b));
   });
 });

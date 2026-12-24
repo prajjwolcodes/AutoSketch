@@ -24,7 +24,6 @@ export const DETAIL_LEVELS: Readonly<Record<ImageDetail, Readonly<DetailLevel>>>
   medium: { side: 240, start: 5, goOn: 2, shortest: 0.05, maxLines: 50, maxDots: 8, gap: 0.02 },
   high: { side: 320, start: 4, goOn: 1.6, shortest: 0.03, maxLines: 100, maxDots: 16, gap: 0.015 },
 };
-export const DEFAULT_IMAGE_DETAIL: ImageDetail = "medium";
 
 /** Free space around a traced image, as `fitStrokes` takes it: less than usual, for the detail. */
 export const IMAGE_MARGIN_RATIO = 0.06;

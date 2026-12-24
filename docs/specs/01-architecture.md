@@ -24,6 +24,7 @@ type Settings = {
   brush: "auto" | 4 | 10 | 20 | 32 | 40;  // default "auto"
   startDelayMs: [number, number];          // default [1000, 2500]
   stopWhenUserDraws: boolean;  // default true
+  imageDetail: "low" | "medium" | "high";  // default "medium"; v1.3, spec 09 §7
 };
 
 type Status =
@@ -48,8 +49,8 @@ type Status =
 // background → content, in the tab the shortcut was pressed in (tabs.sendMessage)
 { type: "DRAW_ANOTHER" }   // v1.2, no reply
 ```
-*(v1.3, planned)* Two settings, `imageDetail` (spec 09 §7) and `reportChanges` (spec 10 §5), and two
-messages from the content script, `REFRESH_SELECTORS` (spec 10 §3) and `PAGE_CHANGED` (spec 10 §5).
+*(v1.3, planned)* A setting, `reportChanges` (spec 10 §5), and two messages from the content script,
+`REFRESH_SELECTORS` (spec 10 §3) and `PAGE_CHANGED` (spec 10 §5).
 
 Settings live in `chrome.storage.sync` under key `settings`. Every context listens to
 `chrome.storage.onChanged`; nothing caches settings without listening for changes.

@@ -1,6 +1,7 @@
 // Extension settings, status and runtime messages (docs/specs/01-architecture.md).
 import type { DrawingResponse, MatchVia, SourceKind } from "./api";
 import type { QDDrawing } from "./drawing";
+import type { ImageDetail } from "./image/levels";
 
 export type Speed = "fast" | "natural";
 
@@ -19,6 +20,8 @@ export type Settings = {
   startDelayMs: [min: number, max: number];
   /** Default `true`. */
   stopWhenUserDraws: boolean;
+  /** How much of an image that the user gives is drawn (spec 09 §7). Default `"medium"`. */
+  imageDetail: ImageDetail;
 };
 
 export type AbortReason = "switched-off" | "user-drew" | "turn-ended";
