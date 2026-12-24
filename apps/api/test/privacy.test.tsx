@@ -58,6 +58,15 @@ describe("privacy page", () => {
     expect(text).toContain("keeps short-lived request logs");
   });
 
+  it("states that it complies with Chrome's Limited Use rules, as Chrome asks, and links them", () => {
+    expect(text).toMatch(
+      /AutoSketch's use of the data described on this page complies with the Chrome Web Store User Data Policy, including the Limited Use requirements ?\./,
+    );
+    expect(renderToStaticMarkup(<Privacy />)).toContain(
+      'href="https://developer.chrome.com/docs/webstore/program-policies/limited-use"',
+    );
+  });
+
   it("names the hosting and rate-limit services and links their policies", () => {
     const html = renderToStaticMarkup(<Privacy />);
     expect(html).toContain('href="https://vercel.com/legal/privacy-policy"');

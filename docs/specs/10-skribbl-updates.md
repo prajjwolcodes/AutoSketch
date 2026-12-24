@@ -234,11 +234,9 @@ page against the code's values.
 - **"What stays in your browser":** the settings gain "image detail" and "whether to send reports". New:
   > The latest list of where things are on skribbl.io's page, and which missing parts were reported
   > today, in the browser's local extension storage. Neither says anything about you.
-- **Limited Use.** Chrome's [Limited Use rules](https://developer.chrome.com/docs/webstore/program-policies/limited-use)
-  want a statement on the extension's own website, and the page has none yet *(noticed 2026-12-24;
-  it applies to today's version too)*:
-  > AutoSketch's use of the data described here complies with the Chrome Web Store User Data Policy,
-  > including the Limited Use requirements.
+- **Limited Use.** The sentence that Chrome's
+  [Limited Use rules](https://developer.chrome.com/docs/webstore/program-policies/limited-use) ask for
+  is on the page since 2026-12-24 (spec 04 §4). It covers the reports too, so it stays as it is.
 - The new date.
 
 **Store listing**

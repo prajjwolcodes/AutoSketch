@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   description: "What data the AutoSketch extension and its server use, and where it goes.",
 };
 
-const UPDATED = "23 December 2026";
+const UPDATED = "24 December 2026";
 
 const WINDOW_SECONDS = RATE_WINDOW_MS / 1000;
 
@@ -56,6 +56,14 @@ export default function Privacy() {
       <p>
         AutoSketch stores nothing else, and keeps nothing longer than that, apart from its
         host&apos;s own request logs (below). There are no accounts, cookies, analytics or tracking.
+      </p>
+      <p>
+        AutoSketch&apos;s use of the data described on this page complies with the Chrome Web Store
+        User Data Policy, including the{" "}
+        <a href="https://developer.chrome.com/docs/webstore/program-policies/limited-use">
+          Limited Use requirements
+        </a>
+        .
       </p>
 
       <h2>The services the server runs on</h2>

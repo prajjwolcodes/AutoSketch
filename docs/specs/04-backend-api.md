@@ -327,6 +327,8 @@ The privacy statement, linked from the store listings and the README.
   - Vercel's own request logs hold the URL (so the word) and maybe the IP for a short time, under
     Vercel's rules. Answers are cached in its network by word for up to a day.
   - Upstash runs the rate-limit counter.
+  - *(2026-12-24)* The use of the data complies with the Chrome Web Store User Data Policy, including
+    the Limited Use requirements. Chrome asks for this sentence on the extension's own website.
   - Settings are in the browser's sync storage; status, drawings and which offered words are
     drawable are in session storage.
   - *(v1.1)* The missed-words list (up to `MISSED_WORDS_LIMIT`, 100) is in local storage and never
