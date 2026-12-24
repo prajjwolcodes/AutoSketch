@@ -1,5 +1,5 @@
 // Scene recipes (docs/specs/11-scene-recipes.md §2): what a word's rich drawing is made of, and the
-// check that every recipe must pass, written by hand or by a model.
+// check that every recipe must pass, written by hand or made by rule.
 import { normalizeWord } from "../words/normalize";
 import { isColourName, type ColourName } from "./palette";
 
@@ -70,7 +70,7 @@ const PART_KEYS = ["word", "primitive", "slot", "scale", "count", "at", "pen", .
 type Fields = Record<string, unknown>;
 
 /**
- * Checks a recipe from a file or a model. `isLibraryWord` says whether a word has a drawing (and
+ * Checks a recipe from a file or a rule. `isLibraryWord` says whether a word has a drawing (and
  * isn't rejected). Gives every problem found, in words; none means `recipe` is safe to draw.
  */
 export function parseRecipe(

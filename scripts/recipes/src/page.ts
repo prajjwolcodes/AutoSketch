@@ -8,17 +8,8 @@ import { CANVAS, DRAW_TIME, planScene, type Rendered } from "./render";
 /** Seconds on the clock, for the example of a drawing that must be shorter. */
 export const SHORT_TIMES = [80, 10, 8, 5, 3] as const;
 
-export function page(rendered: readonly Rendered[], example: string, generatedAt: Date): string {
-  const slow = Math.max(...rendered.map(({ rich }) => rich.ms.fast));
-  const slowNatural = Math.max(...rendered.map(({ rich }) => rich.ms.natural));
-  const skipped = rendered.reduce((sum, { rich }) => sum + rich.scene.skipped.length, 0);
-  const shown = rendered.find(({ recipe }) => recipe.word === example);
-  return `<!doctype html>
-<html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width">
-<title>AutoSketch: rich drawings, prototype</title>
-<style>
+/** How every page of this package looks. */
+export const STYLE = `<style>
   :root { color-scheme: light dark; --edge: #8886; --soft: #8882; }
   body { font: 16px/1.5 system-ui, sans-serif; max-width: 1180px; margin: 0 auto; padding: 24px; }
   h1 { font-size: 26px; margin: 0 0 4px; } h2 { font-size: 20px; margin: 0; text-transform: capitalize; }
@@ -31,8 +22,26 @@ export function page(rendered: readonly Rendered[], example: string, generatedAt
   figcaption { margin-top: 6px; } small { opacity: .75; }
   .skip { background: var(--soft); border-radius: 6px; padding: 6px 10px; margin-top: 10px; }
   @media (max-width: 700px) { .pair { grid-template-columns: 1fr; } }
-</style>
-<h1>Rich drawings: ${rendered.length} words, before and after</h1>
+</style>`;
+
+/** `name` says which recipes these are: "Batch 1", for example. `example` is shown with less time, too. */
+export function page(
+  name: string,
+  rendered: readonly Rendered[],
+  example: string,
+  generatedAt: Date,
+): string {
+  const slow = Math.max(...rendered.map(({ rich }) => rich.ms.fast));
+  const slowNatural = Math.max(...rendered.map(({ rich }) => rich.ms.natural));
+  const skipped = rendered.reduce((sum, { rich }) => sum + rich.scene.skipped.length, 0);
+  const shown = rendered.find(({ recipe }) => recipe.word === example);
+  return `<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>AutoSketch: rich drawings, ${escape(name.toLowerCase())}</title>
+${STYLE}
+<h1>${escape(name)}: ${rendered.length} words, before and after</h1>
 <p>Left: what AutoSketch draws today. Right: the same word from its recipe. Both are drawn by our own
 copy of the game's brush and fill, which leaves the same pixels as skribbl.io's.</p>
 <p>Times are for speed Fast, with Natural after it. The longest takes ${seconds(slow)} (${seconds(slowNatural)} at
@@ -92,7 +101,7 @@ export function press(canvas: GameCanvas, step: SceneStep, points = step.points)
   if (area !== null) paintArea(canvas, area, colour);
 }
 
-function figure(canvas: GameCanvas, caption: string, alt: string): string {
+export function figure(canvas: GameCanvas, caption: string, alt: string): string {
   return `<figure><img alt="${escape(alt)}" width="${canvas.width}" height="${canvas.height}" src="${dataUri(canvas)}"><figcaption>${caption}</figcaption></figure>`;
 }
 
@@ -102,9 +111,9 @@ function dataUri({ width, height, data }: GameCanvas): string {
   return `data:image/png;base64,${PNG.sync.write(png, { colorType: 2 }).toString("base64")}`;
 }
 
-const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
-const slug = (word: string) => word.replace(/[^a-z0-9]+/g, "-");
-const escape = (text: string) =>
+export const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+export const slug = (word: string) => word.replace(/[^a-z0-9]+/g, "-");
+export const escape = (text: string) =>
   text.replace(
     /[&<>"]/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c,

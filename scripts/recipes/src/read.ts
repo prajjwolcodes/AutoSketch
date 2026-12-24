@@ -1,5 +1,5 @@
 // The recipes and the parts book as committed, each recipe checked (docs/specs/11-scene-recipes.md §2, §8).
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { parseRecipe, type Look, type Recipe } from "@autosketch/shared";
 import type { Library } from "./library";
 
@@ -28,9 +28,18 @@ export function sortRecipes(
   return { recipes, dropped };
 }
 
-export function readRecipes(library: Library) {
-  const values = read("recipes.json");
-  if (!Array.isArray(values)) throw new Error("recipes.json: not a list");
+/** The files of hand-written recipes: `prototype`, `batch-1` and so on. */
+export const recipeFiles = () =>
+  readdirSync(new URL("recipes/", DATA))
+    .map((name) => name.replace(/\.json$/, ""))
+    .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+
+export function readRecipes(library: Library, files: readonly string[] = recipeFiles()) {
+  const values = files.flatMap((name) => {
+    const list = read(`recipes/${name}.json`);
+    if (!Array.isArray(list)) throw new Error(`${name}.json: not a list`);
+    return list as unknown[];
+  });
   return sortRecipes(values, library);
 }
 

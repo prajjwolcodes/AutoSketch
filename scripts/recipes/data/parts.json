@@ -34,7 +34,7 @@
         "colour": "Brown"
       }
     ],
-    "drawings": ["6320939316805632", "5631430765838336"]
+    "drawings": ["5631430765838336", "6320939316805632"]
   },
   "flower": {
     "fills": [
@@ -308,7 +308,7 @@
         "colour": "Light Gray"
       }
     ],
-    "drawings": ["6414212983160832", "6144932307795968", "6265236879310848"]
+    "drawings": ["4513424253911040", "6265236879310848"]
   },
   "window": {
     "fills": [
@@ -402,5 +402,1242 @@
       }
     ],
     "drawings": ["4645077370535936"]
+  },
+  "banana": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Yellow"
+      }
+    ],
+    "drawings": ["4991440847372288", "4518273859190784", "5544880581378048"]
+  },
+  "truck": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Dark Mint"
+      },
+      {
+        "region": "2nd",
+        "colour": "White"
+      },
+      {
+        "region": "rest",
+        "colour": "Gray"
+      }
+    ],
+    "drawings": ["5803871391711232", "6579030205661184"]
+  },
+  "cow": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "White"
+      },
+      {
+        "region": "2nd",
+        "colour": "White"
+      },
+      {
+        "region": "rest",
+        "colour": "Pink"
+      }
+    ],
+    "drawings": ["6716205488406528"]
+  },
+  "cookie": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Dark Beige"
+      },
+      {
+        "region": "rest",
+        "colour": "Dark Brown"
+      }
+    ],
+    "drawings": ["5004487125106688", "6124549768740864", "5633165999734784"]
+  },
+  "barn": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      }
+    ],
+    "drawings": ["6570010791116800", "4527517887102976"]
+  },
+  "tractor": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      },
+      {
+        "region": "2nd",
+        "colour": "Gray"
+      }
+    ],
+    "drawings": ["5547607952719872", "6185063005814784"]
+  },
+  "knife": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Light Gray"
+      }
+    ],
+    "drawings": ["5244084648148992", "5172384543801344"]
+  },
+  "lipstick": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      }
+    ],
+    "drawings": ["6137291628085248", "6181476024451072"]
+  },
+  "eye": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "White"
+      },
+      {
+        "region": "2nd",
+        "colour": "Seablue"
+      }
+    ],
+    "drawings": ["4994811134214144"]
+  },
+  "nose": {
+    "drawings": ["4779757642186752", "5400236505694208"]
+  },
+  "popcorn": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Yellow"
+      },
+      {
+        "region": "2nd",
+        "colour": "White"
+      },
+      {
+        "region": "rest",
+        "colour": "Red"
+      }
+    ],
+    "drawings": ["lucide:popcorn"]
+  },
+  "remote control": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Gray"
+      },
+      {
+        "region": "2nd",
+        "colour": "Red"
+      },
+      {
+        "region": "rest",
+        "colour": "White"
+      }
+    ],
+    "drawings": ["4950044610396160", "5143801402228736"]
+  },
+  "donut": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Pink"
+      }
+    ],
+    "drawings": ["6199403821924352"]
+  },
+  "bucket": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      },
+      {
+        "region": "2nd",
+        "colour": "White"
+      }
+    ],
+    "drawings": ["4627935195561984", "6515245914783744"]
+  },
+  "clock": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "White"
+      }
+    ],
+    "drawings": ["4516328943648768", "5961843271008256", "6528524963807232"]
+  },
+  "apple": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      }
+    ],
+    "drawings": ["5117186295201792", "5387552158646272", "4849888854540288"]
+  },
+  "book": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      },
+      {
+        "region": "2nd",
+        "colour": "White"
+      }
+    ],
+    "drawings": ["5650520117084160"]
+  },
+  "bandage": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Beige"
+      },
+      {
+        "region": "2nd",
+        "colour": "White"
+      }
+    ],
+    "drawings": ["4664697989103616", "4750847378456576", "5511885283655680"]
+  },
+  "headphones": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      },
+      {
+        "region": "rest",
+        "colour": "Gray"
+      }
+    ],
+    "drawings": ["5360156873326592"]
+  },
+  "coffee cup": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      },
+      {
+        "region": "2nd",
+        "colour": "Brown"
+      }
+    ],
+    "drawings": ["6285313380974592"]
+  },
+  "smiley face": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Yellow"
+      }
+    ],
+    "drawings": ["5601350157074432", "5992323114598400"]
+  },
+  "cat": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Orange"
+      }
+    ],
+    "drawings": ["5203831946215424"]
+  },
+  "toilet": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "White"
+      }
+    ],
+    "drawings": ["4922819819339776", "6668896004210688"]
+  },
+  "castle": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Light Gray"
+      }
+    ],
+    "drawings": ["5307094716645376", "5682175267569664"]
+  },
+  "hospital": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "White"
+      },
+      {
+        "region": "2nd",
+        "colour": "Red"
+      }
+    ],
+    "drawings": ["6456400853073920"]
+  },
+  "candle": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "White"
+      },
+      {
+        "region": "2nd",
+        "colour": "Yellow"
+      }
+    ],
+    "drawings": ["6447032036229120", "4592487656062976"]
+  },
+  "house": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Beige"
+      },
+      {
+        "region": "2nd",
+        "colour": "Red"
+      }
+    ],
+    "drawings": ["6444448311410688", "5641029552177152"]
+  },
+  "police car": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Seablue"
+      },
+      {
+        "region": "2nd",
+        "colour": "Gray"
+      },
+      {
+        "region": "3rd",
+        "colour": "Gray"
+      },
+      {
+        "region": "rest",
+        "colour": "Gray"
+      }
+    ],
+    "drawings": ["6731725671497728", "6691065333547008"]
+  },
+  "dumbbell": {
+    "fills": [
+      {
+        "region": "rest",
+        "colour": "Gray"
+      }
+    ],
+    "drawings": ["6368488195096576"]
+  },
+  "barbell": {
+    "fills": [
+      {
+        "region": "rest",
+        "colour": "Gray"
+      }
+    ],
+    "drawings": ["tabler:barbell"]
+  },
+  "envelope": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "White"
+      },
+      {
+        "region": "2nd",
+        "colour": "Light Gray"
+      }
+    ],
+    "drawings": ["5196407285743616", "5447268020781056", "6656141461291008"]
+  },
+  "bat": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Black"
+      }
+    ],
+    "drawings": ["5858328624234496", "6112513206779904"]
+  },
+  "fly": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Gray"
+      },
+      {
+        "region": "rest",
+        "colour": "White"
+      }
+    ],
+    "drawings": ["fluent-emoji-high-contrast:fly"]
+  },
+  "fish bone": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "White"
+      }
+    ],
+    "drawings": ["tabler:fish-bone"]
+  },
+  "french fries": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      },
+      {
+        "region": "2nd",
+        "colour": "Red"
+      },
+      {
+        "region": "rest",
+        "colour": "Yellow"
+      }
+    ],
+    "drawings": ["fluent-emoji-high-contrast:french-fries"]
+  },
+  "soda can": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      },
+      {
+        "region": "rest",
+        "colour": "Light Gray"
+      }
+    ],
+    "drawings": ["game-icons:soda-can"]
+  },
+  "straw": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "White"
+      },
+      {
+        "region": "2nd",
+        "colour": "Red"
+      }
+    ],
+    "drawings": ["fluent-emoji-high-contrast:cup-with-straw"]
+  },
+  "glass": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "White"
+      }
+    ],
+    "drawings": ["mdi:cup"]
+  },
+  "scarecrow": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Dark Yellow"
+      },
+      {
+        "region": "2nd",
+        "colour": "Brown"
+      }
+    ],
+    "drawings": ["game-icons:scarecrow"]
+  },
+  "gun": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Gray"
+      }
+    ],
+    "drawings": ["mdi:pistol"]
+  },
+  "target": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      },
+      {
+        "region": "2nd",
+        "colour": "White"
+      },
+      {
+        "region": "3rd",
+        "colour": "Red"
+      }
+    ],
+    "drawings": ["tabler:target"]
+  },
+  "comb": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Purple"
+      }
+    ],
+    "drawings": ["game-icons:comb"]
+  },
+  "coin": {
+    "fills": [
+      {
+        "region": "rest",
+        "colour": "Yellow"
+      }
+    ],
+    "drawings": ["tabler:coins"]
+  },
+  "piggy bank": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Pink"
+      }
+    ],
+    "drawings": ["lucide:piggy-bank"]
+  },
+  "rocket": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "White"
+      },
+      {
+        "region": "2nd",
+        "colour": "Orange"
+      },
+      {
+        "region": "3rd",
+        "colour": "Skyblue"
+      }
+    ],
+    "drawings": ["tabler:rocket"]
+  },
+  "candy": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      },
+      {
+        "region": "rest",
+        "colour": "Yellow"
+      }
+    ],
+    "drawings": ["tabler:candy"]
+  },
+  "candy cane": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      },
+      {
+        "region": "2nd",
+        "colour": "Red"
+      },
+      {
+        "region": "3rd",
+        "colour": "White"
+      },
+      {
+        "region": {
+          "x": 0.1,
+          "y": 0.9
+        },
+        "colour": "Red"
+      },
+      {
+        "region": "rest",
+        "colour": "White"
+      }
+    ],
+    "drawings": ["lucide:candy-cane"]
+  },
+  "ketchup": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      },
+      {
+        "region": "2nd",
+        "colour": "White"
+      },
+      {
+        "region": "rest",
+        "colour": "Red"
+      }
+    ],
+    "drawings": ["game-icons:ketchup"]
+  },
+  "chicken": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "White"
+      },
+      {
+        "region": "2nd",
+        "colour": "White"
+      },
+      {
+        "region": "3rd",
+        "colour": "Red"
+      },
+      {
+        "region": "rest",
+        "colour": "Orange"
+      }
+    ],
+    "drawings": ["game-icons:chicken"]
+  },
+  "juice": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "White"
+      },
+      {
+        "region": "2nd",
+        "colour": "Orange"
+      },
+      {
+        "region": "rest",
+        "colour": "Dark Orange"
+      }
+    ],
+    "drawings": ["fluent-emoji-high-contrast:beverage-box"]
+  },
+  "grave": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Light Gray"
+      },
+      {
+        "region": "2nd",
+        "colour": "Gray"
+      }
+    ],
+    "drawings": ["tabler:grave"]
+  },
+  "pumpkin": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Orange"
+      }
+    ],
+    "drawings": ["mdi:pumpkin"]
+  },
+  "person": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Dark Skyblue"
+      }
+    ],
+    "drawings": ["game-icons:person"]
+  },
+  "clapperboard": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Gray"
+      },
+      {
+        "region": "2nd",
+        "colour": "White"
+      },
+      {
+        "region": "rest",
+        "colour": "Gray"
+      }
+    ],
+    "drawings": ["lucide:clapperboard"]
+  },
+  "heart": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      }
+    ],
+    "drawings": ["tabler:heart"]
+  },
+  "computer mouse": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "White"
+      },
+      {
+        "region": "rest",
+        "colour": "Gray"
+      }
+    ],
+    "drawings": ["fluent-emoji-high-contrast:computer-mouse"]
+  },
+  "fried eggs": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "White"
+      },
+      {
+        "region": "rest",
+        "colour": "Yellow"
+      }
+    ],
+    "drawings": ["game-icons:fried-eggs"]
+  },
+  "gem": {
+    "fills": [
+      {
+        "region": "rest",
+        "colour": "Mint"
+      }
+    ],
+    "drawings": ["lucide:gem"]
+  },
+  "rock": {
+    "fills": [
+      {
+        "region": "rest",
+        "colour": "Gray"
+      }
+    ],
+    "drawings": ["game-icons:rock"]
+  },
+  "sneaker": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "White"
+      },
+      {
+        "region": "2nd",
+        "colour": "Red"
+      },
+      {
+        "region": "rest",
+        "colour": "Red"
+      }
+    ],
+    "drawings": ["ph:sneaker"]
+  },
+  "shield": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Seablue"
+      }
+    ],
+    "drawings": ["game-icons:shield"]
+  },
+  "bomb": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Black"
+      }
+    ],
+    "drawings": ["lucide:bomb", "tabler:bomb"]
+  },
+  "eighth note": {
+    "fills": [
+      {
+        "region": "rest",
+        "colour": "Black"
+      }
+    ],
+    "drawings": ["lucide:eighth-note", "lucide:eighth-notes"]
+  },
+  "crutches": {
+    "fills": [
+      {
+        "region": "rest",
+        "colour": "Brown"
+      }
+    ],
+    "drawings": ["fluent-emoji-high-contrast:crutch"]
+  },
+  "message": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "White"
+      }
+    ],
+    "drawings": ["tabler:message"]
+  },
+  "photo": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Skyblue"
+      },
+      {
+        "region": "2nd",
+        "colour": "Green"
+      }
+    ],
+    "drawings": ["tabler:photo"]
+  },
+  "potted plant": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Dark Green"
+      },
+      {
+        "region": "2nd",
+        "colour": "Dark Orange"
+      },
+      {
+        "region": "rest",
+        "colour": "Green"
+      }
+    ],
+    "drawings": ["ph:potted-plant"]
+  },
+  "boxing glove": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      }
+    ],
+    "drawings": ["lucide:boxing-glove"]
+  },
+  "keypad": {
+    "fills": [
+      {
+        "region": "rest",
+        "colour": "White"
+      }
+    ],
+    "drawings": ["mdi:dialpad"]
+  },
+  "cigarette": {
+    "fills": [
+      {
+        "region": {
+          "x": 0.53,
+          "y": 0.9
+        },
+        "colour": "White"
+      },
+      {
+        "region": {
+          "x": 0.09,
+          "y": 0.9
+        },
+        "colour": "Orange"
+      },
+      {
+        "region": "rest",
+        "colour": "Light Gray"
+      }
+    ],
+    "drawings": ["game-icons:cigarette"]
+  },
+  "lighter": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      },
+      {
+        "region": "2nd",
+        "colour": "Orange"
+      }
+    ],
+    "drawings": ["6431240162902016"]
+  },
+  "city": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Light Gray"
+      }
+    ],
+    "drawings": ["mdi:city"]
+  },
+  "tower": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Light Gray"
+      },
+      {
+        "region": "2nd",
+        "colour": "Brown"
+      }
+    ],
+    "drawings": ["tabler:tower"]
+  },
+  "mirror": {
+    "fills": [
+      {
+        "region": {
+          "x": 0.48,
+          "y": 0.33
+        },
+        "colour": "White"
+      },
+      {
+        "region": {
+          "x": 0.55,
+          "y": 0.63
+        },
+        "colour": "White"
+      },
+      {
+        "region": "2nd",
+        "colour": "Purple"
+      },
+      {
+        "region": "rest",
+        "colour": "Purple"
+      }
+    ],
+    "drawings": ["fluent-emoji-high-contrast:mirror"]
+  },
+  "peak": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Gray"
+      },
+      {
+        "region": "2nd",
+        "colour": "White"
+      },
+      {
+        "region": {
+          "x": 0.18,
+          "y": 0.5
+        },
+        "colour": "White"
+      },
+      {
+        "region": {
+          "x": 0.82,
+          "y": 0.62
+        },
+        "colour": "White"
+      }
+    ],
+    "drawings": ["game-icons:peaks"]
+  },
+  "doghouse": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      },
+      {
+        "region": "2nd",
+        "colour": "Dark Brown"
+      }
+    ],
+    "drawings": ["lucide:doghouse"]
+  },
+  "bone": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "White"
+      }
+    ],
+    "drawings": ["tabler:bone"]
+  },
+  "fence": {
+    "fills": [
+      {
+        "region": "rest",
+        "colour": "Brown"
+      }
+    ],
+    "drawings": ["6248447864733696"]
+  },
+  "cactus": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Dark Green"
+      }
+    ],
+    "drawings": ["4549161569484800", "6014913166180352"]
+  },
+  "pyramid": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Yellow"
+      },
+      {
+        "region": "2nd",
+        "colour": "Dark Yellow"
+      }
+    ],
+    "drawings": ["tabler:pyramid"]
+  },
+  "volcano": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Brown"
+      },
+      {
+        "region": "2nd",
+        "colour": "Red"
+      },
+      {
+        "region": "3rd",
+        "colour": "Gray"
+      },
+      {
+        "region": "rest",
+        "colour": "Gray"
+      }
+    ],
+    "drawings": ["fluent-emoji-high-contrast:volcano"]
+  },
+  "basket": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Brown"
+      }
+    ],
+    "drawings": ["5139057967366144", "4509537866350592"]
+  },
+  "fork": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Light Gray"
+      }
+    ],
+    "drawings": ["5408492137480192"]
+  },
+  "lemon": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Yellow"
+      },
+      {
+        "region": "2nd",
+        "colour": "Green"
+      },
+      {
+        "region": "rest",
+        "colour": "Dark Yellow"
+      }
+    ],
+    "drawings": ["game-icons:lemon"]
+  },
+  "lollipop": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      },
+      {
+        "region": "2nd",
+        "colour": "White"
+      }
+    ],
+    "drawings": ["5700714024140800", "6035527432142848"]
+  },
+  "bush": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Green"
+      }
+    ],
+    "drawings": ["4521709531037696", "4627073169620992", "6572895230754816"]
+  },
+  "duck": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Yellow"
+      },
+      {
+        "region": "2nd",
+        "colour": "Orange"
+      }
+    ],
+    "drawings": ["5652115680657408", "5575063615045632"]
+  },
+  "hammer": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Brown"
+      },
+      {
+        "region": "rest",
+        "colour": "Gray"
+      }
+    ],
+    "drawings": ["5695194437517312", "6428918531751936"]
+  },
+  "toolbox": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      },
+      {
+        "region": "2nd",
+        "colour": "Red"
+      },
+      {
+        "region": "3rd",
+        "colour": "Gray"
+      }
+    ],
+    "drawings": ["lucide:toolbox"]
+  },
+  "clothes hanger": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Brown"
+      }
+    ],
+    "drawings": ["tabler:hanger"]
+  },
+  "flask": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Seablue"
+      },
+      {
+        "region": "2nd",
+        "colour": "White"
+      }
+    ],
+    "drawings": ["tabler:flask"]
+  },
+  "magnet": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      },
+      {
+        "region": "rest",
+        "colour": "White"
+      }
+    ],
+    "drawings": ["fluent-emoji-high-contrast:magnet"]
+  },
+  "compass": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "White"
+      },
+      {
+        "region": "rest",
+        "colour": "Red"
+      }
+    ],
+    "drawings": ["4734951117291520", "6274109891674112"]
+  },
+  "airplane": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "White"
+      },
+      {
+        "region": "rest",
+        "colour": "Red"
+      }
+    ],
+    "drawings": ["6404456360968192", "5254381307953152", "5385655976722432"]
+  },
+  "trophy": {
+    "fills": [
+      {
+        "region": "rest",
+        "colour": "Dark Yellow"
+      }
+    ],
+    "drawings": ["tabler:trophy"]
+  },
+  "toilet paper": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "White"
+      },
+      {
+        "region": "2nd",
+        "colour": "Light Gray"
+      },
+      {
+        "region": "3rd",
+        "colour": "White"
+      },
+      {
+        "region": "rest",
+        "colour": "White"
+      }
+    ],
+    "drawings": ["ph:toilet-paper"]
+  },
+  "party hat": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Purple"
+      },
+      {
+        "region": "rest",
+        "colour": "Yellow"
+      }
+    ],
+    "drawings": ["game-icons:party-hat"]
+  },
+  "teddy bear": {
+    "fills": [
+      {
+        "region": "rest",
+        "colour": "Brown"
+      }
+    ],
+    "drawings": ["5582727485063168", "6639765254307840", "4825035661377536"]
   }
 }

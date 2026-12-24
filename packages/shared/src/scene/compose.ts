@@ -8,11 +8,12 @@ import { blankCanvas, drawStroke, fillArea, paintArea, type GameCanvas } from ".
 import { COLOURS, type ColourName } from "./palette";
 import { drawPrimitive, groundLine, GROUND_STYLES, PRIMITIVE_STYLES } from "./primitives";
 import type { Ground, Look, Recipe, RecipeFill, RecipePart, RegionName } from "./recipe";
-import { regionsOf, type Region, type Regions } from "./regions";
+import { regionsOf, type Regions } from "./regions";
 import {
   boxAround,
   GROUND_LINE,
   HORIZON_LINE,
+  letDown,
   placeIn,
   SLOT_BOXES,
   slotBox,
@@ -98,7 +99,7 @@ type Placed = {
   filled: Set<number>;
 };
 /** The areas between an outline's lines, found on a canvas just large enough: `x`, `y` is its corner. */
-type Outline = Regions & { x: number; y: number; width: number; height: number };
+export type Outline = Regions & { x: number; y: number; width: number; height: number };
 type Tag = Pick<SceneStep, "layer" | "what" | "priority">;
 
 export function composeScene(recipe: Recipe, options: ComposeOptions): Scene {
@@ -185,7 +186,9 @@ export function composeScene(recipe: Recipe, options: ComposeOptions): Scene {
     const choices = wanted !== undefined && wanted.length > 0 ? wanted : all;
     let best: { placed: Placed; id: string; open: number } | null = null;
     for (const { id, strokes: drawn } of choices) {
-      const strokes = placeIn({ strokes: drawn }, box, on !== "middle");
+      const placedIn = placeIn({ strokes: drawn }, box, on !== "middle");
+      const strokes =
+        on === "ground" && groundRow !== null ? letDown(placedIn, groundRow) : placedIn;
       const around = boxAround(strokes);
       if (around === null) continue;
       const closed = outlineOf(strokes, around, brush, on === "ground" ? groundRow : null);
@@ -265,15 +268,7 @@ export function composeScene(recipe: Recipe, options: ComposeOptions): Scene {
   /** A line across the open background, stopping at what stands in front, and a fill below it. */
   function drawBand(tag: Tag, kind: Exclude<Ground, "none">, row: readonly number[]) {
     const style = GROUND_STYLES[kind];
-    const open = regionsOf(canvas, COLOURS[paper]);
-    const isOpen = (x: number) => {
-      const place = open.at[row[x]! * width + x]!;
-      return place !== -1 && open.regions[place]!.open;
-    };
-    for (let x = 0; x < width; x++) {
-      if (!isOpen(x)) continue;
-      const run: Point[] = [];
-      for (; x < width && isOpen(x); x++) run.push({ x, y: row[x]! });
+    for (const run of openStretches(row, regionsOf(canvas, COLOURS[paper]))) {
       line(tag, rdpSimplify(run, 1), 4, "Black");
     }
     const top = Math.min(...row);
@@ -479,7 +474,7 @@ export function whyUnsafe(
 }
 
 /** The areas an outline closes, with the ground's line if it stands on it. */
-function outlineOf(
+export function outlineOf(
   strokes: readonly (readonly Point[])[],
   box: Box,
   brush: BrushSize,
@@ -490,10 +485,38 @@ function outlineOf(
   const here = (points: readonly Point[]) => points.map((p) => ({ x: p.x - x, y: p.y - y }));
   for (const points of strokes) drawStroke(own, here(points), brush, COLOURS.Black);
   if (groundRow !== null) {
-    const line = groundRow.map((row, column) => ({ x: column, y: row }));
-    drawStroke(own, here(line.slice(Math.max(0, x), x + own.width)), 4, COLOURS.Black);
+    const row = Array.from(
+      { length: own.width },
+      (_, column) => (groundRow[x + column] ?? -Infinity) - y,
+    );
+    for (const run of openStretches(row, regionsOf(own, COLOURS.White))) {
+      drawStroke(own, run, 4, COLOURS.Black);
+    }
   }
   return { ...regionsOf(own, COLOURS.White), x, y, width: own.width, height: own.height };
+}
+
+/**
+ * The stretches of the ground's line (its height for each column) that run through open space. It
+ * never crosses an area that an outline closes by itself: a hull in the water stays one area.
+ */
+function openStretches(row: readonly number[], { regions, at }: Regions): Point[][] {
+  const stretches: Point[][] = [];
+  let last: Point[] | null = null;
+  row.forEach((y, x) => {
+    const place = y < 0 ? undefined : at[y * row.length + x];
+    if (place === undefined || !regions[place]?.open) last = null;
+    else if (last === null) stretches.push((last = [{ x, y }]));
+    else last.push({ x, y });
+  });
+  return stretches;
+}
+
+/** The places of the areas that a fill can name, largest first: closed, and worth a press. */
+export function closedAreas({ regions }: Regions): number[] {
+  return regions.flatMap(({ open, depth, area }, place) =>
+    !open && depth >= MIN_DEPTH && area >= MIN_AREA ? [place] : [],
+  );
 }
 
 /** The places of the areas that a fill names; none if there is no such closed area. */
@@ -503,8 +526,7 @@ function findRegions(
   box: Box,
   used: ReadonlySet<number>,
 ): number[] {
-  const worth = ({ open, depth, area }: Region) => !open && depth >= MIN_DEPTH && area >= MIN_AREA;
-  const places = regions.flatMap((one, place) => (worth(one) ? [place] : []));
+  const places = closedAreas({ regions, at });
   if (region === "rest") return places.filter((place) => !used.has(place));
   if (typeof region === "string") return places.slice(...RANKS[region]);
   const x = Math.round(box.x + region.x * (box.width - 1)) - own.x;
@@ -517,7 +539,7 @@ function findRegions(
       if (distance > reach || (nearest !== null && distance >= nearest.distance)) continue;
       if (x + dx < 0 || x + dx >= own.width) continue;
       const place = at[(y + dy) * own.width + x + dx];
-      if (place === undefined || place === -1 || !worth(regions[place]!)) continue;
+      if (place === undefined || !places.includes(place)) continue;
       nearest = { place, distance };
     }
   }

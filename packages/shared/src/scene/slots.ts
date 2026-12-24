@@ -94,6 +94,19 @@ export function placeIn(
   return fitted.map((stroke) => stroke.map(({ x, y }) => ({ x: x + box.x, y: y + box.y + down })));
 }
 
+/**
+ * Lets a standing drawing down onto the ground's line (a height for each column), to the lowest point
+ * of it that is under the drawing. Grass is wavy: a foot that ends above the line leaves a gap, and
+ * the ground couldn't close a tree's trunk.
+ */
+export function letDown(strokes: Point[][], line: readonly number[]): Point[][] {
+  const box = boxAround(strokes);
+  if (box === null) return strokes;
+  const under = line.slice(Math.max(0, box.x), Math.max(0, box.x + box.width));
+  const down = Math.max(...under, box.y + box.height - 1) - (box.y + box.height - 1);
+  return strokes.map((stroke) => stroke.map(({ x, y }) => ({ x, y: y + down })));
+}
+
 /** The box around strokes, whole pixels included. Null without points. */
 export function boxAround(strokes: readonly (readonly Point[])[]): Box | null {
   const points = strokes.flat();

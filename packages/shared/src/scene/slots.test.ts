@@ -2,11 +2,42 @@ import { describe, expect, it } from "vitest";
 import type { Stroke } from "../drawing";
 import { drawPrimitive, groundLine, GROUND_STYLES, PRIMITIVE_STYLES } from "./primitives";
 import { PRIMITIVES } from "./recipe";
-import { boxAround, placeIn, SLOT_BOXES, slotBox, stands, type BoxSlot } from "./slots";
+import { boxAround, letDown, placeIn, SLOT_BOXES, slotBox, stands, type BoxSlot } from "./slots";
 
 const SLOTS = Object.keys(SLOT_BOXES) as BoxSlot[];
 const grass = { ground: "grass" } as const;
 const none = { ground: "none" } as const;
+
+describe("letDown", () => {
+  const legs = (foot: number) => [
+    [
+      { x: 2, y: 0 },
+      { x: 2, y: foot },
+    ],
+    [
+      { x: 5, y: 0 },
+      { x: 5, y: foot },
+    ],
+  ];
+  const feet = (strokes: ReturnType<typeof legs>) => strokes.map((stroke) => stroke[1]?.y);
+
+  it("lowers a drawing to the lowest point of the line under it, not beside it", () => {
+    expect(feet(letDown(legs(10), [99, 99, 10, 11, 12, 13, 99]))).toEqual([13, 13]);
+    expect(feet(letDown(legs(10), [99, 99, 13, 11, 12, 10, 99]))).toEqual([13, 13]);
+    expect(letDown(legs(10), [99, 99, 10, 11, 13, 12, 99])[0]).toEqual([
+      { x: 2, y: 3 },
+      { x: 2, y: 13 },
+    ]);
+  });
+
+  it("never lifts one: a hull stays in the water", () => {
+    expect(feet(letDown(legs(10), [7, 7, 7, 7, 7, 7]))).toEqual([10, 10]);
+  });
+
+  it("leaves nothing as it is", () => {
+    expect(letDown([], [1, 2])).toEqual([]);
+  });
+});
 
 describe("slotBox", () => {
   it("lies on the canvas for every slot, up to its full size", () => {

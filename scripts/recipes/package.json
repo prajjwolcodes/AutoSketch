@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "preview": "tsx preview.ts",
+    "categories": "tsx categories.ts",
+    "regions": "tsx regions.ts",
     "test": "vitest run --passWithNoTests",
     "typecheck": "tsc --noEmit"
   },

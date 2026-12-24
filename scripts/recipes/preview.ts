@@ -1,5 +1,6 @@
-// Writes out/preview.html (gitignored): each recipe next to today's outline of its word.
-// Usage: pnpm --filter recipes preview [--words=sun,cat]
+// Writes a page (gitignored) with each hand-written recipe next to today's outline of its word:
+// out/preview.html, or out/batch-1.html for one batch.
+// Usage: pnpm --filter recipes preview [--batch=1 | --words=sun,cat]
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -8,10 +9,13 @@ import { page } from "./src/page";
 import { readParts, readRecipes } from "./src/read";
 import { render } from "./src/render";
 
-const { values } = parseArgs({ options: { words: { type: "string" } } });
+const { values } = parseArgs({
+  options: { words: { type: "string" }, batch: { type: "string" } },
+});
+const batch = values.batch === undefined ? undefined : `batch-${values.batch}`;
 const library = loadLibrary();
 const parts = readParts(library);
-const { recipes, dropped } = readRecipes(library);
+const { recipes, dropped } = readRecipes(library, batch === undefined ? undefined : [batch]);
 for (const { word, problems } of dropped) console.warn(`Dropped "${word}": ${problems.join("; ")}`);
 
 const wanted = values.words?.split(",").map((word) => word.trim());
@@ -28,6 +32,7 @@ for (const { recipe, today, rich } of rendered) {
 }
 const out = new URL("./out/", import.meta.url);
 mkdirSync(out, { recursive: true });
-const file = new URL("preview.html", out);
-writeFileSync(file, page(rendered, "snowman", new Date()));
+const file = new URL(`${batch ?? "preview"}.html`, out);
+const name = batch === undefined ? "Rich drawings" : `Batch ${values.batch}`;
+writeFileSync(file, page(name, rendered, "snowman", new Date()));
 console.log(`Wrote ${fileURLToPath(file)}`);

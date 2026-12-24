@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { Point, Stroke } from "../drawing";
-import { composeScene, whyUnsafe, type ComposeOptions, type LibraryDrawing } from "./compose";
+import {
+  closedAreas,
+  composeScene,
+  outlineOf,
+  whyUnsafe,
+  type ComposeOptions,
+  type LibraryDrawing,
+} from "./compose";
 import { blankCanvas, drawStroke, fillArea, paintArea } from "./game-canvas";
 import { COLOURS, type ColourName } from "./palette";
 import type { Recipe } from "./recipe";
@@ -209,6 +216,17 @@ describe("fills", () => {
     ]);
   });
 
+  it("takes the closed area near a spot that is just outside it", () => {
+    const scene = compose({
+      word: "box",
+      subject: "box",
+      fills: [{ region: { x: -0.08, y: 0.5 }, colour: "Red" }],
+    });
+    expect(scene.skipped).toEqual([]);
+    const { left, right, top, bottom } = boxOf(scene, "box");
+    expect(at(scene, Math.round((left + right) / 2), Math.round((top + bottom) / 2))).toBe("Red");
+  });
+
   it("skips a spot with no closed area near it", () => {
     const fills = [{ region: { x: 1.4, y: 0.5 }, colour: "Red" } as const];
     expect(compose({ word: "box", subject: "box", fills }).skipped).toMatchObject([
@@ -257,9 +275,71 @@ describe("fills", () => {
     expect(floating.skipped).toMatchObject([{ what: "arch", why: "no closed area there" }]);
   });
 
+  it("closes a foot with the grass wherever it stands on the waves", () => {
+    for (const slot of ["ground-left", "ground-right"] as const) {
+      for (const scale of [0.3, 0.6, 0.8, 1, 1.2, 1.5, 2]) {
+        const scene = compose({
+          word: "ball",
+          background: { colour: "Skyblue", ground: "grass" },
+          props: [
+            { word: "ball", slot: "sky-left", scale: 0.5 },
+            { word: "arch", slot, scale, fills: [{ region: "largest", colour: "Red" }] },
+          ],
+        });
+        expect(scene.skipped, `${slot} ${scale}`).toEqual([]);
+        const { x, y } = middleOf(scene, "arch");
+        expect(at(scene, Math.round(x), Math.round(y)), `${slot} ${scale}`).toBe("Red");
+      }
+    }
+  });
+
+  it("takes a hull in the water for one area, not for two cut by the waterline", () => {
+    const scene = compose({
+      word: "boat",
+      subject: "box",
+      fills: [
+        { region: "largest", colour: "Brown" },
+        { region: "rest", colour: "White" },
+      ],
+      background: { colour: "Skyblue", ground: "water" },
+    });
+    expect(scene.skipped).toEqual([]);
+    const { left, right, top, bottom } = boxOf(scene, "box");
+    for (const y of [top + 20, bottom - 12]) {
+      expect(at(scene, Math.round((left + right) / 2), y)).toBe("Brown");
+    }
+  });
+
   it("draws the outline in the recipe's line colour", () => {
     const scene = compose({ word: "box", subject: "box", line: "Yellow" });
     expect(at(scene, boxOf(scene, "box").left, middleOf(scene, "box").y)).toBe("Yellow");
+  });
+});
+
+describe("closedAreas", () => {
+  const corners = (x: number, y: number, width: number, height = width): Point[] => [
+    { x, y },
+    { x: x + width, y },
+    { x: x + width, y: y + height },
+    { x, y: y + height },
+    { x, y },
+  ];
+
+  it("gives the areas worth a press, largest first: none that is open, thin or tiny", () => {
+    const strokes = [
+      corners(0, 0, 40),
+      corners(50, 0, 80),
+      corners(0, 90, 100, 7), // thin
+      corners(140, 0, 10), // tiny
+      [
+        { x: 0, y: 110 },
+        { x: 40, y: 110 },
+        { x: 40, y: 130 },
+      ],
+    ];
+    const outline = outlineOf(strokes, { x: 0, y: 0, width: 151, height: 131 }, 4, null);
+    const areas = closedAreas(outline).map((place) => outline.regions[place]!.minX + outline.x);
+    expect(areas).toEqual([52, 2]);
   });
 });
 

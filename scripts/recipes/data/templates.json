@@ -1,0 +1,1261 @@
+[
+  {
+    "name": "pet",
+    "about": "cats, dogs and small pets",
+    "backgrounds": ["Skyblue", "Mint"],
+    "ground": "grass",
+    "props": [
+      {
+        "word": "doghouse",
+        "slot": "ground-left",
+        "scale": 1.1
+      },
+      {
+        "word": "bone",
+        "slot": "ground-right",
+        "scale": 0.6
+      },
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.2
+      },
+      {
+        "word": "cloud",
+        "slot": "sky-left",
+        "scale": 1.2
+      }
+    ],
+    "examples": ["bulldog", "poodle"]
+  },
+  {
+    "name": "farm",
+    "about": "farm animals and what a farm has",
+    "backgrounds": ["Skyblue", "Mint"],
+    "ground": "grass",
+    "props": [
+      {
+        "word": "barn",
+        "slot": "ground-left",
+        "scale": 1.2
+      },
+      {
+        "word": "fence",
+        "slot": "ground-right",
+        "scale": 1
+      },
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.2
+      },
+      {
+        "word": "cloud",
+        "slot": "sky-left",
+        "scale": 1.2
+      }
+    ],
+    "examples": ["pig", "goat"]
+  },
+  {
+    "name": "forest",
+    "about": "animals of the woods, camping",
+    "backgrounds": ["Skyblue", "Mint"],
+    "ground": "grass",
+    "props": [
+      {
+        "word": "tree",
+        "slot": "ground-left",
+        "scale": 1.3
+      },
+      {
+        "word": "mushroom",
+        "slot": "ground-right",
+        "scale": 0.6
+      },
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.2
+      },
+      {
+        "word": "cloud",
+        "slot": "sky-left",
+        "scale": 1.2
+      }
+    ],
+    "examples": ["fox", "badger"]
+  },
+  {
+    "name": "jungle",
+    "about": "animals of hot countries",
+    "backgrounds": ["Skyblue", "Mint"],
+    "ground": "grass",
+    "props": [
+      {
+        "word": "palm tree",
+        "slot": "ground-left",
+        "scale": 1.3
+      },
+      {
+        "word": "palm tree",
+        "slot": "ground-right",
+        "scale": 1.1
+      },
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.2
+      }
+    ],
+    "examples": ["elephant", "tiger"]
+  },
+  {
+    "name": "desert",
+    "about": "deserts, cowboys, old Egypt",
+    "backgrounds": ["Skyblue", "Orange"],
+    "ground": "sand",
+    "props": [
+      {
+        "word": "cactus",
+        "slot": "ground-left",
+        "scale": 1
+      },
+      {
+        "word": "pyramid",
+        "slot": "ground-right",
+        "scale": 1
+      },
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.2
+      }
+    ],
+    "examples": ["camel", "sphinx"]
+  },
+  {
+    "name": "bird",
+    "about": "birds and their nests",
+    "backgrounds": ["Skyblue", "Mint"],
+    "ground": "grass",
+    "props": [
+      {
+        "word": "tree",
+        "slot": "ground-left",
+        "scale": 1.3
+      },
+      {
+        "word": "worm",
+        "slot": "ground-right",
+        "scale": 0.6
+      },
+      {
+        "word": "cloud",
+        "slot": "sky-left",
+        "scale": 1.2
+      },
+      {
+        "word": "cloud",
+        "slot": "sky-right",
+        "scale": 1
+      }
+    ],
+    "examples": ["flamingo", "eagle"]
+  },
+  {
+    "name": "insect",
+    "about": "insects, spiders, worms, snails",
+    "backgrounds": ["Skyblue", "Mint"],
+    "ground": "grass",
+    "floats": true,
+    "props": [
+      {
+        "word": "flower",
+        "slot": "ground-left",
+        "scale": 1
+      },
+      {
+        "word": "flower",
+        "slot": "ground-right",
+        "scale": 0.8
+      },
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.2
+      },
+      {
+        "word": "cloud",
+        "slot": "sky-left",
+        "scale": 1.2
+      }
+    ],
+    "examples": ["ladybug", "mosquito"]
+  },
+  {
+    "name": "sea",
+    "about": "what lives or swims in the sea",
+    "backgrounds": ["Skyblue", "Dark Skyblue"],
+    "ground": "sand",
+    "floats": true,
+    "props": [
+      {
+        "word": "algae",
+        "slot": "ground-left",
+        "scale": 1
+      },
+      {
+        "word": "crab",
+        "slot": "ground-right",
+        "scale": 0.8
+      }
+    ],
+    "details": [
+      {
+        "word": "bubbles",
+        "slot": "around",
+        "scale": 0.45,
+        "count": 4
+      }
+    ],
+    "examples": ["octopus", "shark"]
+  },
+  {
+    "name": "dinosaur",
+    "about": "dinosaurs and the stone age",
+    "backgrounds": ["Skyblue", "Dark Yellow"],
+    "ground": "grass",
+    "props": [
+      {
+        "word": "volcano",
+        "slot": "ground-left",
+        "scale": 1.3
+      },
+      {
+        "word": "palm tree",
+        "slot": "ground-right",
+        "scale": 1.2
+      },
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.2
+      }
+    ],
+    "examples": ["dinosaur", "mammoth"]
+  },
+  {
+    "name": "fruit",
+    "about": "fruit",
+    "backgrounds": ["Skyblue", "Mint"],
+    "ground": "grass",
+    "props": [
+      {
+        "word": "tree",
+        "slot": "ground-left",
+        "scale": 1.2
+      },
+      {
+        "word": "basket",
+        "slot": "ground-right",
+        "scale": 0.9
+      },
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.2
+      },
+      {
+        "word": "cloud",
+        "slot": "sky-left",
+        "scale": 1.2
+      }
+    ],
+    "examples": ["pear", "grapes"]
+  },
+  {
+    "name": "vegetable",
+    "about": "vegetables, nuts, herbs",
+    "backgrounds": ["Skyblue", "Dark Yellow"],
+    "ground": "grass",
+    "props": [
+      {
+        "word": "scarecrow",
+        "slot": "ground-left",
+        "scale": 1.2
+      },
+      {
+        "word": "tomato",
+        "slot": "ground-right",
+        "scale": 0.7
+      },
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.2
+      },
+      {
+        "word": "cloud",
+        "slot": "sky-left",
+        "scale": 1.2
+      }
+    ],
+    "examples": ["broccoli", "onion"]
+  },
+  {
+    "name": "meal",
+    "about": "meals and what is on the table",
+    "backgrounds": ["Dark Mint", "Beige"],
+    "ground": "floor",
+    "props": [
+      {
+        "word": "fork",
+        "slot": "ground-left",
+        "scale": 1
+      },
+      {
+        "word": "soda can",
+        "slot": "ground-right",
+        "scale": 0.9
+      }
+    ],
+    "examples": ["hot dog", "sushi"]
+  },
+  {
+    "name": "sweet",
+    "about": "cakes, sweets, desserts",
+    "backgrounds": ["Pink", "Mint"],
+    "ground": "floor",
+    "props": [
+      {
+        "word": "candy",
+        "slot": "ground-left",
+        "scale": 0.9
+      },
+      {
+        "word": "lollipop",
+        "slot": "ground-right",
+        "scale": 1
+      }
+    ],
+    "details": [
+      {
+        "primitive": "sparkle",
+        "slot": "around",
+        "scale": 0.8,
+        "count": 5,
+        "line": "White"
+      }
+    ],
+    "examples": ["donut", "muffin"]
+  },
+  {
+    "name": "drink",
+    "about": "drinks, bottles, glasses",
+    "backgrounds": ["Dark Yellow", "Skyblue"],
+    "ground": "floor",
+    "props": [
+      {
+        "word": "lemon",
+        "slot": "ground-left",
+        "scale": 0.6
+      },
+      {
+        "word": "popcorn",
+        "slot": "ground-right",
+        "scale": 1
+      }
+    ],
+    "examples": ["wine glass", "coffee"]
+  },
+  {
+    "name": "kitchen",
+    "about": "pots, cutlery, kitchen machines",
+    "backgrounds": ["Light Gray", "Mint"],
+    "ground": "floor",
+    "props": [
+      {
+        "word": "window",
+        "slot": "sky-left",
+        "scale": 1.2
+      },
+      {
+        "word": "potted plant",
+        "slot": "ground-left",
+        "scale": 1
+      },
+      {
+        "word": "apple",
+        "slot": "ground-right",
+        "scale": 0.6
+      }
+    ],
+    "examples": ["pan", "toaster"]
+  },
+  {
+    "name": "road",
+    "about": "everything that drives, and road signs",
+    "backgrounds": ["Skyblue", "Dark Yellow"],
+    "ground": "road",
+    "props": [
+      {
+        "word": "city",
+        "slot": "ground-left",
+        "scale": 1.3
+      },
+      {
+        "word": "tree",
+        "slot": "ground-right",
+        "scale": 1
+      },
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.2
+      },
+      {
+        "word": "cloud",
+        "slot": "sky-left",
+        "scale": 1.2
+      }
+    ],
+    "examples": ["taxi", "bus"]
+  },
+  {
+    "name": "ship",
+    "about": "ships, harbours, fishing",
+    "backgrounds": ["Skyblue", "Light Gray"],
+    "ground": "water",
+    "props": [
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.2
+      },
+      {
+        "word": "cloud",
+        "slot": "sky-left",
+        "scale": 1.2
+      }
+    ],
+    "details": [
+      {
+        "primitive": "waves",
+        "slot": "around",
+        "scale": 1.5,
+        "count": 6
+      },
+      {
+        "word": "bird",
+        "slot": "around",
+        "scale": 0.5,
+        "count": 2
+      }
+    ],
+    "examples": ["pirate ship", "canoe"]
+  },
+  {
+    "name": "sky",
+    "about": "what flies, and angels",
+    "backgrounds": ["Skyblue", "Dark Skyblue"],
+    "floats": true,
+    "props": [
+      {
+        "word": "cloud",
+        "slot": "sky-left",
+        "scale": 1.2
+      },
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.2
+      },
+      {
+        "word": "cloud",
+        "slot": "ground-left",
+        "scale": 0.9
+      },
+      {
+        "word": "cloud",
+        "slot": "ground-right",
+        "scale": 1
+      }
+    ],
+    "details": [
+      {
+        "word": "bird",
+        "slot": "around",
+        "scale": 0.4,
+        "count": 2
+      }
+    ],
+    "examples": ["hot air balloon", "airplane"]
+  },
+  {
+    "name": "space",
+    "about": "space and the night sky",
+    "backgrounds": ["Dark Seablue", "Dark Purple"],
+    "floats": true,
+    "props": [
+      {
+        "word": "planet",
+        "slot": "sky-left",
+        "scale": 1.1
+      },
+      {
+        "word": "moon",
+        "slot": "sky-right",
+        "scale": 1
+      }
+    ],
+    "details": [
+      {
+        "word": "star",
+        "slot": "around",
+        "scale": 0.3,
+        "count": 6
+      },
+      {
+        "primitive": "sparkle",
+        "slot": "around",
+        "scale": 0.5,
+        "count": 8,
+        "line": "White"
+      }
+    ],
+    "examples": ["ufo", "astronaut"]
+  },
+  {
+    "name": "building",
+    "about": "houses, walls, famous buildings",
+    "backgrounds": ["Skyblue", "Orange"],
+    "ground": "grass",
+    "props": [
+      {
+        "word": "tree",
+        "slot": "ground-left",
+        "scale": 1.2
+      },
+      {
+        "word": "bush",
+        "slot": "ground-right",
+        "scale": 0.8
+      },
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.2
+      },
+      {
+        "word": "cloud",
+        "slot": "sky-left",
+        "scale": 1.2
+      }
+    ],
+    "examples": ["eiffel tower", "church"]
+  },
+  {
+    "name": "town",
+    "about": "shops, offices, police, street things",
+    "backgrounds": ["Skyblue", "Dark Yellow"],
+    "ground": "road",
+    "props": [
+      {
+        "word": "city",
+        "slot": "ground-left",
+        "scale": 1.3
+      },
+      {
+        "word": "skyscraper",
+        "slot": "ground-right",
+        "scale": 1.2
+      },
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.2
+      },
+      {
+        "word": "cloud",
+        "slot": "sky-left",
+        "scale": 1.2
+      }
+    ],
+    "examples": ["hotel", "fire hydrant"]
+  },
+  {
+    "name": "countryside",
+    "about": "mountains, lakes, trains, parks",
+    "backgrounds": ["Skyblue", "Orange"],
+    "ground": "grass",
+    "props": [
+      {
+        "word": "peak",
+        "slot": "ground-left",
+        "scale": 1.3
+      },
+      {
+        "word": "tree",
+        "slot": "ground-right",
+        "scale": 1
+      },
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.2
+      },
+      {
+        "word": "cloud",
+        "slot": "sky-left",
+        "scale": 1.2
+      }
+    ],
+    "details": [
+      {
+        "word": "bird",
+        "slot": "around",
+        "scale": 0.4,
+        "count": 2
+      }
+    ],
+    "examples": ["train", "waterfall"]
+  },
+  {
+    "name": "garden",
+    "about": "flowers, plants, garden tools",
+    "backgrounds": ["Skyblue", "Mint"],
+    "ground": "grass",
+    "props": [
+      {
+        "word": "butterfly",
+        "slot": "sky-left",
+        "scale": 0.8
+      },
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.2
+      },
+      {
+        "word": "flower",
+        "slot": "ground-left",
+        "scale": 0.6
+      },
+      {
+        "word": "flower",
+        "slot": "ground-right",
+        "scale": 0.5
+      }
+    ],
+    "examples": ["sunflower", "cherry blossom"]
+  },
+  {
+    "name": "weather",
+    "about": "weather",
+    "backgrounds": ["Skyblue", "Light Gray"],
+    "ground": "grass",
+    "floats": true,
+    "props": [
+      {
+        "word": "house",
+        "slot": "ground-left",
+        "scale": 1
+      },
+      {
+        "word": "tree",
+        "slot": "ground-right",
+        "scale": 1
+      }
+    ],
+    "examples": ["lightning", "tornado"]
+  },
+  {
+    "name": "winter",
+    "about": "snow, ice, winter sport, Christmas",
+    "backgrounds": ["Skyblue", "Dark Seablue"],
+    "ground": "snow",
+    "props": [
+      {
+        "word": "christmas tree",
+        "slot": "ground-left",
+        "scale": 1.2
+      },
+      {
+        "word": "christmas tree",
+        "slot": "ground-right",
+        "scale": 0.9
+      }
+    ],
+    "details": [
+      {
+        "primitive": "snow",
+        "slot": "around",
+        "scale": 1,
+        "count": 25
+      }
+    ],
+    "examples": ["penguin", "skates"]
+  },
+  {
+    "name": "beach",
+    "about": "beach, bathing, holidays",
+    "backgrounds": ["Skyblue", "Orange"],
+    "ground": "sand",
+    "horizon": "water",
+    "props": [
+      {
+        "word": "palm tree",
+        "slot": "ground-left",
+        "scale": 1.3
+      },
+      {
+        "word": "umbrella",
+        "slot": "ground-right",
+        "scale": 1.1
+      },
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.2
+      },
+      {
+        "word": "cloud",
+        "slot": "sky-left",
+        "scale": 1.2
+      }
+    ],
+    "examples": ["swimsuit", "sandals"]
+  },
+  {
+    "name": "room",
+    "about": "furniture and what a home has",
+    "backgrounds": ["Beige", "Mint"],
+    "ground": "floor",
+    "props": [
+      {
+        "word": "window",
+        "slot": "sky-left",
+        "scale": 1.2
+      },
+      {
+        "word": "potted plant",
+        "slot": "ground-left",
+        "scale": 1
+      },
+      {
+        "word": "cat",
+        "slot": "ground-right",
+        "scale": 1
+      }
+    ],
+    "examples": ["couch", "chair"]
+  },
+  {
+    "name": "bathroom",
+    "about": "bathroom and washing",
+    "backgrounds": ["Skyblue", "Mint"],
+    "ground": "floor",
+    "props": [
+      {
+        "word": "toilet paper",
+        "slot": "ground-left",
+        "scale": 0.7
+      },
+      {
+        "word": "duck",
+        "slot": "ground-right",
+        "scale": 0.7
+      }
+    ],
+    "details": [
+      {
+        "word": "bubbles",
+        "slot": "around",
+        "scale": 0.45,
+        "count": 4
+      }
+    ],
+    "examples": ["toothbrush", "sink"]
+  },
+  {
+    "name": "workshop",
+    "about": "tools, boxes, building sites",
+    "backgrounds": ["Dark Yellow", "Skyblue"],
+    "ground": "floor",
+    "props": [
+      {
+        "word": "hammer",
+        "slot": "ground-left",
+        "scale": 0.8
+      },
+      {
+        "word": "toolbox",
+        "slot": "ground-right",
+        "scale": 0.9
+      }
+    ],
+    "examples": ["wrench", "saw"]
+  },
+  {
+    "name": "electronics",
+    "about": "computers, phones, machines",
+    "backgrounds": ["Skyblue", "Dark Yellow"],
+    "ground": "floor",
+    "props": [
+      {
+        "word": "coffee cup",
+        "slot": "ground-left",
+        "scale": 0.7
+      },
+      {
+        "word": "potted plant",
+        "slot": "ground-right",
+        "scale": 1
+      }
+    ],
+    "details": [
+      {
+        "primitive": "sparkle",
+        "slot": "around",
+        "scale": 0.8,
+        "count": 4,
+        "line": "Yellow"
+      }
+    ],
+    "examples": ["robot", "laptop"]
+  },
+  {
+    "name": "school",
+    "about": "school, office, writing",
+    "backgrounds": ["Mint", "Beige"],
+    "ground": "floor",
+    "props": [
+      {
+        "word": "clock",
+        "slot": "sky-left",
+        "scale": 0.9
+      },
+      {
+        "word": "book",
+        "slot": "ground-left",
+        "scale": 0.8
+      },
+      {
+        "word": "apple",
+        "slot": "ground-right",
+        "scale": 0.6
+      }
+    ],
+    "examples": ["pencil", "scissors"]
+  },
+  {
+    "name": "clothes",
+    "about": "clothes, shoes, beauty",
+    "backgrounds": ["Pink", "Skyblue"],
+    "ground": "floor",
+    "props": [
+      {
+        "word": "clothes hanger",
+        "slot": "sky-left",
+        "scale": 1
+      },
+      {
+        "word": "sneaker",
+        "slot": "ground-left",
+        "scale": 0.9
+      },
+      {
+        "word": "mirror",
+        "slot": "ground-right",
+        "scale": 1.2
+      }
+    ],
+    "examples": ["jeans", "dress"]
+  },
+  {
+    "name": "medicine",
+    "about": "doctor and hospital",
+    "backgrounds": ["Mint", "Skyblue"],
+    "ground": "floor",
+    "props": [
+      {
+        "word": "bandage",
+        "slot": "ground-left",
+        "scale": 0.8
+      },
+      {
+        "word": "hospital",
+        "slot": "ground-right",
+        "scale": 1.2
+      }
+    ],
+    "examples": ["pill", "injection"]
+  },
+  {
+    "name": "science",
+    "about": "science",
+    "backgrounds": ["Light Gray", "Mint"],
+    "ground": "floor",
+    "props": [
+      {
+        "word": "flask",
+        "slot": "ground-left",
+        "scale": 0.9
+      },
+      {
+        "word": "magnet",
+        "slot": "ground-right",
+        "scale": 0.8
+      }
+    ],
+    "details": [
+      {
+        "primitive": "sparkle",
+        "slot": "around",
+        "scale": 0.8,
+        "count": 4,
+        "line": "Seablue"
+      }
+    ],
+    "examples": ["atom", "microscope"]
+  },
+  {
+    "name": "money",
+    "about": "money, jewels, treasure",
+    "backgrounds": ["Dark Mint", "Pink"],
+    "ground": "floor",
+    "props": [
+      {
+        "word": "coin",
+        "slot": "ground-left",
+        "scale": 0.9
+      },
+      {
+        "word": "piggy bank",
+        "slot": "ground-right",
+        "scale": 1
+      }
+    ],
+    "details": [
+      {
+        "primitive": "sparkle",
+        "slot": "around",
+        "scale": 1,
+        "count": 5,
+        "line": "Yellow"
+      }
+    ],
+    "examples": ["gold", "wallet"]
+  },
+  {
+    "name": "sport",
+    "about": "sport",
+    "backgrounds": ["Skyblue", "Orange"],
+    "ground": "grass",
+    "props": [
+      {
+        "word": "sneaker",
+        "slot": "ground-left",
+        "scale": 0.9
+      },
+      {
+        "word": "trophy",
+        "slot": "ground-right",
+        "scale": 1
+      },
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.2
+      },
+      {
+        "word": "cloud",
+        "slot": "sky-left",
+        "scale": 1.2
+      }
+    ],
+    "examples": ["basketball", "bowling"]
+  },
+  {
+    "name": "music",
+    "about": "instruments and songs",
+    "backgrounds": ["Pink", "Dark Yellow"],
+    "ground": "floor",
+    "details": [
+      {
+        "word": "eighth note",
+        "slot": "around",
+        "scale": 0.5,
+        "count": 6
+      }
+    ],
+    "examples": ["trumpet", "drum"]
+  },
+  {
+    "name": "toy",
+    "about": "toys and games",
+    "backgrounds": ["Mint", "Pink"],
+    "ground": "floor",
+    "props": [
+      {
+        "word": "teddy bear",
+        "slot": "ground-left",
+        "scale": 1.1
+      },
+      {
+        "word": "beach ball",
+        "slot": "ground-right",
+        "scale": 0.6
+      },
+      {
+        "word": "balloon",
+        "slot": "sky-right",
+        "scale": 1.3
+      }
+    ],
+    "examples": ["yo-yo", "chess"]
+  },
+  {
+    "name": "party",
+    "about": "birthdays and parties",
+    "backgrounds": ["Skyblue", "Pink"],
+    "ground": "floor",
+    "props": [
+      {
+        "word": "balloon",
+        "slot": "sky-left",
+        "scale": 1.4
+      },
+      {
+        "word": "balloon",
+        "slot": "sky-right",
+        "scale": 1.4
+      },
+      {
+        "word": "party hat",
+        "slot": "ground-left",
+        "scale": 0.7
+      },
+      {
+        "word": "gift",
+        "slot": "ground-right",
+        "scale": 0.8
+      }
+    ],
+    "details": [
+      {
+        "primitive": "dots",
+        "slot": "around",
+        "scale": 1,
+        "count": 14,
+        "line": "Yellow"
+      }
+    ],
+    "examples": ["firework", "gift"]
+  },
+  {
+    "name": "love",
+    "about": "love and weddings",
+    "backgrounds": ["Pink", "Light Gray"],
+    "floats": true,
+    "props": [
+      {
+        "word": "flower",
+        "slot": "ground-left",
+        "scale": 1
+      },
+      {
+        "word": "flower",
+        "slot": "ground-right",
+        "scale": 1
+      }
+    ],
+    "details": [
+      {
+        "word": "heart",
+        "slot": "around",
+        "scale": 0.4,
+        "count": 6
+      }
+    ],
+    "examples": ["heart", "kiss"]
+  },
+  {
+    "name": "stage",
+    "about": "theatre, cinema, circus",
+    "backgrounds": ["Dark Red", "Dark Purple"],
+    "ground": "floor",
+    "props": [
+      {
+        "word": "star",
+        "slot": "sky-left",
+        "scale": 0.8
+      },
+      {
+        "word": "star",
+        "slot": "sky-right",
+        "scale": 0.8
+      },
+      {
+        "word": "popcorn",
+        "slot": "ground-right",
+        "scale": 1
+      }
+    ],
+    "examples": ["clown", "ticket"]
+  },
+  {
+    "name": "person",
+    "about": "people and what they do",
+    "backgrounds": ["Skyblue", "Orange"],
+    "ground": "grass",
+    "colours": ["Beige"],
+    "props": [
+      {
+        "word": "house",
+        "slot": "ground-left",
+        "scale": 1.1
+      },
+      {
+        "word": "tree",
+        "slot": "ground-right",
+        "scale": 1
+      },
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.2
+      },
+      {
+        "word": "cloud",
+        "slot": "sky-left",
+        "scale": 1.2
+      }
+    ],
+    "examples": ["monk", "walk"]
+  },
+  {
+    "name": "body",
+    "about": "parts of the body",
+    "backgrounds": ["Skyblue", "Mint"],
+    "floats": true,
+    "colours": ["Beige"],
+    "examples": ["hand", "ear"]
+  },
+  {
+    "name": "face",
+    "about": "faces and feelings",
+    "backgrounds": ["Skyblue", "Pink"],
+    "floats": true,
+    "colours": ["Yellow", "White"],
+    "examples": ["laugh", "sad"]
+  },
+  {
+    "name": "spooky",
+    "about": "ghosts, graves, Halloween",
+    "backgrounds": ["Dark Purple", "Dark Seablue"],
+    "ground": "grass",
+    "props": [
+      {
+        "word": "grave",
+        "slot": "ground-left",
+        "scale": 1
+      },
+      {
+        "word": "pumpkin",
+        "slot": "ground-right",
+        "scale": 0.8
+      },
+      {
+        "word": "moon",
+        "slot": "sky-right",
+        "scale": 1
+      },
+      {
+        "word": "bat",
+        "slot": "sky-left",
+        "scale": 1.1
+      }
+    ],
+    "examples": ["ghost", "frankenstein"]
+  },
+  {
+    "name": "fantasy",
+    "about": "knights, dragons, fairy tales",
+    "backgrounds": ["Skyblue", "Orange"],
+    "ground": "grass",
+    "props": [
+      {
+        "word": "tower",
+        "slot": "ground-left",
+        "scale": 1.3
+      },
+      {
+        "word": "shield",
+        "slot": "ground-right",
+        "scale": 0.8
+      },
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.2
+      },
+      {
+        "word": "cloud",
+        "slot": "sky-left",
+        "scale": 1.2
+      }
+    ],
+    "examples": ["dragon", "crown"]
+  },
+  {
+    "name": "weapon",
+    "about": "weapons and war",
+    "backgrounds": ["Dark Yellow", "Light Gray"],
+    "ground": "grass",
+    "props": [
+      {
+        "word": "shield",
+        "slot": "ground-left",
+        "scale": 0.9
+      },
+      {
+        "word": "target",
+        "slot": "ground-right",
+        "scale": 0.9
+      },
+      {
+        "word": "cloud",
+        "slot": "sky-left",
+        "scale": 1.2
+      }
+    ],
+    "examples": ["cannon", "bomb"]
+  },
+  {
+    "name": "map",
+    "about": "countries, flags, maps",
+    "backgrounds": ["Skyblue", "Dark Yellow"],
+    "floats": true,
+    "colours": ["Green"],
+    "props": [
+      {
+        "word": "compass",
+        "slot": "sky-left",
+        "scale": 1
+      },
+      {
+        "word": "airplane",
+        "slot": "sky-right",
+        "scale": 1
+      },
+      {
+        "word": "sailboat",
+        "slot": "ground-left",
+        "scale": 1
+      }
+    ],
+    "examples": ["australia", "japan"]
+  }
+]

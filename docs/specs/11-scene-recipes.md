@@ -1,22 +1,24 @@
 # Spec 11 — Scene recipes: rich drawings
 
-*Status: **proposed 2026-12-24 (M11), waiting for the user's review.** Built so far: the format and its
-check, the layout, the composer and the time rules in `packages/shared/src/scene/` and
-`planSchedule`, 25 recipes written by hand, and a preview page (§9). Nothing in the extension or the
-API uses them yet (§10, §11), and no recipe has been generated (§8).*
+*Status: **proposed 2026-12-24 (M11), waiting for the user's review.** How the recipes are made (§8) is
+the user's decision of the same day: by hand and by rule. Built so far: the format and its check, the
+layout, the composer and the time rules in `packages/shared/src/scene/` and `planSchedule`; 75 recipes
+written by hand (the prototype's 25 and batch 1); the categories with their templates; preview pages
+(§9). Nothing in the extension or the API uses them yet (§10, §11).*
 
 Today AutoSketch draws a word as a black outline. A **recipe** says how to make a picture of it: which
 drawing is the subject, what colours go in it, what stands around it. AutoSketch then draws a yellow
 sun over grass, not a black circle with lines. Everything comes from what we have: library drawings,
 the game's 26 colours, its brush and its fill tool.
 
-## Decisions to approve
+## Decisions
+Number 8 is the user's; the others wait for approval.
 1. **The background's colour goes first,** then the subject, its fills, the ground and what surrounds
    it, the details (§3). On the blank canvas that colour is one press and can't go wrong. If time is
    short, things are left out from the end, and the background goes last of all.
 2. **More fields than the request had** (§2): which of a word's drawings a recipe fits, a place inside a
    drawing (`{ x, y }`), a subject in the air, a horizon behind the ground, snow as a ground, a line
-   colour and thickness. Each was needed by at least one of the 25.
+   colour and thickness. Each was needed by at least one of the prototype's 25.
 3. **A parts book** (§2a): how the usual props look, once for all recipes. A cloud is white everywhere
    without every recipe saying so.
 4. **`top` means standing on the subject:** the snowman's hat, the tree's star, the police car's light.
@@ -27,8 +29,9 @@ the game's 26 colours, its brush and its fill tool.
    the exception, written into that rule.
 7. **Combination turns get the two subjects with their fills only,** each in its half, on white (§10).
    Two backgrounds side by side don't make one picture.
-8. **Recipes are generated with an AI model, once, offline** (§8, option a), after a trial with 100
-   words. About $80 for all words; it needs the user's API key.
+8. **Recipes are written by hand for the most picked words, 50 at a time, and made by rule for the
+   others** (§8). A word without a category and without a colour stays an outline. No AI service is
+   used: no key, no cost, nothing sent anywhere. *(Decided by the user, 2026-12-24.)*
 9. **Only new versions of the extension get scenes** (§11): installed older ones go on as before.
 
 ## 1. What you see
@@ -81,7 +84,7 @@ every problem it finds, in words. A field it doesn't know is a problem too.
 
 ### 2a. The parts book
 `scripts/recipes/data/parts.json`: for each usual prop, the drawings that look right small, and their
-fills. 35 so far: sun, cloud, tree, flower, bird, star, moon and so on.
+fills. 133 so far: sun, cloud, tree, flower, bird, star, moon and so on.
 - A recipe that says nothing about a prop's look gets the book's.
 - What the recipe does say wins. If it names other drawings but no fills, the book's fills are not
   used: they were made for the book's drawings.
@@ -100,9 +103,12 @@ fills. 35 so far: sun, cloud, tree, flower, bird, star, moon and so on.
 | 7 | the details | next, one each |
 
 - **The ground's line stops at the subject.** It is drawn only through open background, so it doesn't
-  cross a wheel or a hull.
+  cross a wheel or a hull, and a hull in the water stays one area to fill.
 - **It can close an outline.** A tree's trunk is often open at the foot. Such a fill waits until the
   line is drawn.
+- **What stands on the ground stands on its line.** Grass, sand and snow have a wavy line, so a drawing
+  is let down to the lowest point of the waves under it. Otherwise a foot could hang above the line,
+  and the fill of an open trunk would run out.
 - **Props use a thinner brush (4),** so the subject stands out.
 
 ## 4. Where things go
@@ -162,7 +168,7 @@ skipped and why, the parts it left out, the drawing it used, and how the canvas 
   the one with the most.
 - **Without a drawing** for a part, the scene goes on without the part.
 - **Time:** 0.13 s per scene on average on the user's laptop, 0.3 s at most, for an 800×600 canvas.
-- **Size:** about 13 KB minified. The extension is at 80 KB of 300.
+- **Size:** about 14 KB minified. The extension is at 80 KB of 300.
 - **More than one drawing fits most recipes,** which "Draw another" needs. Of 30 drawings each: pizza
   30, boat 27, campfire 26, sun, car, cat and snowman 24, fish and police car 20, lighthouse 18, ice
   cream 16, house and apple 11, bee 8, flower 7, tree and cake 5. Icon words have fewer drawings:
@@ -179,85 +185,117 @@ is chosen for it.
   the shortest strokes. A fill is a single press, so the fills go before any line.
 
 **The 25 words** take 3.3 to 8.6 s at Fast (0.8 to 2.3 s today) and 13 to 30 s at Natural. A usual turn
-of 80 s allows 48 s, so nothing is left out. The snowman starts to lose parts at about 8 s on the
-clock; with 3 s left you still get him, the sky and the snow he stands on.
+of 80 s allows 48 s, so nothing is left out. Batch 1's 50 take 2.8 to 9.6 s and 9 to 34 s. The snowman
+starts to lose parts at about 8 s on the clock; with 3 s left you still get him, the sky and the snow he
+stands on.
 
-A scene is 46 presses on average (70 at most), with 13 fills and 17 changes, and up to 500 commands to
-the game's server. The game sends at most 160 per second (spec 02 §5).
+A scene of the 25 is 46 presses on average (70 at most), with 13 fills and 17 changes, and up to 500
+commands to the game's server. The game sends at most 160 per second (spec 02 §5).
 
 ## 8. Making the recipes
-Two groups of words:
-- **2,548 words that we can draw,** which share 1,857 pictures. One recipe per picture serves all of
-  its words.
-- **1,138 words that we can't.** Some of them make a scene without a subject; how many is unknown until
-  it is tried. (3 more are on the reject list and get none.)
+Three groups, decided by the user on 2026-12-24. No AI service is called, neither here nor by the API or
+the extension.
 
-### (a) With an AI model, once, on this computer
-1. For each word our script makes one picture of up to six of its drawings, with the closed areas
-   numbered.
-2. The model gets that picture, the palette, the slots, about 400 usual props and the 25 hand-written
-   recipes as examples. It answers with two recipes per word, in a fixed form, naming areas by number.
-   For an abstract word it may answer "no scene".
-3. Our code turns the numbers into places, and checks: the format, library words only, palette colours
-   only. Then it composes the scene. A recipe is **dropped and logged** if anything is wrong, or if a
-   fill of its subject would be skipped. Dropped words get one more try, with the reason.
-4. The rest is committed as JSON. The model is never called by the API or the extension.
-5. **The user's review:** a page like the icons' (spec 08 §8), with each rich picture and a reject button.
-   A rejected recipe never comes back, and its word is drawn as today. Suggested: look at all of the
-   300 most common words and a random 150 of the others.
+| | Words | Recipe |
+|---|---|---|
+| §8a | the most picked words, 50 at a time | written by hand |
+| §8b | every other drawable word with a category or a known colour | made by rule |
+| §8c | the rest | none: today's outline |
 
-### (b) By hand for 300 words, by rules for the rest
-Another 275 recipes by hand, like the 25 here. For the rest a table by category: animals get grass
-and sky, vehicles a road, food a table.
-- **For it:** no key, no cost, nothing sent anywhere.
-- **Against it:** the rules can colour an animal's surroundings, but not know which area of a drawing
-  is the beak. Most of the 2,248 other words would get a background and one guessed colour. Abstract
-  words get nothing.
+A recipe by hand always goes before one by rule. If the check (§2) finds a problem in a recipe of either
+kind, the recipe is dropped and logged.
 
-### Recommendation: (a), beginning with a trial
-The 25 showed where the work is: seeing which area of a particular drawing is the wheel and which the
-door. A model that sees the picture can do that; a table can't. The strict check makes a bad answer
-harmless, and the review sorts out the ugly ones.
+### 8a. By hand, in batches of 50
+**Which words first.** Our word list is in random order, so its order says nothing. We use the
+[Skribblio Word Bank](https://github.com/wlauyeung/Skribblio-Word-Bank) (MIT; file
+`words_en_v1.0.0.json`, commit `1702cddfc72e`, SHA-256 `6234cb06a3ea…`), whose field `picked` counts, as
+we read it, how often players picked a word. The project doesn't explain the field. All 3,689 of our
+words are in it. Words without a drawing and words on the reject list are passed over, as are words that
+already have a recipe. The file isn't in this repo.
 
-**Cost** (prices of 2026-12-24 from
-[Anthropic's price page](https://platform.claude.com/docs/en/about-claude/pricing), in batches at half
-price, 5 words per request, about 3,000 words):
+**The ranking is very flat:** 55,583 picks in all, 40 for the first word, 14 for the middle one.
 
-| Model | Per million tokens, in / out | All words | The trial, 100 words |
-|---|---|---|---|
-| Claude Opus 5.6 *(recommended)* | $2 / $10 | about $80 ($60–$95) | about $3 |
-| Claude Sonnet 5.6 | $1 / $5 | about $40 ($30–$50) | about $1.50 |
+| The first | 50 | 100 | 300 | 1,000 | 2,000 words |
+|---|---|---|---|---|---|
+| Share of all picks | 3% | 6% | 16% | 45% | 74% |
 
-- **How it is counted:** per word about 2,400 tokens in (its picture 640, its share of the instructions
-  1,600) and 1,300 to 2,200 out (two recipes about 700, the rest thinking), and 15% of the words tried
-  twice. The thinking is a guess, and it is the largest part. **The trial measures it** before the full
-  run.
-- **A limit** is set in the script: it stops at the amount that the user names.
-- Claude Opus 5.6 needs the API account to allow 30 days of data retention. Only words and library
-  drawings are sent.
+So no batch covers much of a game by itself, and most turns will show a recipe by rule.
 
-**What (a) needs from the user:**
-1. An API key from the [Claude Console](https://platform.claude.com/), with about $100 of credit. Some
-   Claude plans include API credit every month (the price page says which).
-2. The key in the file `scripts/recipes/.env` as `ANTHROPIC_API_KEY=…`. Git ignores that file; the key
-   is never committed, printed or put in the extension.
-3. The choice of model, and the most it may cost.
+**Batch 1** is ranks 1 to 53 without *neck* and *hulk* (no drawing) and *ring* (rejected).
 
-**The trial:** 70 drawable words and 30 abstract ones, on a page like §9's. The user decides after it
-whether the rest is made the same way, with the cheaper model, or by (b).
+**Before writing a recipe,** its drawings' closed areas are printed as text:
 
-## 9. The prototype
-`pnpm --filter recipes preview [--words=sun,cat]` writes `scripts/recipes/out/preview.html`
-(gitignored). For each word: today's outline next to the rich picture, the time each takes at Fast and
-Natural, and the skipped fills. Above them, one scene with less and less time.
-- **The recipes:** `scripts/recipes/data/recipes.json`: sun, tree, fish, car, house, apple, cat, boat,
-  snowman, Christmas tree, birthday cake, police car, beach, rain, night, volcano, rainbow, pizza,
-  flower, bee, rocket, island, campfire, lighthouse, ice cream.
-- **Skipped fills in these 25: none.** An area that `rest` finds open isn't counted; one candle flame
-  of the cake stays white that way.
+```
+$ pnpm --filter recipes regions --words=house --first=1
+house: 30 drawings
+  [0] 5641029552177152: 2 closed
+       1   49.3%  box 0.05,0.32 to 0.98,0.99  centroid 0.50,0.67  press 0.50,0.66
+       2   11.8%  box 0.03,0.02 to 0.78,0.33  centroid 0.40,0.21  press 0.38,0.16
+```
+
+- That is each area's rank, its share of the drawing's box, its own box, its centre, and the spot that a
+  press would use. All places are in the drawing's own box, as in `{ x, y }` regions.
+- The areas are the composer's own (`outlineOf`, `closedAreas`), with the ground's line under the
+  drawing. So a printed rank or place is the one that a fill finds. `--ground=none` and `--floats` are for
+  drawings that don't stand on one, `--drawings=0,3` picks drawings.
+
+Then the picture is looked at, and corrected if a colour is in the wrong place.
+
+**Files:** `scripts/recipes/data/recipes/prototype.json` (25) and `batch-1.json` (50). A word may be in one
+of them only.
+
+### 8b. By rule
+`ruleRecipe` in `scripts/recipes/src/rules.ts` makes a recipe from three tables in
+`scripts/recipes/data/`:
+
+1. **`words.json`: category → words.** All 2,548 drawable words: 2,460 in 48 categories, 88 in `none`. The
+   icon sets have categories for 1,758 of the words, but many are as broad as "Objects", and Quick, Draw!
+   and Game Icons have none. The specific ones gave a first guess for 811 of the 1,858 pictures; every
+   picture was then placed by hand.
+2. **`templates.json`: one template per category:** two backgrounds to choose from, the ground, a horizon,
+   whether the subject floats, props and details, and the colours that are usual for the category. The
+   list is in [the report](../reports/categories-m11.md).
+3. **`colours.json`: word → one or two colours,** the main one and that of the smaller areas. Only for
+   obvious ones: a pig is pink. *So far it holds only the 57 words that the categories page shows; the
+   rest comes after the user's review of the templates (T11.4).*
+
+**The rules:**
+- **One colour** goes into every closed area. **Two:** the first into the largest, the second into the
+  others.
+- **No colour of its own:** the category's usual ones (skin for `person` and `body`, yellow for `face`,
+  green for `map`), otherwise white. White has to be filled too: the background's colour comes first, and
+  would show through.
+- **The background** is the category's first colour that the subject doesn't have itself. If it has
+  both, the first.
+- **No tree beside a tree:** a prop with the subject's own picture is left out.
+- **Which drawings:** those whose closed areas cover at least 10% of their box and at least half of what
+  the word's best drawing closes; the library's order, 8 at most.
+- **A colour but no category:** the subject in its colours, on white, with nothing around it.
+
+**What rules can't do:** know which area of a drawing is the beak. Many drawings get a single colour, and
+an unusual drawing can get its two colours the wrong way round.
+
+### 8c. Outline only
+- **Neither category nor colour:** the 88 words in `none`: signs, shapes, words that say an action or
+  a smell. A colour in the table is enough to take a word out of this group.
+- **Words without a drawing:** 1,138. Rules give them nothing. A batch by hand may give one a scene
+  without a subject (§2).
+- **The 3 words on the reject list** get no recipe of either kind, whatever the tables say.
+
+## 9. The pages to look at
+Local files, gitignored. Nothing on them is loaded from the network.
+- **`pnpm --filter recipes preview --batch=1`** writes `scripts/recipes/out/batch-1.html`. For each word:
+  today's outline next to the rich picture, the time each takes at Fast and Natural, and the skipped
+  fills. Without `--batch` it writes all recipes by hand to `preview.html`, which also shows one scene
+  with less and less time; `--words=sun,cat` picks words.
+- **`pnpm --filter recipes categories`** writes `categories.html`: each category with its template, two
+  words drawn by rule, and all of its words. It also writes the list without pictures,
+  `docs/reports/categories-m11.md`, which is committed.
+- **Skipped fills in the 75 recipes and the 96 examples: none.** An area that `rest` finds open isn't
+  counted; one candle flame of the cake stays white that way.
 - **The pictures are what the game would show.** Our canvas (`game-canvas.ts`) was compared with the
-  game's own script, offline in a hidden browser: 40 rounds of random strokes and fills and all 25
-  scenes, without one differing pixel (spec 02 §5a).
+  game's own script, offline in a hidden browser: 40 rounds of random strokes and fills and all 75
+  scenes by hand, without one differing pixel (spec 02 §5a).
 - **Not tried yet:** a live room, with a second player watching (T11.8).
 
 ## 10. In the extension *(not built)*
@@ -291,11 +329,13 @@ Natural, and the skipped fills. Above them, one scene with less and less time.
 
 ## 12. Tests
 - **`packages/shared`:** the palette; the brush's stamps and the fill's rules; areas; every reason that
-  a recipe is refused; slots; the order, the skipped fills, the ground, which drawing, parts and
-  copies; `planSchedule` with numbers and changes.
-- **`scripts/recipes`:** the 25 recipes and the parts book pass the check, name only drawings that
-  exist, and give scenes without a skipped fill, within the time at both speeds; bad recipes are
-  dropped with their reasons; rejected words aren't library words; what the page shows.
+  a recipe is refused; slots, and standing on a wavy ground; the order, the skipped fills, the ground, a
+  hull in the water, which drawing, parts and copies; `planSchedule` with numbers and changes.
+- **`scripts/recipes`:** the prototype's 25 and batch 1's 50 recipes and the parts book pass the check, name
+  only drawings that exist, and give scenes without a skipped fill, within the time at both speeds; the
+  printed areas are those that fills find; every mistake that the tables can have; each rule of §8b;
+  words on the reject list get nothing; the committed report is what the tables say; what the pages
+  show.
 - **Later, with §10 and §11:** the fake page learns to fill; a stop at every kind of step leaves brush
   and black; a gap in a line that only the real canvas has skips the fill; OFF does nothing; the live
   checks.
