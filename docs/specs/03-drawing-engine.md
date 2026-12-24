@@ -26,7 +26,7 @@ Implementation details *(T4.1, 2026-12-20; approved 2026-12-21)*:
   with `marginRatio = 0`.
 - Strokes left with no points are dropped. If `xs` and `ys` differ in length, the extra values are
   ignored. The input isn't changed.
-- *(v1.3, planned)* The lines of the user's own image use a margin of 6% (spec 09 §4).
+- *(v1.3, T10.2)* The lines of the user's own image use a margin of 6% (spec 09 §4).
 
 ## 2a. Two drawings side by side — `fitSideBySide(left, right, canvasW, canvasH, marginRatio = 0.12)`
 *(v1.1, approved 2026-12-22; for Combination turns, spec 07 §6. T8.2.)*

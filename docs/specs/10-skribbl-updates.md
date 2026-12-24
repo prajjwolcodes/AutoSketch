@@ -1,16 +1,19 @@
 # Spec 10 — Resilience to skribbl.io updates
 
-*Status: proposed 2026-12-24 (M10, v1.3), waiting for review. Nothing here is built yet.*
+*Status: approved 2026-12-24 (M10, v1.3); the user moved the daily check (§7a) in from "Later". Nothing
+here is built yet.*
 
 AutoSketch finds its way around skribbl.io's page by selectors (spec 02 §1). When skribbl.io changes
 its markup, they stop matching, and today every copy waits for a new version to get through the
-stores. Two things change that:
+stores. Three things change that:
 - **Served selectors** (§1–4): our API serves the current selectors as data. Copies that are ON pick
   up a fix within about an hour of our push.
 - **A breakage report** (§5–7), off unless the user ticks it: a copy that finds the page changed
   tells us which selectors no longer match.
+- **A daily check of our own** (§7a): a job on GitHub looks at skribbl.io's page and script once a day,
+  and opens an issue when something changed. It needs no user's data.
 
-## Decisions (for review)
+## Decisions (approved 2026-12-24)
 1. **A served set is used only if it is also newer than the built-in one** (§3). The request asked for
    "valid" and "same schema version". Without this third rule, a new version of the extension could go
    back to an older set still in its cache.
@@ -25,6 +28,8 @@ stores. Two things change that:
 6. **Two new limits on what is sent as a word** (§4), so that a wrong selector can't send long pieces
    of the page.
 7. **The new privacy and listing texts are in §8** and go live with the features, not before.
+8. **The daily check looks, it doesn't play:** two requests to skribbl.io a day, no room and no game
+   traffic (§7a).
 
 ## 1. What is served: `GET /api/v1/selectors`
 ```json
@@ -81,6 +86,8 @@ hides the toolbar from the guessers, the extension itself needs an update.
      new values built in.
   3. Commit and push. Vercel deploys it in about half a minute, and copies pick it up (§3).
   4. The next version of the extension has the new values built in.
+  5. Tell the daily check that the new page is known: `pnpm --filter extension check:skribbl --accept`,
+     and commit the file it writes (§7a).
 - **Names stay.** Under one `schema` no name is removed or given another meaning. A set that older
   copies can't read gets its own address, `/api/v2/selectors`, and v1 stays for them.
 
@@ -211,9 +218,52 @@ The newest report comes first, and the text is laid out to be read as it is.
 - `Cache-Control: no-store`. The rate limit covers guessing too.
 - Storing doesn't need the secret; only reading does.
 
+## 7a. The daily check
+Off by default, the report of §5 will be on in few copies. So a job of ours looks too, once a day:
+`.github/workflows/skribbl-check.yml` runs `pnpm --filter extension check:skribbl`.
+
+**What it does**
+1. **Fetches two files:** skribbl.io's home page, and the `game.js` that the page names. Nothing else is
+   asked of skribbl.io, and nothing in the requests says who we are.
+2. **Compares `game.js`** with the SHA-256 in `apps/extension/scripts/skribbl-seen.json`. The file holds
+   the hash and the day it was looked at, never skribbl.io's code (CLAUDE.md).
+3. **Tries every selector of `selectors.ts`,** `SELECTORS` and `LOBBY_SELECTORS`, each imported from
+   there. It opens the two files in a hidden Chrome that can reach nothing else: every other request is
+   blocked, and a stand-in that does nothing takes the place of the socket library. So no room is
+   joined and no game traffic is sent. The script still runs, because it builds a part of the page,
+   such as the toolbar.
+4. **Opens a GitHub issue** if a selector matches nothing, or `game.js` is another one.
+
+*(Tried 2026-12-24.)* 14 of the 15 game selectors and 13 of the 15 lobby ones match this way, in under a
+second, with no connection attempted. The other three can't, and the check leaves them out:
+- `wordChoice`, in both lists, exists only while words are offered. The box they go in (`wordChoices`)
+  is checked, and a change in how the game fills it changes `game.js`;
+- `adFrames` is there only once the ads have loaded, and they are blocked.
+
+`game.js` does change now and then: that day's was from 16 December. A change that breaks nothing
+opens an issue too, because the way the game behaves (spec 02 §3–§7) can change with every selector still
+matching.
+
+**The issue** names the selectors that no longer match, the old and the new hash, the day skribbl.io's
+server gives for the file, and what to do: with a selector missing, the steps of §2; with only the script
+changed, the live tests (`e2e:live`), then `check:skribbl --accept`, which stores the new hash, and a
+commit.
+- **One per change, not one a day.** The issue carries a short fingerprint of what was found. While one
+  with the same fingerprint exists, open or closed, no other is opened.
+- **If skribbl.io can't be reached,** or answers with something else than the two files, the job fails and
+  no issue is opened. GitHub then mails whoever last changed the job's schedule.
+
+**The job:** once a day, not at the full hour, when GitHub's queue is long; and by hand from the Actions
+page. It has GitHub's own token for this repository, with `contents: read` and `issues: write`, and no
+other secret.
+- **It starts once the file is on `main`.**
+- **Cost:** about two minutes a day. A private repository on the free plan has $12 a month included, at
+  $0.006 a minute; this takes about $0.40 of it. Public repositories don't pay.
+- **In a public repository,** GitHub switches scheduled jobs off after 60 days without activity.
+
 ## 8. Privacy page and store listing
-Like spec 09 §8's, these texts go live with the features (T10.9). `test/privacy.test.tsx` checks the
-page against the code's values.
+Like spec 09 §8's, these texts go live with the features (T10.10). `test/privacy.test.tsx` checks the
+page against the code's values. The daily check isn't in them: it has nothing to do with users.
 
 **Privacy page**
 - **"What leaves your browser".** The first sentence becomes: "Only what this list says, and only while
@@ -267,6 +317,8 @@ page against the code's values.
 | `apps/extension/src/background/served-selectors.ts`, `change-report.ts` | §3's fetch, §5's sending |
 | `apps/api/data/selectors.json`, `app/api/v1/selectors/route.ts` | §1 |
 | `apps/api/app/api/v1/report/route.ts`, `lib/reports.ts` | §6, §7 |
+| `.github/workflows/skribbl-check.yml` | §7a: the schedule, the token's rights |
+| `apps/extension/scripts/check-skribbl.ts`, `skribbl-seen.json` | §7a: the check, the known hash |
 
 ## 10. Tests
 - **The check** (`packages/shared`): a good set; each field missing or wrong; each forbidden character;
@@ -287,13 +339,16 @@ page against the code's values.
   wrong one, the right one.
 - **Built extension, hidden Chrome and Edge:** a report reaches a local server, without a CORS question
   before it.
+- **The daily check,** against the fake page and a script of ours, never against skribbl.io:
+  - nothing changed: no issue. A selector gone, another script, both: one issue that says so;
+  - the same change the next day, also with the issue closed: no second one; another change: another one;
+  - the site down, an error page, no `game.js` in the page: the check fails, and no issue;
+  - nothing but the two files is asked for, and no socket is opened;
+  - the selectors left out are exactly the three of §7a;
+  - `--accept` stores the hash and the day, and nothing else.
 - **Mutation checks,** as in every milestone.
 
 ## 11. Later
-- **A daily check of our own.** Off by default, the report will be on in few copies. One automatic visit
-  a day to skribbl.io's home page would notice most changes without any user's data, since 14 of the 15
-  selectors match there (§3). Ten of them are in the page's plain HTML, so even one small request a
-  day, without a browser, would do for those *(both seen 2026-12-24)*.
 - An email when the first report of a day comes in.
 - A hint beside "skribbl.io changed" that reports can be turned on.
 - Reporting a toolbar control that a drawing didn't find.

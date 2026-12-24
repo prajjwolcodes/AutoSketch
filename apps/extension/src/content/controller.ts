@@ -2,13 +2,16 @@
 // switch, and on each of your turns gets a drawing from the background, waits the start delay, plans
 // it to fit the time left and draws it. A Combination-mode word gets one drawing per part, drawn side
 // by side (docs/specs/07-word-choice.md §6). Once it draws, "Draw another" can clear the canvas and
-// draw a different picture (spec 01 "Draw another", T9.2). While you choose a word, the drawable ones
-// are highlighted (spec 07 §3). Everything it does to the page happens between switchOn and
-// switchOff; while OFF it only listens for settings changes.
+// draw a different picture (spec 01 "Draw another", T9.2). For a word with no drawing it can draw an
+// image of yours instead (docs/specs/09-image-fallback.md, T10.3). While you choose a word, the
+// drawable ones are highlighted (spec 07 §3). Everything it does to the page happens between switchOn
+// and switchOff; while OFF it only listens for settings changes.
 import {
+  DEFAULT_IMAGE_DETAIL,
   DEFAULT_SETTINGS,
   fitSideBySide,
   fitStrokes,
+  IMAGE_MARGIN_RATIO,
   isBlankCanvas,
   LATE_START_MIN_SECONDS,
   NEAR_WHITE,
@@ -16,6 +19,7 @@ import {
   planSchedule,
   resolveBrush,
   splitCombination,
+  traceImage,
   type AbortReason,
   type DrawPlan,
   type GetDrawingReply,
@@ -24,11 +28,15 @@ import {
   type QDDrawing,
   type Settings,
   type Status,
+  type Stroke,
 } from "@autosketch/shared";
 import { contain, describeError } from "../contain";
 import { drawPlan } from "../drawing/driver";
 import { canClearCanvas, clearCanvas } from "../drawing/toolbar";
+import { readImage } from "../image/read-image";
 import { createAnotherButton } from "../skribbl/another-button";
+import { createImageDrop } from "../skribbl/image-drop";
+import { createImageNote, type ImageNoteState } from "../skribbl/image-note";
 import { COMBINATION_JOINER, SELECTORS } from "../skribbl/selectors";
 import { createSelfCheck, SKRIBBL_CHANGED_STATUS } from "../skribbl/self-check";
 import { createTurnDetector, readDrawerWord, type Turn } from "../skribbl/turn-detector";
@@ -52,6 +60,8 @@ export type ControllerOptions = {
   watchSettings(listener: (settings: Settings) => void): () => void;
   /** Calls `listener` when the "draw-another" shortcut is pressed in this tab; returns an unsubscribe function. */
   onDrawAnother(listener: () => void): () => void;
+  /** Makes a dropped or pasted image's small copy. Default: the real one; test pages can't read images. */
+  readImage?: typeof readImage;
   /** Default: the global `document`. */
   document?: Document;
   /** Clock in ms for the turn detector, self-check and driver. Default `performance.now()`. */
@@ -67,7 +77,7 @@ export type Controller = {
   stop(): void;
 };
 
-/** One drawing of a turn: the first, or one more after a press of "Draw another". */
+/** One drawing of a turn: the first, one more after a press of "Draw another", or an image's. */
 type Run = {
   abort: AbortController;
   /** Still fetching, waiting the start delay or drawing: the turn's end aborts it. */
@@ -86,12 +96,25 @@ type Offer = {
   next: Run | null;
 };
 
+/** "Drop or paste an image", from the moment it is clear that the word has no drawing (spec 09 §1). */
+type ImageOffer = {
+  /** The newest image, being read or traced. It becomes the turn's run once it is drawn. */
+  next: Run | null;
+  /** The lines of an image that waits for the answer to "Replace your drawing?". */
+  asked: Stroke[] | null;
+  /** An image was drawn this turn, whole or in part. */
+  drawn: boolean;
+};
+
 /** The turn being handled, from `onTurnStarted` to `onTurnEnded`. */
 type ActiveTurn = {
   turn: Turn;
   /** The drawing under way, or the last one. */
   run: Run;
   offer: Offer | null;
+  image: ImageOffer | null;
+  /** The user pressed on the canvas this turn, since AutoSketch last found it blank or cleared it. */
+  userDrew: boolean;
 };
 
 /** The drawings for a turn's word or parts, or the status that says why there are none. */
@@ -114,6 +137,7 @@ export function createController(options: ControllerOptions): Controller {
   const doc = options.document ?? document;
   const now = options.now ?? (() => performance.now());
   const random = options.random ?? Math.random;
+  const makeSmallCopy = options.readImage ?? readImage;
 
   /** The newest settings: read or changed before the switch can be ON. */
   let settings: Readonly<Settings> = DEFAULT_SETTINGS;
@@ -145,14 +169,23 @@ export function createController(options: ControllerOptions): Controller {
     show({ kind: "error", message });
   }
 
-  /** Stops all of the turn's work, a waiting press too, and takes "Draw another" away. */
+  /** Stops all of the turn's work, a waiting press or image too, and takes both offers away. */
   function stopTurn(current: ActiveTurn, reason: unknown): void {
     withdrawAnother(current);
+    withdrawImage(current);
     current.run.working = false;
     current.run.abort.abort(reason);
   }
 
   const button = createAnotherButton({ document: doc, onPress: pressAnother, onError: fail });
+  const note = createImageNote({ document: doc, onAnswer: answerImage, onError: fail });
+  const imageDrop = createImageDrop({
+    document: doc,
+    onImage: takeImage,
+    onNoImage: refuseImage,
+    onHold: note.hold,
+    onError: fail,
+  });
 
   const detector = createTurnDetector({
     document: doc,
@@ -160,7 +193,13 @@ export function createController(options: ControllerOptions): Controller {
     onError: fail,
     // The detector always ends a turn before it starts the next one.
     onTurnStarted(turn) {
-      const current: ActiveTurn = { turn, run: newRun(), offer: null };
+      const current: ActiveTurn = {
+        turn,
+        run: newRun(),
+        offer: null,
+        image: null,
+        userDrew: false,
+      };
       active = current;
       const { signal } = current.run.abort;
       // PRD NFR2: nothing may break the page; an unexpected error ends the turn with its status.
@@ -195,7 +234,10 @@ export function createController(options: ControllerOptions): Controller {
     onError: fail,
     onBroken() {
       broken = true;
-      if (active !== null) withdrawAnother(active);
+      if (active !== null) {
+        withdrawAnother(active);
+        withdrawImage(active);
+      }
       reportStatus(SKRIBBL_CHANGED_STATUS);
     },
     onRecovered() {
@@ -209,13 +251,17 @@ export function createController(options: ControllerOptions): Controller {
    * (fetching, start delay or drawing; spec 01 "userDrew from any active state") stops it. Capture
    * phase on the document, so it runs before the game's own listener on the canvas: the driver
    * releases our pointer inside abort(), and the game then takes the user's press as their stroke.
-   * A "Draw another" still waiting for its drawing is dropped too: it would clear that stroke.
+   * A "Draw another" still waiting for its drawing is dropped too: it would clear that stroke. So is
+   * an image still being read or traced.
    */
-  const onPointerDown = contain((event: Event): void => {
+  const onPointerDown = contain((event: PointerEvent): void => {
     const current = active;
-    if (!event.isTrusted || !settings.stopWhenUserDraws || current === null) return;
+    if (!event.isTrusted || current === null) return;
     if (event.target === null || event.target !== findCanvas()) return;
+    if (event.button === 0) current.userDrew = true;
+    if (!settings.stopWhenUserDraws) return;
     dropPress(current, "user-drew" satisfies AbortReason);
+    if (current.image?.next) setImageAside(current.image);
     if (!current.run.working) return;
     current.run.working = false;
     current.run.abort.abort("user-drew" satisfies AbortReason);
@@ -325,11 +371,13 @@ export function createController(options: ControllerOptions): Controller {
     report(run, { kind: "fetching", word });
     // Spec 07 §6: a Combination word asks for each of its two parts, together.
     const parts = splitCombination(word, COMBINATION_JOINER);
-    if (parts === "malformed") return finish(run, { kind: "no-match", word });
+    if (parts === "malformed") return offerImage(current);
     const words = parts === null ? [word] : [parts.first, parts.second];
     const found = await findDrawings(word, words, false);
     if (signal.aborted) return;
-    if ("kind" in found) return finish(run, found);
+    if ("kind" in found) {
+      return found.kind === "no-match" ? offerImage(current) : finish(run, found);
+    }
 
     report(run, { kind: "drawing", word, progress: 0 });
     const [minDelay, maxDelay] = settings.startDelayMs;
@@ -339,16 +387,24 @@ export function createController(options: ControllerOptions): Controller {
     const canvas = findCanvas();
     if (canvas === null) return skribblChanged(current);
     // Planned after the delay, so the clock reading is the time actually left.
-    const plan = planDrawings(found.drawings, canvas);
+    const plan = planStrokes(fitDrawings(found.drawings, canvas.width, canvas.height));
     if (plan.strokes.length === 0) return finish(run, { kind: "no-time", word });
     offerAnother(current, words, found.choices);
     await draw(current, plan, canvas);
   }
 
-  /** The drawings fitted to the canvas and the time left, with the settings as they are now. */
-  function planDrawings(drawings: readonly QDDrawing[], canvas: HTMLCanvasElement): DrawPlan {
-    const strokes = fitDrawings(drawings, canvas.width, canvas.height);
+  /** The strokes made to fit the time left, with the settings as they are now. */
+  function planStrokes(strokes: Point[][]): DrawPlan {
     return planSchedule(strokes, { secondsLeft: secondsLeft(), speed: settings.speed, random });
+  }
+
+  /** `run` takes the place of the drawing under way, if any, which stops without a status. */
+  function takeOver(current: ActiveTurn, run: Run): void {
+    // The driver releases our pointer inside abort(): a stroke under way would outlive a clear.
+    current.run.working = false;
+    current.run.abort.abort("another");
+    current.run = run;
+    run.working = true;
   }
 
   /** Draws the plan as the turn's current run, and reports how it goes. */
@@ -435,16 +491,125 @@ export function createController(options: ControllerOptions): Controller {
     // Planned before the canvas is cleared, so that it isn't cleared for nothing.
     const canvas = findCanvas();
     if (canvas === null) return skribblChanged(current);
-    const plan = planDrawings(found.drawings, canvas);
+    const plan = planStrokes(fitDrawings(found.drawings, canvas.width, canvas.height));
     if (plan.strokes.length === 0) return noTimeForAnother(offer);
 
-    // The driver releases our pointer inside abort(): a stroke under way would outlive the clear.
-    current.run.working = false;
-    current.run.abort.abort("another");
-    current.run = run;
-    run.working = true;
+    takeOver(current, run);
     // Pixels that can't be read say nothing: the game's own Clear can be trusted then.
     if (!clearCanvas(doc) || isBlank(canvas, NEAR_WHITE) === false) return skribblChanged(current);
+    report(run, { kind: "drawing", word, progress: 0 });
+    await draw(current, plan, canvas);
+  }
+
+  /** The word has no drawing: until the turn ends, the user can give it an image (spec 09 §1). */
+  function offerImage(current: ActiveTurn): void {
+    finish(current.run, { kind: "no-match", word: current.turn.word });
+    if (broken) return;
+    current.image = { next: null, asked: null, drawn: false };
+    imageDrop.start();
+    note.show("offer");
+  }
+
+  function withdrawImage(current: ActiveTurn): void {
+    current.image?.next?.abort.abort("withdrawn");
+    current.image = null;
+    imageDrop.stop();
+    note.hide();
+  }
+
+  /** The newest image is not drawn, or not yet. `why`: what the note says; by default, the offer. */
+  function setImageAside(image: ImageOffer, why?: ImageNoteState): void {
+    image.next?.abort.abort("set aside");
+    image.next = null;
+    image.asked = null;
+    note.show(why ?? (image.drawn ? "another" : "offer"));
+  }
+
+  /** Something other than an image was dropped. Like an image, it takes the place of the last one. */
+  function refuseImage(why: ImageNoteState): void {
+    const image = active?.image ?? null;
+    if (image !== null) setImageAside(image, why);
+  }
+
+  /** An image was dropped or pasted (spec 09 §6). A drawing under way goes on until it is ready. */
+  function takeImage(file: File): void {
+    startImage(async (current, image, run) => {
+      note.show("tracing");
+      const raster = await makeSmallCopy(file, DEFAULT_IMAGE_DETAIL);
+      if (run.abort.signal.aborted) return;
+      if (typeof raster === "string") return setImageAside(image, raster);
+      const lines = traceImage(raster, DEFAULT_IMAGE_DETAIL);
+      if (lines.length === 0) return setImageAside(image, "no-lines");
+      await placeImage(current, image, run, lines);
+    });
+  }
+
+  /** Yes or No to "Replace your drawing?". */
+  function answerImage(yes: boolean): void {
+    const image = active?.image ?? null;
+    const lines = image?.asked ?? null;
+    if (image === null || lines === null) return;
+    if (yes) return startImage((...newest) => placeImage(...newest, lines, true));
+    setImageAside(image);
+  }
+
+  /** Runs `work` for the newest image, which takes the place of one still being read or asked about. */
+  function startImage(
+    work: (current: ActiveTurn, image: ImageOffer, run: Run) => Promise<void>,
+  ): void {
+    const current = active;
+    const image = current?.image ?? null;
+    if (current === null || image === null) return;
+    image.next?.abort.abort("newer image");
+    image.asked = null;
+    const run = newRun();
+    image.next = run;
+    work(current, image, run).catch((error: unknown) => {
+      if (!run.abort.signal.aborted) fail(error);
+    });
+  }
+
+  /**
+   * Spec 09 §6 from step 2: plans the image's lines and looks at the canvas; nothing is touched
+   * before it is clear that they get drawn. `agreed`: the user said that their own drawing may go.
+   */
+  async function placeImage(
+    current: ActiveTurn,
+    image: ImageOffer,
+    run: Run,
+    lines: Stroke[],
+    agreed = false,
+  ): Promise<void> {
+    const { word } = current.turn;
+    if (readDrawerWord(doc) !== word) return; // the turn is over; the detector is about to say so
+    const canvas = findCanvas();
+    if (canvas === null) return skribblChanged(current);
+    const { width, height } = canvas;
+    const plan = planStrokes(fitStrokes({ strokes: lines }, width, height, IMAGE_MARGIN_RATIO));
+    if (plan.strokes.length === 0) return setImageAside(image, "no-time");
+
+    // Pixels that can't be read say nothing: then the canvas is blank until someone draws on it.
+    const everyPixel = { samples: width * height };
+    const blank = isBlank(canvas, NEAR_WHITE, everyPixel) ?? !(current.userDrew || image.drawn);
+    if (!blank) {
+      if (secondsLeft() < LATE_START_MIN_SECONDS) return setImageAside(image, "no-time");
+      if (!canClearCanvas(doc)) return setImageAside(image, "clear-first");
+      const onlyOurs = image.drawn && !current.userDrew;
+      if (!onlyOurs && !agreed) {
+        setImageAside(image, "ask");
+        image.asked = lines;
+        return;
+      }
+    }
+
+    image.next = null;
+    takeOver(current, run);
+    if (!blank && (!clearCanvas(doc) || isBlank(canvas, NEAR_WHITE, everyPixel) === false)) {
+      return skribblChanged(current);
+    }
+    current.userDrew = false;
+    image.drawn = true;
+    note.show("another");
     report(run, { kind: "drawing", word, progress: 0 });
     await draw(current, plan, canvas);
   }
@@ -487,11 +652,16 @@ function fitDrawings(drawings: readonly QDDrawing[], width: number, height: numb
  * Whether the canvas is all white (`isBlankCanvas`; `whiteFrom` is the lowest channel value that
  * counts); null if its pixels can't be read.
  */
-function isBlank(canvas: HTMLCanvasElement, whiteFrom: number): boolean | null {
+function isBlank(
+  canvas: HTMLCanvasElement,
+  whiteFrom: number,
+  options: { samples?: number } = {},
+): boolean | null {
   try {
     const { width, height } = canvas;
     const pixels = canvas.getContext("2d")?.getImageData(0, 0, width, height).data;
-    return pixels === undefined ? null : isBlankCanvas(pixels, width, height, { whiteFrom });
+    if (pixels === undefined) return null;
+    return isBlankCanvas(pixels, width, height, { ...options, whiteFrom });
   } catch {
     return null;
   }

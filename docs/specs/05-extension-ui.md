@@ -209,4 +209,4 @@ it isn't in the page.
 - **Only you see it:** it is in your copy of the page. The other players see the canvas clear and
   the new drawing, as when you press Clear yourself.
 - **If `gameBar` is missing,** there is no button; the shortcut still works.
-- *(v1.3, planned)* For a word with no drawing, a note about images takes this place (spec 09 §2).
+- *(v1.3, T10.3)* For a word with no drawing, a note about images takes this place (spec 09 §2).

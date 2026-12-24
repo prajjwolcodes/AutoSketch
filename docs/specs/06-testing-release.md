@@ -15,6 +15,8 @@
   event log and trusted user input, are listed in `fake-game.ts`).
 - *(v1.1, T8.4)* Have the choose phase of spec 07 §2: the canvas overlay, `offerWords(words,
   { combination })`, `pickWord(i)`, `pickSecond(i)` and `othersChoosing(name)`.
+- *(v1.3, T10.3)* Have a chat box, and an Undo that takes off the last stroke. The user's drops, pastes
+  and clicks come from `user-input.ts` beside it.
 Tests:
 1. Switch OFF → no events dispatched during a turn.
 2. Switch ON → segments recorded; none dropped by the throttle; all inside the canvas.
@@ -25,9 +27,14 @@ Tests:
 7. *(v1.2, T9.2)* "Draw another" → the canvas is cleared once, then only the new drawing is on it;
    mid-drawing too, with the pointer released before the clear. The fake has the bar and the action
    buttons of spec 02 §6a, and its canvas's pixels follow what was drawn and cleared.
+8. *(v1.3, T10.3)* A dropped or pasted image, for a word with no drawing: the list in spec 09 §10.
 
-*(v1.3, planned)* The tests for images are listed in spec 09 §10, those for served selectors and
-reports in spec 10 §10, with what is to be checked by hand.
+**In a real browser** *(v1.3, T10.3)*: `pnpm --filter extension e2e:images` (about 20 s) builds the
+extension and plays spec 09 §10's list on this page in a hidden Chrome, or Edge with
+`E2E_CHANNEL=msedge`: real drops, pastes and clicks. Nothing leaves the computer.
+
+*(v1.3, planned)* The tests for served selectors and reports are listed in spec 10 §10, with what is
+to be checked by hand.
 
 ## 3. Manual end-to-end checklist (before each release)
 Use two Chrome profiles in a **private** skribbl.io room you create.

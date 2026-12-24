@@ -4,9 +4,13 @@ import {
   DEFAULT_SETTINGS,
   fitSideBySide,
   fitStrokes,
+  IMAGE_MARGIN_RATIO,
+  NEAR_WHITE,
   planSchedule,
+  traceImage,
   type TurnDrawing,
   type GetDrawingReply,
+  type Raster,
   type ResolveReply,
   type Settings,
   type Status,
@@ -19,13 +23,21 @@ import {
   type Controller,
   type ControllerOptions,
 } from "../src/content/controller";
+import type { readImage as readImageType } from "../src/image/read-image";
 import { ANOTHER_BUTTON_ID } from "../src/skribbl/another-button";
+import {
+  HELD_ATTRIBUTE,
+  HELD_STYLE_ID,
+  IMAGE_NOTE_ID,
+  IMAGE_NOTE_TEXTS,
+} from "../src/skribbl/image-note";
 import { installPointerCaptureShim, SYNTHETIC_POINTER_ID } from "../src/skribbl/pointer-shim";
 import { SELECTORS } from "../src/skribbl/selectors";
 import { SKRIBBL_CHANGED_STATUS, SELF_CHECK_GRACE_MS } from "../src/skribbl/self-check";
 import { TURN_DEBOUNCE_MS } from "../src/skribbl/turn-detector";
 import { MARK_ATTRIBUTE, STYLE_ID, WORD_CHOICE_DEBOUNCE_MS } from "../src/skribbl/word-choice";
-import { createFakeGame, type FakeGame } from "./fixtures/fake-game";
+import { createFakeGame, type FakeGame, type Point } from "./fixtures/fake-game";
+import { imageFile, sendClick, sendDrag, sendPaste, type Carried } from "./fixtures/user-input";
 
 /** Counts MutationObservers that are observing, so tests can check none run while OFF. */
 class CountingObserver extends MutationObserver {
@@ -84,6 +96,7 @@ let listeners: Set<(settings: Settings) => void>;
 let shortcutListeners: Set<() => void>;
 let getDrawing: Mock<ControllerOptions["getDrawing"]>;
 let resolveWords: Mock<(words: string[]) => Promise<ResolveReply>>;
+let readImage: Mock<typeof readImageType>;
 let controller: Controller;
 
 beforeEach(() => {
@@ -100,6 +113,7 @@ beforeEach(() => {
   shortcutListeners = new Set();
   getDrawing = vi.fn<ControllerOptions["getDrawing"]>(async (word) => matched(word));
   resolveWords = vi.fn(() => Promise.resolve<ResolveReply>({ error: "not in these tests" }));
+  readImage = vi.fn<typeof readImageType>();
   controller = createController({
     getDrawing: (...args) => getDrawing(...args),
     resolveWords: (words) => resolveWords(words),
@@ -116,6 +130,7 @@ beforeEach(() => {
       shortcutListeners.add(listener);
       return () => shortcutListeners.delete(listener);
     },
+    readImage: (...args) => readImage(...args),
     now: Date.now,
     random: () => 0.5,
   });
@@ -1270,6 +1285,848 @@ describe("Draw another (spec 01, T9.2)", () => {
       await wait(0);
       expect(statuses.at(-1)).toEqual({ kind: "error", message: "busy" });
       expect(game.getClears()).toEqual([]);
+    });
+  });
+});
+
+describe("an image for a word with no drawing (spec 09, T10.3)", () => {
+  /** 96 × 72 px: black where `dark` says so, else white. */
+  function picture(dark: (x: number, y: number) => boolean): Raster {
+    const [width, height] = [96, 72];
+    const data = new Uint8ClampedArray(width * height * 4).fill(255);
+    for (let i = 0; i < width * height; i++) {
+      if (dark(i % width, Math.floor(i / width))) data.fill(0, i * 4, i * 4 + 3);
+    }
+    return { width, height, data };
+  }
+  const RING = picture((x, y) => Math.abs(Math.hypot(x - 48, y - 36) - 25) < 1.5);
+  const BOX = picture((x, y) => {
+    const out = Math.max(Math.abs(x - 48) - 30, Math.abs(y - 36) - 20);
+    return out <= 0 && out > -3;
+  });
+  const NOTHING = picture(() => false);
+
+  /** Where the lines of an image belong: fitted to the canvas with spec 09 §4's margin. */
+  const linesOf = (image: Raster) => {
+    const { width, height } = game.canvas;
+    return fitStrokes({ strokes: traceImage(image, "medium") }, width, height, IMAGE_MARGIN_RATIO);
+  };
+  /** What is on the canvas: each stroke's points, as the game took them. */
+  const ink = () => {
+    const strokes = new Map<number, Point[]>();
+    for (const { stroke, from, to } of game.getInk()) {
+      const points = strokes.get(stroke);
+      if (points === undefined) strokes.set(stroke, [from]);
+      else points.push(to);
+    }
+    return [...strokes.values()];
+  };
+
+  const inNote = <T extends Element>(selector: string) =>
+    Array.from(
+      document.getElementById(IMAGE_NOTE_ID)?.shadowRoot?.querySelectorAll<T>(selector) ?? [],
+    );
+  /** Which of spec 09 §1's texts the note says; null without a note. */
+  const says = () => {
+    const text = inNote("[role=status] b")[0]?.textContent;
+    return Object.entries(IMAGE_NOTE_TEXTS).find(([, [first]]) => first === text)?.[0] ?? null;
+  };
+  const answer = (label: "Yes" | "No") => {
+    sendClick(inNote("button").find((b) => b.textContent === label)!);
+    return wait(0);
+  };
+
+  const FILE = imageFile();
+  /** The user drops an image, which the browser reads as `result`. */
+  async function drop(result: Awaited<ReturnType<typeof readImageType>> = RING): Promise<void> {
+    readImage.mockResolvedValueOnce(result);
+    sendDrag("drop", game.canvas, { files: [FILE] });
+    await wait(0);
+  }
+  /** The user drops an image; it is read when the returned function is called. */
+  function dropSlowly(): (result: Raster) => Promise<void> {
+    let read!: (result: Raster) => void;
+    readImage.mockImplementationOnce(() => new Promise((resolve) => (read = resolve)));
+    sendDrag("drop", game.canvas, { files: [FILE] });
+    return async (result) => {
+      read(result);
+      await wait(0);
+    };
+  }
+  /** The user makes a dot on the canvas. */
+  function userDraws(x = 400, y = 300): void {
+    game.userPointerDown(x, y);
+    game.userPointerUp();
+  }
+  const undo = () => document.querySelector<HTMLElement>('[data-action="undo"]')!.click();
+  const clear = () => document.querySelector<HTMLElement>('[data-action="clear"]')!.click();
+  const progress = () => statuses.map((s) => (s.kind === "drawing" ? s.progress : s.kind));
+
+  /** ON, your turn, and no drawing for the word. */
+  async function offered(word = "xylophone", seconds = 80): Promise<void> {
+    stored = { ...ON, ...stored, enabled: true, startDelayMs: ON.startDelayMs };
+    await controller.start();
+    await startTurn(word, seconds);
+    expect(statuses.at(-1)).toEqual({ kind: "no-match", word });
+    expect(says()).toBe("offer");
+    statuses = [];
+  }
+  /** The same with the drawing of an image on the canvas. */
+  async function drawn(image = RING): Promise<void> {
+    await offered();
+    await drop(image);
+    await waitFor("done");
+    expect(ink()).toEqual(linesOf(image));
+    statuses = [];
+  }
+
+  beforeEach(() => {
+    getDrawing.mockImplementation(async (word) => ({
+      matched: false,
+      word,
+      reason: "no-category",
+    }));
+  });
+
+  describe("the offer", () => {
+    it("is there from no-match until the turn ends, then never for a word with a drawing", async () => {
+      await offered();
+      game.endTurn();
+      await wait(0);
+      expect(says()).toBeNull();
+      expect(statuses).toEqual([{ kind: "idle" }]);
+
+      getDrawing.mockImplementation(async (word) => matched(word));
+      await startTurn("cat");
+      await waitFor("done");
+      expect(says()).toBeNull();
+      expect(sendDrag("drop", game.canvas, { files: [FILE] }).event.defaultPrevented).toBe(false);
+      expect(readImage).not.toHaveBeenCalled();
+    });
+
+    it.each<[string, () => Promise<void> | void, Status["kind"]]>([
+      ["an error", () => void getDrawing.mockResolvedValue({ error: "busy" }), "error"],
+      ["your own press while it was looked for", () => userDraws(), "aborted"],
+      ["the turn's end while it was looked for", () => game.endTurn(), "aborted"],
+    ])("not after %s", async (_, happens, kind) => {
+      stored = { ...ON };
+      let reply!: (reply: GetDrawingReply) => void;
+      getDrawing.mockImplementationOnce(() => new Promise((resolve) => (reply = resolve)));
+      await controller.start();
+      await startTurn("xylophone");
+      await happens();
+      reply(await getDrawing("xylophone"));
+      await wait(0);
+      expect(statuses.at(-1)?.kind).toBe(kind);
+      expect(says()).toBeNull();
+    });
+
+    it("not when switched ON too late in the turn", async () => {
+      stubCanvasPixels(0);
+      await controller.start();
+      await startTurn("xylophone");
+      change({ enabled: true });
+      await wait(TURN_DEBOUNCE_MS);
+      expect(statuses.at(-1)).toEqual({ kind: "late-start" });
+      expect(says()).toBeNull();
+    });
+
+    it.each(["eye+baseball bat", "C++"])(
+      "a Combination word (%s) gets one image, across the whole canvas",
+      async (word) => {
+        await offered(word);
+        await drop();
+        await waitFor("done");
+        expect(ink()).toEqual(linesOf(RING));
+        expect(statuses.at(-1)).toEqual({ kind: "done", word });
+      },
+    );
+
+    it("goes away when the switch goes OFF, and with stop()", async () => {
+      await offered();
+      change({ enabled: false });
+      expect(says()).toBeNull();
+      change({ enabled: true });
+      await wait(TURN_DEBOUNCE_MS);
+      expect(says()).toBe("offer"); // the canvas is blank and there is time: the turn starts late
+      controller.stop();
+      expect(says()).toBeNull();
+      expect(sendPaste(document.body, { files: [FILE] }).defaultPrevented).toBe(false);
+    });
+
+    it("goes away while the page isn't as expected, and doesn't open then", async () => {
+      await offered();
+      const read = dropSlowly();
+      clockText().remove();
+      await wait(SELF_CHECK_GRACE_MS + 1_000);
+      expect(statuses.at(-1)).toEqual(SKRIBBL_CHANGED_STATUS);
+      expect(says()).toBeNull();
+      userDraws();
+      await read(RING);
+      expect(says()).toBeNull();
+      expect(ink()).toEqual([[{ x: 400, y: 300 }]]);
+      game.endTurn();
+      await wait(0);
+      game.startMyTurn("theremin", 80);
+      await wait(TURN_DEBOUNCE_MS);
+      expect(getDrawing).toHaveBeenCalledTimes(2);
+      expect(says()).toBeNull();
+    });
+
+    it("stays without the game's bar: there is no note, but an image is drawn", async () => {
+      stored = { ...ON };
+      document.querySelector("#game-bar")!.removeAttribute("id");
+      await controller.start();
+      await startTurn("xylophone");
+      expect(says()).toBeNull();
+      await drop();
+      await waitFor("done");
+      expect(ink()).toEqual(linesOf(RING));
+    });
+  });
+
+  describe("OFF, between turns and without an offer nothing listens", () => {
+    /** Whether the page's own drag and paste handling is left alone. */
+    const untouched = () =>
+      [
+        sendDrag("dragenter", game.canvas, { files: [FILE] }).event,
+        sendDrag("dragover", document.body, { link: "https://example.com" }).event,
+        sendDrag("drop", game.canvas, { files: [FILE] }).event,
+        sendPaste(document.body, { files: [FILE] }),
+      ].every((event) => !event.defaultPrevented);
+
+    it("so drops and pastes are the page's", async () => {
+      await controller.start();
+      await startTurn("xylophone");
+      expect(untouched()).toBe(true); // OFF
+      game.endTurn();
+      change({ ...ON });
+      await wait(TURN_DEBOUNCE_MS);
+      expect(untouched()).toBe(true); // between turns
+      getDrawing.mockImplementationOnce(() => new Promise(() => {}));
+      await startTurn("xylophone");
+      expect(untouched()).toBe(true); // still looking for a drawing
+      game.endTurn();
+      await wait(0);
+      await startTurn("xylophone");
+      expect(untouched()).toBe(false);
+      game.endTurn();
+      await wait(0);
+      expect(untouched()).toBe(true);
+      expect(document.getElementById(HELD_STYLE_ID)).toBeNull();
+    });
+  });
+
+  describe("drops and pastes", () => {
+    it.each<[string, () => Event]>([
+      ["a dropped image", () => sendDrag("drop", document.body, { files: [FILE] }).event],
+      ["a pasted image", () => sendPaste(document.body, { files: [FILE] })],
+    ])("%s is drawn at once: its lines and nothing else", async (_, give) => {
+      await offered();
+      readImage.mockResolvedValueOnce(BOX);
+      expect(give().defaultPrevented).toBe(true);
+      expect(says()).toBe("tracing");
+      expect(statuses).toEqual([]);
+      await wait(0);
+      expect(readImage.mock.calls).toEqual([[FILE, "medium"]]);
+      expect(game.getInk()).toHaveLength(1); // no start delay
+      expect(says()).toBe("another");
+
+      await waitFor("done");
+      const lines = linesOf(BOX);
+      expect(ink()).toEqual(lines);
+      const told = progress();
+      expect(told).toHaveLength(lines.length + 2);
+      expect([told[0], ...told.slice(-2)]).toEqual([0, 1, "done"]);
+      expect(game.getDroppedMoves()).toEqual([]);
+      const { width, height } = game.canvas;
+      for (const { x, y } of ink().flat()) {
+        expect(x >= 0 && x < width && y >= 0 && y < height).toBe(true);
+      }
+      expect(game.getClears()).toEqual([]);
+      expect(game.activePointer()).toBeNull();
+      expect(game.getErrors()).toEqual([]);
+      expect(says()).toBe("another");
+    });
+
+    it("uses the brush and speed of that moment", async () => {
+      await offered();
+      change({ brush: 32, speed: "natural" });
+      await drop();
+      expect(game.getInk().map((s) => s.size)).toEqual([32]);
+      await wait(100);
+      const [, second, third] = game.getInk();
+      expect(third!.time - second!.time).toBeGreaterThanOrEqual(20);
+    });
+
+    it("only the user's own count, not those of the page's scripts", async () => {
+      await offered();
+      const byScript = { trusted: false };
+      sendDrag("dragover", game.canvas, { files: [FILE] }, byScript);
+      sendDrag("drop", game.canvas, { files: [FILE] }, byScript);
+      sendPaste(document.body, { files: [FILE] }, byScript);
+      await wait(0);
+      expect(readImage).not.toHaveBeenCalled();
+      expect(says()).toBe("offer");
+    });
+
+    it.each<[string, Carried]>([
+      ["text", { text: "hello" }],
+      ["text with an image", { files: [FILE], text: "cat.png" }],
+    ])("a paste of %s into the chat box is the chat's", async (_, carried) => {
+      await offered();
+      const chat = document.querySelector("#game-chat input")!;
+      expect(sendPaste(chat, carried).defaultPrevented).toBe(false);
+      expect(says()).toBe("offer");
+      expect(readImage).not.toHaveBeenCalled();
+    });
+
+    it("an image pasted without text is drawn, though the cursor is in the chat box", async () => {
+      await offered();
+      const chat = document.querySelector<HTMLInputElement>("#game-chat input")!;
+      const heard = vi.fn();
+      chat.addEventListener("paste", heard);
+      chat.focus();
+      readImage.mockResolvedValueOnce(RING);
+      expect(sendPaste(chat, { files: [FILE], html: "<img>" }).defaultPrevented).toBe(true);
+      await waitFor("done");
+      expect(ink()).toEqual(linesOf(RING));
+      expect(heard).not.toHaveBeenCalled();
+      expect(chat.value).toBe("");
+      expect(document.activeElement).toBe(chat);
+    });
+
+    it("held over the page: the note says where to drop it, and the canvas is outlined", async () => {
+      await offered();
+      sendDrag("dragenter", document.body, { files: [FILE] });
+      expect(says()).toBe("held");
+      expect(game.canvas.hasAttribute(HELD_ATTRIBUTE)).toBe(true);
+      sendDrag("dragleave", document.body, { files: [FILE] });
+      expect(says()).toBe("offer");
+      sendDrag("dragenter", document.body, { files: [FILE] });
+      await drop();
+      expect(says()).toBe("another");
+      expect(game.canvas.hasAttribute(HELD_ATTRIBUTE)).toBe(false);
+
+      sendDrag("dragenter", document.body, { files: [FILE] });
+      game.endTurn();
+      await wait(0);
+      expect(game.canvas.hasAttribute(HELD_ATTRIBUTE)).toBe(false);
+    });
+
+    it.each<[string, () => Promise<void>]>([
+      ["not-an-image", () => drop("not-an-image")],
+      ["too-big", () => drop("too-big")],
+      ["no-lines", () => drop(NOTHING)],
+      [
+        "not-an-image",
+        async () => {
+          const files = [new File(["hello"], "notes.txt", { type: "text/plain" })];
+          sendDrag("drop", game.canvas, { files });
+        },
+      ],
+      [
+        "only-a-link",
+        async () => void sendDrag("drop", game.canvas, { link: "https://example.com/cat" }),
+      ],
+      [
+        "no-time",
+        () => {
+          clockText().textContent = "0";
+          return drop();
+        },
+      ],
+    ])(
+      "%s: the note says so, nothing is touched, and the next image is drawn",
+      async (why, give) => {
+        await offered();
+        await give();
+        expect(says()).toBe(why);
+        await wait(500);
+        expect(says()).toBe(why);
+        expect(pageEvents()).toEqual([]);
+        expect(statuses).toEqual([]);
+
+        clockText().textContent = "60";
+        await drop();
+        await waitFor("done");
+        expect(ink()).toEqual(linesOf(RING));
+      },
+    );
+
+    it("nothing about the image goes to the background, only the status", async () => {
+      await drawn();
+      await drop("not-an-image");
+      expect(getDrawing.mock.calls).toEqual([["xylophone"]]);
+      expect(resolveWords).not.toHaveBeenCalled();
+      expect(statuses).toEqual([]);
+    });
+
+    it("an unexpected error: the error status, and the offer goes away", async () => {
+      await offered();
+      readImage.mockRejectedValueOnce(new Error("boom"));
+      sendDrag("drop", game.canvas, { files: [FILE] });
+      await wait(0);
+      expect(statuses).toEqual([{ kind: "error", message: "AutoSketch hit an error: boom" }]);
+      expect(says()).toBeNull();
+      expect(pageEvents()).toEqual([]);
+    });
+
+    it.each<[string, () => void]>([
+      ["a brush size", () => document.querySelectorAll(".sizes .size").forEach((s) => s.remove())],
+      ["the canvas", () => game.canvas.remove()],
+    ])("%s is missing: skribbl.io changed, and the offer goes away", async (_, takeAway) => {
+      await offered();
+      const read = dropSlowly();
+      takeAway();
+      await read(RING);
+      expect(statuses.at(-1)).toEqual(SKRIBBL_CHANGED_STATUS);
+      expect(says()).toBeNull();
+      expect(canvasEvents()).toEqual([]);
+    });
+  });
+
+  describe("the newest image wins", () => {
+    it("over one that is still being read", async () => {
+      await offered();
+      const readFirst = dropSlowly();
+      await drop(BOX);
+      await readFirst(RING);
+      await waitFor("done");
+      expect(ink()).toEqual(linesOf(BOX));
+      expect(game.getClears()).toEqual([]);
+    });
+
+    it("over one that is being drawn, which goes on until the new one is ready", async () => {
+      await offered();
+      await drop(RING);
+      await wait(50);
+      const readSecond = dropSlowly();
+      const before = game.getInk().length;
+      expect(says()).toBe("tracing");
+      await wait(100);
+      expect(game.getInk().length).toBeGreaterThan(before);
+      expect(game.activePointer()).toBe(SYNTHETIC_POINTER_ID);
+      statuses = [];
+      await readSecond(BOX);
+      expect(game.getClears()).toEqual([{ time: Date.now(), midStroke: false }]); // released first
+      await waitFor("done");
+      expect(ink()).toEqual(linesOf(BOX));
+      expect(kinds()).not.toContain("aborted");
+    });
+
+    it("an older one that fails later doesn't matter", async () => {
+      await offered();
+      let failFirst!: (error: Error) => void;
+      readImage.mockImplementationOnce(() => new Promise((_, reject) => (failFirst = reject)));
+      sendDrag("drop", game.canvas, { files: [FILE] });
+      await drop(BOX);
+      failFirst(new Error("boom"));
+      await waitFor("done");
+      expect(kinds()).not.toContain("error");
+      expect(ink()).toEqual(linesOf(BOX));
+    });
+
+    it("something else dropped instead takes its place too", async () => {
+      await offered();
+      const readFirst = dropSlowly();
+      sendDrag("drop", game.canvas, { link: "https://example.com/cat" });
+      await readFirst(RING);
+      expect(says()).toBe("only-a-link");
+      expect(pageEvents()).toEqual([]);
+    });
+  });
+
+  describe("what is on the canvas (spec 09 §6)", () => {
+    const events = () => pageEvents().length;
+    /** Something on the canvas that nobody was seen to draw, until it is cleared. */
+    function unseenInk(dark: (x: number, y: number) => boolean): void {
+      const { width, height } = game.canvas;
+      const data = new Uint8ClampedArray(width * height * 4).fill(255);
+      for (let i = 0; i < width * height; i++) {
+        if (dark(i % width, Math.floor(i / width))) data.fill(0, i * 4, i * 4 + 3);
+      }
+      const white = new Uint8ClampedArray(data.length).fill(255);
+      const getImageData = () => ({ data: game.getClears().length === 0 ? data : white });
+      Object.defineProperty(game.canvas, "getContext", { value: () => ({ getImageData }) });
+    }
+
+    it.each([255, NEAR_WHITE])("blank (%d): drawn without a question", async (white) => {
+      await offered();
+      stubCanvasPixels(white); // some browsers change what a page reads a little
+      await drop();
+      expect(says()).toBe("another");
+      expect(game.getClears()).toEqual([]);
+    });
+
+    it.each([
+      ["undone", undo],
+      ["cleared", clear],
+    ])("blank again, your drawing was %s: no question", async (_, takeOff) => {
+      await offered();
+      userDraws();
+      takeOff();
+      await drop();
+      await waitFor("done");
+      expect(ink()).toEqual(linesOf(RING));
+      await drop(BOX); // and what is on it now is AutoSketch's
+      await waitFor("done");
+      expect(ink()).toEqual(linesOf(BOX));
+    });
+
+    it("AutoSketch's drawing: cleared once and replaced, without a question", async () => {
+      await drawn(RING);
+      await drop(BOX);
+      expect(game.getClears()).toEqual([{ time: Date.now(), midStroke: false }]);
+      await waitFor("done");
+      expect(ink()).toEqual(linesOf(BOX));
+      expect(game.getClears()).toHaveLength(1);
+      expect(progress().at(0)).toBe(0);
+      expect(kinds()).not.toContain("aborted");
+    });
+
+    describe("your own drawing", () => {
+      it.each<[string, () => Promise<void> | void]>([
+        ["one dot", () => userDraws()],
+        [
+          "one small dot",
+          () => {
+            document.querySelector<HTMLElement>(".sizes .size")!.click();
+            userDraws(8, 8);
+          },
+        ],
+        [
+          "a stroke on top of AutoSketch's drawing",
+          async () => {
+            await drop(BOX);
+            await waitFor("done");
+            userDraws();
+          },
+        ],
+        [
+          "a stroke that stopped AutoSketch's drawing",
+          async () => {
+            await drop(RING);
+            await wait(100);
+            userDraws();
+          },
+        ],
+        ["a line that nobody was seen to draw", () => unseenInk((_, y) => y >= 298 && y < 302)],
+        ["the thinnest line", () => unseenInk((x, y) => x === y)],
+        ["one pixel", () => unseenInk((x, y) => x === 799 && y === 0)],
+      ])("%s: asks first, and nothing is touched before the answer", async (_, make) => {
+        await offered();
+        await make();
+        const [before, sent, clears] = [ink(), events(), game.getClears().length];
+        statuses = [];
+        await drop(RING);
+        expect(says()).toBe("ask");
+        await wait(1_000);
+        expect(says()).toBe("ask");
+        expect([ink(), events(), game.getClears().length]).toEqual([before, sent, clears]);
+        expect(statuses).toEqual([]);
+
+        await answer("Yes");
+        expect(game.getClears()).toEqual([{ time: Date.now(), midStroke: false }]);
+        expect(says()).toBe("another");
+        await waitFor("done");
+        expect(ink()).toEqual(linesOf(RING));
+        expect(game.getClears()).toHaveLength(1);
+      });
+
+      it("No: the canvas stays, and the next image asks again", async () => {
+        await offered();
+        userDraws();
+        const [before, sent] = [ink(), events()];
+        for (const image of [RING, BOX]) {
+          await drop(image);
+          expect(says()).toBe("ask");
+          await answer("No");
+          expect(says()).toBe("offer"); // what it said before
+        }
+        await wait(1_000);
+        expect([ink(), events(), game.getClears(), statuses]).toEqual([before, sent, [], []]);
+      });
+
+      it("No, when an image was drawn before: another is still welcome", async () => {
+        await drawn(RING);
+        userDraws();
+        await drop(BOX);
+        await answer("No");
+        expect(says()).toBe("another");
+      });
+
+      it("once replaced, what is on the canvas is AutoSketch's", async () => {
+        await offered();
+        userDraws();
+        await drop(RING);
+        await answer("Yes");
+        await waitFor("done");
+        await drop(BOX);
+        expect(says()).toBe("another");
+        await waitFor("done");
+        expect(ink()).toEqual(linesOf(BOX));
+      });
+
+      it("only presses of the primary button draw", async () => {
+        await drawn(RING);
+        const press = new PointerEvent("pointerdown", { button: 2, bubbles: true });
+        Object.defineProperty(press, "isTrusted", { value: true });
+        game.canvas.dispatchEvent(press);
+        await drop(BOX);
+        expect(says()).toBe("another");
+      });
+
+      it("while AutoSketch goes on drawing: that goes on until the answer", async () => {
+        stored = { ...stored, stopWhenUserDraws: false };
+        await offered();
+        await drop(RING);
+        await wait(50);
+        userDraws(); // the game doesn't take it, but it was a press on the canvas
+        await drop(BOX);
+        expect(says()).toBe("ask");
+        const before = game.getInk().length;
+        await wait(100);
+        expect(game.getInk().length).toBeGreaterThan(before);
+        await answer("Yes");
+        await waitFor("done");
+        expect(ink()).toEqual(linesOf(BOX));
+      });
+    });
+
+    describe("the question", () => {
+      async function asked(): Promise<void> {
+        await offered();
+        userDraws();
+        await drop(RING);
+        expect(says()).toBe("ask");
+      }
+
+      it("only real clicks count", async () => {
+        await asked();
+        for (const button of inNote<HTMLElement>("button")) {
+          sendClick(button, { trusted: false });
+          button.click();
+        }
+        await wait(0);
+        expect(says()).toBe("ask");
+        expect(game.getClears()).toEqual([]);
+      });
+
+      it.each<[string, () => void]>([
+        ["the turn", () => game.endTurn()],
+        ["the switch", () => change({ enabled: false })],
+        ["an error", () => listeners.forEach((listener) => listener(null as unknown as Settings))],
+      ])("goes away with %s, and nothing comes of it", async (_, happens) => {
+        await asked();
+        const [yes] = inNote("button");
+        const sent = events();
+        happens();
+        await wait(0);
+        expect(says()).toBeNull();
+        sendClick(yes!);
+        await wait(1_000);
+        expect(events()).toBe(sent);
+        expect(game.getClears()).toEqual([]);
+      });
+
+      it("a newer image takes the place of the one that waits", async () => {
+        await asked();
+        const read = dropSlowly();
+        expect(says()).toBe("tracing");
+        await read(BOX);
+        expect(says()).toBe("ask");
+        await answer("Yes");
+        await waitFor("done");
+        expect(ink()).toEqual(linesOf(BOX));
+        expect(game.getClears()).toHaveLength(1);
+      });
+
+      it("something else dropped takes its place too", async () => {
+        await asked();
+        const [yes] = inNote("button");
+        sendDrag("drop", game.canvas, { link: "https://example.com/cat" });
+        expect(says()).toBe("only-a-link");
+        sendClick(yes!);
+        await wait(0);
+        expect(game.getClears()).toEqual([]);
+      });
+
+      it("stays while you go on drawing", async () => {
+        await asked();
+        userDraws(100, 100);
+        expect(says()).toBe("ask");
+        await answer("Yes");
+        await waitFor("done");
+        expect(ink()).toEqual(linesOf(RING));
+      });
+
+      it("Yes twice is one Yes", async () => {
+        await asked();
+        const [yes] = inNote("button");
+        sendClick(yes!);
+        sendClick(yes!);
+        await wait(0);
+        await waitFor("done");
+        expect(game.getClears()).toHaveLength(1);
+        expect(ink()).toEqual(linesOf(RING));
+      });
+
+      it("Yes with under 10 s left touches nothing; with 10 s it counts", async () => {
+        await asked();
+        const sent = events();
+        clockText().textContent = "9";
+        await answer("Yes");
+        expect(says()).toBe("no-time");
+        expect(events()).toBe(sent);
+        clockText().textContent = "10";
+        await drop(RING);
+        await answer("Yes");
+        expect(game.getClears()).toHaveLength(1);
+      });
+
+      it("Yes after you cleared the canvas yourself: just drawn, also with 9 s left", async () => {
+        await asked();
+        clear();
+        clockText().textContent = "9";
+        await answer("Yes");
+        await waitFor("done");
+        expect(ink()).toEqual(linesOf(RING));
+        expect(game.getClears()).toHaveLength(1); // yours
+      });
+    });
+
+    it.each([
+      ["AutoSketch's drawing", () => drawn(BOX)],
+      [
+        "your own",
+        async () => {
+          await offered();
+          userDraws();
+        },
+      ],
+    ])(
+      "over %s with under 10 s left, or without Clear, nothing is asked or touched",
+      async (_, make) => {
+        await make();
+        const [before, sent] = [ink(), events()];
+        clockText().textContent = "9";
+        await drop(RING);
+        expect(says()).toBe("no-time");
+        clockText().textContent = "10";
+        document.querySelector(".toolbar-group-actions")!.remove();
+        await drop(RING);
+        expect(says()).toBe("clear-first");
+        await wait(500);
+        expect([ink(), events(), game.getClears(), statuses]).toEqual([before, sent, [], []]);
+      },
+    );
+
+    it("blank, neither matters", async () => {
+      await offered();
+      clockText().textContent = "9";
+      document.querySelector(".toolbar-group-actions")!.remove();
+      await drop(RING);
+      await waitFor("done");
+      expect(ink()).toEqual(linesOf(RING));
+    });
+
+    it("Clear doesn't clear: skribbl.io changed, and nothing is drawn over what is there", async () => {
+      await drawn(BOX);
+      const actions = document.querySelector(".toolbar-group-actions")!;
+      actions.append(document.createElement("div"));
+      actions.children[2]!.className = "tool";
+      actions.append(actions.children[1]!); // the second one does nothing now
+      const drawnOn = canvasEvents().length;
+      await drop(RING);
+      await wait(500);
+      expect(statuses).toEqual([SKRIBBL_CHANGED_STATUS]);
+      expect(says()).toBeNull();
+      expect(canvasEvents()).toHaveLength(drawnOn);
+      expect(ink()).toEqual(linesOf(BOX));
+    });
+
+    it.each(["no-context", "throws"] as const)(
+      "pixels that can't be read (%s): blank until AutoSketch or you have drawn",
+      async (pixels) => {
+        stubCanvasPixels(pixels);
+        await offered();
+        await drop(RING);
+        await waitFor("done");
+        expect(game.getClears()).toEqual([]);
+        await drop(BOX);
+        await waitFor("done");
+        expect(game.getClears()).toHaveLength(1);
+        expect(ink()).toEqual(linesOf(BOX));
+        userDraws();
+        await drop(RING);
+        expect(says()).toBe("ask");
+
+        game.endTurn();
+        await wait(0);
+        await startTurn("theremin");
+        userDraws(); // the first thing on it is yours
+        await drop(RING);
+        expect(says()).toBe("ask");
+      },
+    );
+  });
+
+  describe("stopping", () => {
+    it.each<[string, () => void, string | null, Status[]]>([
+      ["the turn's end", () => game.endTurn(), null, [{ kind: "idle" }]],
+      ["the switch", () => change({ enabled: false }), null, [{ kind: "off" }]],
+      ["your own press", () => userDraws(), "offer", []],
+    ])("%s while the image is read: nothing is drawn", async (_, stop, note, reported) => {
+      await offered();
+      const read = dropSlowly();
+      stop();
+      await wait(0);
+      expect(says()).toBe(note);
+      const sent = pageEvents().length;
+      await read(RING);
+      await wait(1_000);
+      expect(pageEvents()).toHaveLength(sent);
+      expect(statuses).toEqual(reported);
+    });
+
+    it("the drawer's word is gone before the detector notices: nothing is drawn", async () => {
+      await offered();
+      const read = dropSlowly();
+      document.querySelector<HTMLElement>("#game")!.style.display = "none"; // not observed
+      await read(RING);
+      expect(pageEvents()).toEqual([]);
+      expect(statuses).toEqual([]);
+    });
+
+    it("with stopWhenUserDraws off, a press leaves the image; it then asks", async () => {
+      stored = { ...stored, stopWhenUserDraws: false };
+      await offered();
+      const read = dropSlowly();
+      userDraws();
+      expect(says()).toBe("tracing");
+      await read(RING);
+      expect(says()).toBe("ask");
+    });
+
+    it.each<[string, () => void, string | null, Status]>([
+      ["the turn's end", () => game.endTurn(), null, { kind: "aborted", reason: "turn-ended" }],
+      ["the switch", () => change({ enabled: false }), null, { kind: "off" }],
+      ["your own press", () => userDraws(), "another", { kind: "aborted", reason: "user-drew" }],
+    ])("%s while it is drawn: stops at once", async (_, stop, note, status) => {
+      await offered();
+      await drop(RING);
+      await wait(100);
+      expect(game.activePointer()).toBe(SYNTHETIC_POINTER_ID);
+      stop();
+      await wait(0);
+      expect(game.activePointer()).toBeNull();
+      const sent = canvasEvents().length;
+      expect(statuses.at(-1)).toEqual(status);
+      expect(says()).toBe(note);
+      await wait(5_000);
+      expect(canvasEvents()).toHaveLength(sent);
+      expect(statuses.at(-1)).toEqual(status);
     });
   });
 });

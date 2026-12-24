@@ -14,7 +14,9 @@
 //
 // Clearing (spec 02 §6a, seen live 2026-12-23): a click on the second action, by anyone's hand,
 // wipes the drawer's canvas at once; a stroke under way goes on after it. The canvas's pixels follow
-// what was drawn and cleared. Undo does nothing here.
+// what was drawn and cleared. Undo, the first action, takes off the last stroke that is on it.
+//
+// The chat box is a plain text field that nobody listens to.
 //
 // The choose phase, from docs/specs/07-word-choice.md §2 (seen live 2026-12-22):
 // - The drawer's offered words are `div.word`s in `.overlay-content .words`, which has class "show";
@@ -103,11 +105,20 @@ export type FakeGameOptions = {
   toolbar?: Partial<ToolbarState>;
   /** Clock in ms for the throttle and the logs. Default performance.now(). */
   now?: () => number;
+  /**
+   * For a real browser (e2e/image-drop.ts): it has its own layout, canvas and pointer capture, so the
+   * stand-ins for them, which happy-dom needs, are left out. The user's input is real there too, so
+   * `canvasRect` and the `user…` helpers are for happy-dom only.
+   */
+  realBrowser?: boolean;
 };
 
 export type FakeGame = {
   canvas: HTMLCanvasElement;
-  /** Make it your turn to draw `word`; the clock counts down from `seconds` and ends the turn at 0. */
+  /**
+   * Make it your turn to draw `word`, on a blank canvas; the clock counts down from `seconds` and ends
+   * the turn at 0.
+   */
   startMyTurn(word: string, seconds: number): void;
   /** End the turn (also between turns: the game re-adds toolbar-hidden on every state change). */
   endTurn(): void;
@@ -118,7 +129,7 @@ export type FakeGame = {
   activePointer(): number | null;
   /** Every brush command so far, cleared ones too. */
   getSegments(): Segment[];
-  /** What is on the canvas: the brush commands since the last clear. */
+  /** What is on the canvas: the brush commands since the last clear, without the undone strokes. */
   getInk(): Segment[];
   getClears(): Clear[];
   getDroppedMoves(): DroppedMove[];
@@ -187,14 +198,17 @@ export function createFakeGame(options: FakeGameOptions = {}): FakeGame {
 
   canvas.width = options.canvasSize?.width ?? 800;
   canvas.height = options.canvasSize?.height ?? 600;
+  const realBrowser = options.realBrowser ?? false;
   let rect: Rect = options.canvasRect ?? { left: 140, top: 96, width: 600, height: 450 };
-  // happy-dom has no layout, so the page's geometry comes from here.
-  canvas.getBoundingClientRect = () => new DOMRect(rect.left, rect.top, rect.width, rect.height);
-  // Nor does it draw: the pixels are painted from the brush commands when they are read.
-  Object.defineProperty(canvas, "getContext", {
-    configurable: true,
-    value: (kind: string) => (kind === "2d" ? { getImageData: readPixels } : null),
-  });
+  if (!realBrowser) {
+    // happy-dom has no layout, so the page's geometry comes from here.
+    canvas.getBoundingClientRect = () => new DOMRect(rect.left, rect.top, rect.width, rect.height);
+    // Nor does it draw: the pixels are painted from the brush commands when they are read.
+    Object.defineProperty(canvas, "getContext", {
+      configurable: true,
+      value: (kind: string) => (kind === "2d" ? { getImageData: readPixels } : null),
+    });
+  }
 
   const toolbar: ToolbarState = {
     tool: "brush",
@@ -203,8 +217,8 @@ export function createFakeGame(options: FakeGameOptions = {}): FakeGame {
     ...options.toolbar,
   };
   const segments: Segment[] = [];
-  /** How many of `segments` the last clear wiped. */
-  let wiped = 0;
+  /** Those of `segments` that are on the canvas. */
+  let ink: Segment[] = [];
   const clears: Clear[] = [];
   const dropped: DroppedMove[] = [];
   const fills: Fill[] = [];
@@ -223,8 +237,10 @@ export function createFakeGame(options: FakeGameOptions = {}): FakeGame {
   // synthetic pointer ids fail without the main-world shim (spec 02 §4). Only the mouse is known.
   const realSetPointerCapture = Element.prototype.setPointerCapture;
   const realReleasePointerCapture = Element.prototype.releasePointerCapture;
-  Element.prototype.setPointerCapture = (pointerId: number) => requireKnownPointer(pointerId);
-  Element.prototype.releasePointerCapture = (pointerId: number) => requireKnownPointer(pointerId);
+  if (!realBrowser) {
+    Element.prototype.setPointerCapture = (pointerId: number) => requireKnownPointer(pointerId);
+    Element.prototype.releasePointerCapture = (pointerId: number) => requireKnownPointer(pointerId);
+  }
 
   function toCanvas(e: MouseEvent): Point {
     const box = canvas.getBoundingClientRect();
@@ -247,14 +263,7 @@ export function createFakeGame(options: FakeGameOptions = {}): FakeGame {
     stroke += 1;
     lastPoint = point;
     // The dot doesn't count as an accepted move for the throttle.
-    segments.push({
-      stroke,
-      from: point,
-      to: point,
-      color: toolbar.color,
-      size: toolbar.size,
-      time: now(),
-    });
+    addSegment(point, point, now());
   });
 
   const onPointerMove = guarded((e: PointerEvent) => {
@@ -266,14 +275,7 @@ export function createFakeGame(options: FakeGameOptions = {}): FakeGame {
       return;
     }
     lastAcceptedMove = time;
-    segments.push({
-      stroke,
-      from: lastPoint,
-      to: point,
-      color: toolbar.color,
-      size: toolbar.size,
-      time,
-    });
+    addSegment(lastPoint, point, time);
     lastPoint = point;
   });
 
@@ -301,9 +303,46 @@ export function createFakeGame(options: FakeGameOptions = {}): FakeGame {
   });
   find<HTMLElement>('[data-action="clear"]').addEventListener("click", () => {
     if (!myTurn) return;
-    wiped = segments.length;
+    ink = [];
     clears.push({ time: now(), midStroke: activePointer !== null });
+    repaint();
   });
+  find<HTMLElement>('[data-action="undo"]').addEventListener("click", () => {
+    const last = ink.at(-1)?.stroke;
+    if (!myTurn || last === undefined) return;
+    ink = ink.filter((segment) => segment.stroke !== last);
+    repaint();
+  });
+  repaint();
+
+  function addSegment(from: Point, to: Point, time: number): void {
+    const segment = { stroke, from, to, color: toolbar.color, size: toolbar.size, time };
+    segments.push(segment);
+    ink.push(segment);
+    if (realBrowser) paint(segment);
+  }
+
+  /** In a real browser: the canvas white, then what is on it. */
+  function repaint(): void {
+    if (!realBrowser) return;
+    const context = canvas.getContext("2d");
+    if (context === null) throw new Error("fake skribbl: no 2D context");
+    context.fillStyle = "#FFF";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    ink.forEach(paint);
+  }
+
+  function paint({ from, to, color, size }: Segment): void {
+    const context = canvas.getContext("2d");
+    if (context === null) return;
+    context.strokeStyle = color;
+    context.lineWidth = size;
+    context.lineCap = "round";
+    context.beginPath();
+    context.moveTo(from.x, from.y);
+    context.lineTo(to.x, to.y);
+    context.stroke();
+  }
 
   /** The whole canvas: white, with a square of the brush's size every half brush along each command. */
   function readPixels(x: number, y: number, width: number, height: number) {
@@ -311,7 +350,7 @@ export function createFakeGame(options: FakeGameOptions = {}): FakeGame {
       throw new Error("fake skribbl: read the whole canvas");
     }
     const data = new Uint8ClampedArray(width * height * 4).fill(255);
-    for (const { from, to, size, color } of segments.slice(wiped)) {
+    for (const { from, to, size, color } of ink) {
       const rgb = (color.match(/\d+/g) ?? []).map(Number);
       const steps = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / (size / 2));
       for (let step = 0; step <= steps; step++) {
@@ -455,6 +494,8 @@ export function createFakeGame(options: FakeGameOptions = {}): FakeGame {
       description.textContent = "DRAW THIS";
       wordText.textContent = word;
       wordText.style.display = "";
+      ink = [];
+      repaint();
       myTurn = true;
       wrapper.classList.remove(HIDDEN_CLASS);
       clockTimer = setInterval(() => {
@@ -505,7 +546,7 @@ export function createFakeGame(options: FakeGameOptions = {}): FakeGame {
     isMyTurn: () => myTurn,
     activePointer: () => activePointer,
     getSegments: () => structuredClone(segments),
-    getInk: () => structuredClone(segments.slice(wiped)),
+    getInk: () => structuredClone(ink),
     getClears: () => structuredClone(clears),
     getDroppedMoves: () => structuredClone(dropped),
     getFills: () => structuredClone(fills),

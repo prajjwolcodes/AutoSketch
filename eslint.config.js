@@ -13,6 +13,7 @@ export default defineConfig(
     "**/next-env.d.ts",
     "**/coverage/",
     "apps/api/public/data/",
+    "apps/extension/e2e/out/",
   ]),
   js.configs.recommended,
   tseslint.configs.recommended,

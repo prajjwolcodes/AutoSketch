@@ -156,9 +156,6 @@ describe("clearing and pixels (spec 02 §6a)", () => {
     for (const x of [100, 200, 300]) expect(pixel(x, 100)).toEqual([230, 40, 30, 255]);
     expect(pixel(200, 110)).toEqual([255, 255, 255, 255]);
 
-    act(ACTION_INDEX.undo); // not modelled: nothing is wiped
-    expect(game.getClears()).toEqual([]);
-    expect(game.getInk()).toHaveLength(2);
     act(ACTION_INDEX.clear);
     expect(game.getClears()).toEqual([{ time: t, midStroke: false }]);
     expect(game.getInk()).toEqual([]);
@@ -168,6 +165,25 @@ describe("clearing and pixels (spec 02 §6a)", () => {
     game.endTurn();
     act(ACTION_INDEX.clear);
     expect(game.getClears()).toHaveLength(1);
+  });
+
+  it("Undo takes off the last stroke that is on the canvas, only on your turn", () => {
+    setup();
+    game.startMyTurn("cat", 80);
+    for (const y of [100, 200, 300]) stroke([[100, y]]);
+    const inkAt = () => game.getInk().map(({ from }) => from.y);
+    act(ACTION_INDEX.undo);
+    expect(inkAt()).toEqual([100, 200]);
+    expect(pixel(100, 300)).toEqual([255, 255, 255, 255]);
+    act(ACTION_INDEX.undo);
+    expect(inkAt()).toEqual([100]);
+    expect(game.getSegments()).toHaveLength(3);
+    expect(game.getClears()).toEqual([]);
+    game.endTurn();
+    act(ACTION_INDEX.undo);
+    expect(inkAt()).toEqual([100]);
+    game.startMyTurn("dog", 80); // a turn starts on a blank canvas
+    expect(inkAt()).toEqual([]);
   });
 
   it("a stroke under way goes on after a clear", () => {

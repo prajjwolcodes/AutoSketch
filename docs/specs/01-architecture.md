@@ -76,7 +76,7 @@ OFF ──enable──▶ IDLE ──myTurnDetected(word)──▶ FETCHING ─�
   ("Not enough time to draw 'X'"), nothing is drawn until the turn ends, then IDLE.
 - Leaving any active state cancels in-flight work with one `AbortController` per turn.
 - A turn is identified by (word + time the turn started) so the same word in two turns draws twice.
-- *(v1.3, planned)* In NO_MATCH, an image that the user drops or pastes is drawn (spec 09 §6).
+- *(v1.3, T10.3)* In NO_MATCH, an image that the user drops or pastes is drawn (spec 09 §6).
 
 ### Switched ON mid-turn (`lateStart`, spec 02 §2)
 When the turn detector reports a turn with `lateStart: true`, draw it only if **both** hold:

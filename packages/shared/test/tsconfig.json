@@ -1,0 +1,9 @@
+{
+  // The tests that read files, and the script that draws the test images: these run in Node only.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "allowImportingTsExtensions": true
+  },
+  "include": ["."]
+}
