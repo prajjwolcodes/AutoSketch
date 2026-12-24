@@ -121,6 +121,7 @@ pnpm --filter extension e2e:live      # one real turn on skribbl.io in a private
 pnpm --filter extension e2e:v11       # v1.1's live check: marks, icon and Combination turns (needs an API with icons)
 pnpm --filter extension e2e:v12       # v1.2's live check: "Draw another" (needs an API with v1.2's icons)
 pnpm --filter extension e2e:images    # dropped and pasted images, on a fake page in a hidden Chrome
+pnpm --filter extension check:skribbl # is skribbl.io still the page AutoSketch knows? (GitHub runs it daily)
 pnpm --filter icons coverage          # how many skribbl.io words can be drawn (docs/reports/)
 pnpm --filter icons review            # review icon matches at http://127.0.0.1:3200 (writes review/deny.json)
 pnpm --filter icons preview           # the same page as a file, scripts/icons/out/preview.html

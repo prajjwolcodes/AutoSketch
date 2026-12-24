@@ -1,7 +1,7 @@
 # Spec 10 — Resilience to skribbl.io updates
 
-*Status: approved 2026-12-24 (M10, v1.3); the user moved the daily check (§7a) in from "Later". Nothing
-here is built yet.*
+*Status: approved 2026-12-24 (M10, v1.3); the user moved the daily check (§7a) in from "Later".
+**Built:** the daily check (T10.9). **Not yet:** the served selectors and the report (T10.5–T10.8).*
 
 AutoSketch finds its way around skribbl.io's page by selectors (spec 02 §1). When skribbl.io changes
 its markup, they stop matching, and today every copy waits for a new version to get through the
@@ -228,14 +228,14 @@ Off by default, the report of §5 will be on in few copies. So a job of ours loo
 2. **Compares `game.js`** with the SHA-256 in `apps/extension/scripts/skribbl-seen.json`. The file holds
    the hash and the day it was looked at, never skribbl.io's code (CLAUDE.md).
 3. **Tries every selector of `selectors.ts`,** `SELECTORS` and `LOBBY_SELECTORS`, each imported from
-   there. It opens the two files in a hidden Chrome that can reach nothing else: every other request is
-   blocked, and a stand-in that does nothing takes the place of the socket library. So no room is
-   joined and no game traffic is sent. The script still runs, because it builds a part of the page,
-   such as the toolbar.
+   there. It opens the two files in a hidden Chrome that can reach nothing else (below), and a stand-in
+   that does nothing takes the place of the socket library. So no room is joined and no game traffic is
+   sent. The script still runs, because it builds a part of the page, such as the toolbar.
 4. **Opens a GitHub issue** if a selector matches nothing, or `game.js` is another one.
 
-*(Tried 2026-12-24.)* 14 of the 15 game selectors and 13 of the 15 lobby ones match this way, in under a
-second, with no connection attempted. The other three can't, and the check leaves them out:
+*(Tried 2026-12-24.)* 14 of the 15 game selectors and 13 of the 15 lobby ones match this way, with no
+connection attempted; the whole check takes about 3 seconds. The other three can't, and the check leaves
+them out:
 - `wordChoice`, in both lists, exists only while words are offered. The box they go in (`wordChoices`)
   is checked, and a change in how the game fills it changes `game.js`;
 - `adFrames` is there only once the ads have loaded, and they are blocked.
@@ -244,18 +244,31 @@ second, with no connection attempted. The other three can't, and the check leave
 opens an issue too, because the way the game behaves (spec 02 §3–§7) can change with every selector still
 matching.
 
+**How Chrome is shut in.** Every request but the two files is blocked. That alone isn't enough: a page
+could still open a connection without a request, or send WebRTC packets *(measured 2026-12-24)*. So
+Chrome is also started so that it finds no address, and so that WebRTC may not send past that; then
+nothing gets out. Its sandbox is on, which Playwright leaves off otherwise, because the script isn't ours.
+
 **The issue** names the selectors that no longer match, the old and the new hash, the day skribbl.io's
-server gives for the file, and what to do: with a selector missing, the steps of §2; with only the script
-changed, the live tests (`e2e:live`), then `check:skribbl --accept`, which stores the new hash, and a
-commit.
+server gives for the file, and what to do: with a selector missing, find the new markup, change it as in
+§2 and release a new version (from T10.5 on a push is enough, §2); with only the script changed, the live
+tests (`e2e:live`), then `check:skribbl --accept`, which stores the new hash, and a commit. No other text
+of skribbl.io's gets into it.
 - **One per change, not one a day.** The issue carries a short fingerprint of what was found. While one
   with the same fingerprint exists, open or closed, no other is opened.
 - **If skribbl.io can't be reached,** or answers with something else than the two files, the job fails and
   no issue is opened. GitHub then mails whoever last changed the job's schedule.
 
+**Where to see the result:** on GitHub, "Actions", "skribbl.io check", the newest run. Its page says
+"Nothing changed on skribbl.io" or links the issue. **Green** means that the check was done, also when it
+found something: then the issue tells. **Red** means that it couldn't be done, and the page says why.
+On a computer of ours, `pnpm --filter extension check:skribbl` does the same, but shows a change instead
+of opening an issue.
+
 **The job:** once a day, not at the full hour, when GitHub's queue is long; and by hand from the Actions
 page. It has GitHub's own token for this repository, with `contents: read` and `issues: write`, and no
-other secret.
+other secret. Chrome doesn't get the token. The job uses only GitHub's own steps, each fixed to one commit,
+and runs no package's install script.
 - **It starts once the file is on `main`.**
 - **Cost:** about two minutes a day. A private repository on the free plan has $12 a month included, at
   $0.006 a minute; this takes about $0.40 of it. Public repositories don't pay.
@@ -318,7 +331,9 @@ page against the code's values. The daily check isn't in them: it has nothing to
 | `apps/api/data/selectors.json`, `app/api/v1/selectors/route.ts` | §1 |
 | `apps/api/app/api/v1/report/route.ts`, `lib/reports.ts` | §6, §7 |
 | `.github/workflows/skribbl-check.yml` | §7a: the schedule, the token's rights |
-| `apps/extension/scripts/check-skribbl.ts`, `skribbl-seen.json` | §7a: the check, the known hash |
+| `apps/extension/scripts/check-skribbl.ts` | §7a: the command, `pnpm --filter extension check:skribbl` |
+| `apps/extension/scripts/skribbl-check.ts`, `skribbl-browser.ts` | what it fetches, compares and reports; the hidden Chrome |
+| `apps/extension/scripts/skribbl-seen.json` | the known hash, and the day it was looked at |
 
 ## 10. Tests
 - **The check** (`packages/shared`): a good set; each field missing or wrong; each forbidden character;
@@ -339,11 +354,13 @@ page against the code's values. The daily check isn't in them: it has nothing to
   wrong one, the right one.
 - **Built extension, hidden Chrome and Edge:** a report reaches a local server, without a CORS question
   before it.
-- **The daily check,** against the fake page and a script of ours, never against skribbl.io:
+- **The daily check,** against the fake page and a script of ours, never against skribbl.io (Vitest; the
+  browser part with `pnpm --filter extension e2e:check-skribbl`):
   - nothing changed: no issue. A selector gone, another script, both: one issue that says so;
   - the same change the next day, also with the issue closed: no second one; another change: another one;
   - the site down, an error page, no `game.js` in the page: the check fails, and no issue;
-  - nothing but the two files is asked for, and no socket is opened;
+  - nothing but the two files is asked for, and no socket is opened. In the hidden Chrome, a script that
+    tries to reach out in 16 ways isn't heard by a listener on the same computer;
   - the selectors left out are exactly the three of §7a;
   - `--accept` stores the hash and the day, and nothing else.
 - **Mutation checks,** as in every milestone.

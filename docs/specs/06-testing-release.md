@@ -32,7 +32,8 @@ Tests:
 **In a real browser** *(v1.3, T10.3)*: `pnpm --filter extension e2e:images` (about 20 s) builds the
 extension and plays spec 09 §10's list on this page in a hidden Chrome, or Edge with
 `E2E_CHANNEL=msedge`: real drops, pastes and clicks, and the popup's slider moved with the keyboard *(T10.4)*. Nothing leaves
-the computer.
+the computer. *(T10.9)* `pnpm --filter extension e2e:check-skribbl` (about 5 s) tries the browser part of
+the daily check (spec 10 §7a) on a page and a script of ours.
 
 *(v1.3, planned)* The tests for served selectors and reports are listed in spec 10 §10, with what is
 to be checked by hand.

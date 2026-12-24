@@ -2,8 +2,9 @@
 
 Observed from skribbl.io's client script `https://skribbl.io/js/game.js` on 2026-12-18.
 This describes behavior only. **Do not copy their code.** Re-verify against the live site at the
-start of M3 and whenever the self-check fails. Points marked *(confirmed from code)* were re-checked
-against the game's code on 2026-12-19 after the fake page (spec 06 §2) had to pick a reading.
+start of M3, whenever the self-check fails, and when the daily check (spec 10 §7a) opens an issue.
+Points marked *(confirmed from code)* were re-checked against the game's code on 2026-12-19 after the
+fake page (spec 06 §2) had to pick a reading.
 Points marked *(seen live 2026-12-21)* were checked on the live site by the smoke test
 (`apps/extension/e2e/live-smoke.ts`, T3.1: two players in a private room, Chrome 159).
 
@@ -37,6 +38,9 @@ the smoke test's click.
 
 *(v1.3, planned)* These selectors, and the game constants beside them in `selectors.ts`, can then be
 updated from our API between two versions of the extension (spec 10).
+
+*(v1.3, T10.9)* A job on GitHub tries every selector of this section and §9 on skribbl.io's page once a
+day, but for the three it can't find there, and tells us when `game.js` is another one (spec 10 §7a).
 
 ## 2. Turn detection
 "My turn to draw" is true when **all** hold:

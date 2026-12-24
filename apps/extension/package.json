@@ -11,11 +11,13 @@
     "zip:edge": "wxt zip -b edge",
     "zip:store": "node scripts/zip-store.ts",
     "check:build": "wxt build && wxt build -b edge && node scripts/check-build.ts",
+    "check:skribbl": "node scripts/check-skribbl.ts",
     "test": "vitest run --passWithNoTests",
     "e2e:live": "wxt build && node e2e/live-smoke.ts",
     "e2e:v11": "wxt build && node e2e/live-v11.ts",
     "e2e:v12": "wxt build && node e2e/live-v12.ts",
     "e2e:images": "node e2e/image-drop.ts",
+    "e2e:check-skribbl": "node e2e/check-skribbl.ts",
     "typecheck": "tsc --noEmit",
     "postinstall": "wxt prepare",
     "icons": "node scripts/make-icons.ts"

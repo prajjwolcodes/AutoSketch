@@ -1,0 +1,37 @@
+# Does skribbl.io still look the way AutoSketch knows it? If not, this opens an issue
+# (docs/specs/10-skribbl-updates.md §7a). The result of each run is on its page, under "Actions".
+name: skribbl.io check
+
+on:
+  schedule:
+    # Once a day (UTC). Not at the full hour, when GitHub's queue is long.
+    - cron: "23 5 * * *"
+  # By hand: Actions, "skribbl.io check", "Run workflow".
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+# One run at a time, so that two can't open the same issue.
+concurrency: skribbl-check
+
+jobs:
+  check:
+    # Has Google Chrome.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # pnpm in the version that package.json names.
+      - run: corepack enable
+      # The check needs no package's install script.
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter extension...
+      - run: pnpm --filter extension check:skribbl
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
