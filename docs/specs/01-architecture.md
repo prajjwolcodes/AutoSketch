@@ -48,6 +48,9 @@ type Status =
 // background → content, in the tab the shortcut was pressed in (tabs.sendMessage)
 { type: "DRAW_ANOTHER" }   // v1.2, no reply
 ```
+*(v1.3, planned)* Two settings, `imageDetail` (spec 09 §7) and `reportChanges` (spec 10 §5), and two
+messages from the content script, `REFRESH_SELECTORS` (spec 10 §3) and `PAGE_CHANGED` (spec 10 §5).
+
 Settings live in `chrome.storage.sync` under key `settings`. Every context listens to
 `chrome.storage.onChanged`; nothing caches settings without listening for changes.
 *(T5.1, 2026-12-22.)* The code is `apps/extension/src/settings.ts`:
@@ -73,6 +76,7 @@ OFF ──enable──▶ IDLE ──myTurnDetected(word)──▶ FETCHING ─�
   ("Not enough time to draw 'X'"), nothing is drawn until the turn ends, then IDLE.
 - Leaving any active state cancels in-flight work with one `AbortController` per turn.
 - A turn is identified by (word + time the turn started) so the same word in two turns draws twice.
+- *(v1.3, planned)* In NO_MATCH, an image that the user drops or pastes is drawn (spec 09 §6).
 
 ### Switched ON mid-turn (`lateStart`, spec 02 §2)
 When the turn detector reports a turn with `lateStart: true`, draw it only if **both** hold:

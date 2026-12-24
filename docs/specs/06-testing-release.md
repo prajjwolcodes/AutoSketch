@@ -26,6 +26,9 @@ Tests:
    mid-drawing too, with the pointer released before the clear. The fake has the bar and the action
    buttons of spec 02 §6a, and its canvas's pixels follow what was drawn and cleared.
 
+*(v1.3, planned)* The tests for images are listed in spec 09 §10, those for served selectors and
+reports in spec 10 §10, with what is to be checked by hand.
+
 ## 3. Manual end-to-end checklist (before each release)
 Use two Chrome profiles in a **private** skribbl.io room you create.
 - [ ] Load unpacked build; switch defaults OFF; badge empty.

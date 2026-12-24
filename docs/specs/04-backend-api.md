@@ -6,6 +6,10 @@
 - The icon source: its data and pipeline are in spec 08. The resolution order with icons and the
   responses' `source` and `set` fields are in §3 and §4 here since T8.9 (2026-12-23).
 
+*v1.3 (M10, planned):* `GET /api/v1/selectors` (spec 10 §1), `POST` and `GET /api/v1/report` with the
+environment variable `REPORTS_SECRET` (spec 10 §6–7), and new texts for `/privacy` (spec 09 §8, spec 10
+§8). The tracing of images happens in the browser; the API has no part in it.
+
 ## 1. Data source
 Google Quick, Draw! dataset, simplified ndjson (one file per category, 345 categories):
 `https://storage.googleapis.com/quickdraw_dataset/full/simplified/<category>.ndjson`

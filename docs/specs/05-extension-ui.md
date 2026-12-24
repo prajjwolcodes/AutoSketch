@@ -113,6 +113,9 @@ hidden while the list is empty).
   licence asks for that, and how many of their icons are used: "Icons made by Delapouite (1,945),
   Lorc (1,387), …" (spec 08 §6).
 
+*v1.3 (M10, planned):* a slider "Image detail" (spec 09 §7), a checkbox for the breakage report (spec 10
+§5), and a longer `no-match` text that offers to draw an image (spec 09 §1).
+
 Plain TypeScript + CSS is enough; no UI framework needed. Must be keyboard-accessible
 (switch is a `<button role="switch" aria-checked>`).
 
@@ -206,3 +209,4 @@ it isn't in the page.
 - **Only you see it:** it is in your copy of the page. The other players see the canvas clear and
   the new drawing, as when you press Clear yourself.
 - **If `gameBar` is missing,** there is no button; the shortcut still works.
+- *(v1.3, planned)* For a word with no drawing, a note about images takes this place (spec 09 §2).

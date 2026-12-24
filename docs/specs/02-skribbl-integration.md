@@ -35,6 +35,9 @@ it *(seen live 2026-12-22, §6)*.
 2026-12-22 (spec 07 §2). `LOBBY_SELECTORS.wordChoice` (§9) is the same element, written shorter, for
 the smoke test's click.
 
+*(v1.3, planned)* These selectors, and the game constants beside them in `selectors.ts`, can then be
+updated from our API between two versions of the extension (spec 10).
+
 ## 2. Turn detection
 "My turn to draw" is true when **all** hold:
 1. `gameRoot` is displayed.
@@ -252,6 +255,8 @@ Behavior (`apps/extension/src/skribbl/self-check.ts`, T3.5; approved 2026-12-19,
 - It reports once per spell. When nothing is missing any more, or `gameRoot` is hidden (left the
   room), it reports recovery once, and the status goes back to `idle`. Stopping forgets everything
   without reporting recovery.
+- *(v1.3, planned)* Before the error shows, the other selector set is tried. While it shows, a newer
+  set is asked for, and a copy whose user agreed to it sends a report (spec 10 §3, §5).
 
 ## 9. Lobby (live smoke test only)
 Observed on the live site on 2026-12-21 (T3.1). The extension never uses these: it acts only during
