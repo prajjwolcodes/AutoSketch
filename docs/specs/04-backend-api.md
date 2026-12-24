@@ -10,6 +10,9 @@
 environment variable `REPORTS_SECRET` (spec 10 §6–7), and new texts for `/privacy` (spec 09 §8, spec 10
 §8). The tracing of images happens in the browser; the API has no part in it.
 
+*M11 (proposed):* `scene=1` on `/api/v1/drawing` and `/api/v1/resolve`, for a word's scene recipes
+(spec 11 §11).
+
 ## 1. Data source
 Google Quick, Draw! dataset, simplified ndjson (one file per category, 345 categories):
 `https://storage.googleapis.com/quickdraw_dataset/full/simplified/<category>.ndjson`

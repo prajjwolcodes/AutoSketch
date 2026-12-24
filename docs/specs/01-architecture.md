@@ -11,6 +11,9 @@
 | API | `apps/api/` | Vercel | Word → category resolution, serve drawings |
 | Data pipeline | `scripts/quickdraw/` | Dev machine / CI | Build `apps/api/public/data/` |
 
+*(M11, proposed)* Rich drawings: the background worker composes a word's scene from its recipe, and the
+content script draws it with colors and fills (spec 11 §10).
+
 ## Why the API fetch happens in the background worker
 Content scripts are subject to the page's CORS context. The background worker fetches with the
 extension's host permission for the API origin, so the API only needs to allow requests from the

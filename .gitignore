@@ -11,6 +11,8 @@ coverage/
 scripts/quickdraw/out/
 # Icon previews, coverage output and the downloaded word list (pnpm --filter icons ...)
 scripts/icons/out/
+# Rich drawings, preview page (pnpm --filter recipes preview)
+scripts/recipes/out/
 
 # Env files (keep the example)
 .env

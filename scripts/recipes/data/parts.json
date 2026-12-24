@@ -1,0 +1,406 @@
+{
+  "sun": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Yellow"
+      }
+    ],
+    "drawings": ["4929864719138816", "5435169081131008", "5088018568314880"]
+  },
+  "cloud": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "White"
+      }
+    ],
+    "drawings": ["4815579514929152", "4714502631194624", "6032508707667968"]
+  },
+  "tree": {
+    "fills": [
+      {
+        "region": {
+          "x": 0.5,
+          "y": 0.25
+        },
+        "colour": "Green"
+      },
+      {
+        "region": {
+          "x": 0.5,
+          "y": 0.85
+        },
+        "colour": "Brown"
+      }
+    ],
+    "drawings": ["6320939316805632", "5631430765838336"]
+  },
+  "flower": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      },
+      {
+        "region": "2nd",
+        "colour": "Yellow"
+      }
+    ],
+    "drawings": ["6585362468044800", "5605133100515328"]
+  },
+  "palm tree": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Green"
+      },
+      {
+        "region": "2nd",
+        "colour": "Brown"
+      },
+      {
+        "region": "rest",
+        "colour": "Green"
+      }
+    ],
+    "drawings": ["5652886560178176"]
+  },
+  "star": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Yellow"
+      }
+    ],
+    "drawings": ["6689433766068224", "5116274218631168"]
+  },
+  "moon": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Yellow"
+      }
+    ],
+    "drawings": ["5909027336749056", "5593210757840896", "6333635588259840"]
+  },
+  "bird": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      },
+      {
+        "region": "rest",
+        "colour": "Yellow"
+      }
+    ],
+    "drawings": ["5358132349894656", "5263099605024768"]
+  },
+  "butterfly": {
+    "fills": [
+      {
+        "region": "3rd",
+        "colour": "Black"
+      },
+      {
+        "region": "rest",
+        "colour": "Purple"
+      }
+    ],
+    "drawings": ["6508575767658496", "5655399099269120"]
+  },
+  "umbrella": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      }
+    ],
+    "drawings": ["5318159861022720", "6674354068783104"]
+  },
+  "mountain": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "White"
+      },
+      {
+        "region": {
+          "x": 0.5,
+          "y": 0.75
+        },
+        "colour": "Gray"
+      }
+    ],
+    "drawings": ["5092713336668160", "4834438582108160"]
+  },
+  "crab": {
+    "fills": [
+      {
+        "region": "rest",
+        "colour": "Red"
+      }
+    ],
+    "drawings": ["4633231494217728", "5080573561274368"]
+  },
+  "gift": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      },
+      {
+        "region": "2nd",
+        "colour": "Red"
+      },
+      {
+        "region": "rest",
+        "colour": "Yellow"
+      }
+    ],
+    "drawings": ["tabler:gift"]
+  },
+  "balloon": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      }
+    ],
+    "drawings": ["tabler:balloon"]
+  },
+  "siren": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      },
+      {
+        "region": "rest",
+        "colour": "Seablue"
+      }
+    ],
+    "drawings": ["lucide:siren"]
+  },
+  "planet": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Orange"
+      },
+      {
+        "region": "rest",
+        "colour": "Dark Yellow"
+      }
+    ],
+    "drawings": ["tabler:planet"]
+  },
+  "tent": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Orange"
+      },
+      {
+        "region": "2nd",
+        "colour": "Yellow"
+      }
+    ],
+    "drawings": ["5957420801064960", "5298232924045312"]
+  },
+  "christmas tree": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Dark Green"
+      },
+      {
+        "region": "2nd",
+        "colour": "Brown"
+      }
+    ],
+    "drawings": ["tabler:christmas-tree"]
+  },
+  "top hat": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Black"
+      },
+      {
+        "region": "rest",
+        "colour": "Red"
+      }
+    ],
+    "drawings": ["fluent-emoji-high-contrast:top-hat"]
+  },
+  "carrot": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Orange"
+      }
+    ],
+    "drawings": ["5963733262139392"]
+  },
+  "algae": {
+    "fills": [
+      {
+        "region": "rest",
+        "colour": "Dark Green"
+      }
+    ],
+    "drawings": ["game-icons:algae"]
+  },
+  "bubbles": {
+    "fills": [
+      {
+        "region": "rest",
+        "colour": "White"
+      }
+    ],
+    "drawings": ["lucide:bubbles"]
+  },
+  "yarn": {
+    "fills": [
+      {
+        "region": "rest",
+        "colour": "Pink"
+      }
+    ],
+    "drawings": ["tabler:yarn"]
+  },
+  "mushroom": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      },
+      {
+        "region": "2nd",
+        "colour": "White"
+      }
+    ],
+    "drawings": ["5977794745991168", "4520160259997696"]
+  },
+  "beach ball": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "White"
+      },
+      {
+        "region": "2nd",
+        "colour": "Red"
+      },
+      {
+        "region": "3rd",
+        "colour": "Yellow"
+      }
+    ],
+    "drawings": ["lucide:beach-ball"]
+  },
+  "skyscraper": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Light Gray"
+      }
+    ],
+    "drawings": ["6414212983160832", "6144932307795968", "6265236879310848"]
+  },
+  "window": {
+    "fills": [
+      {
+        "region": "rest",
+        "colour": "Skyblue"
+      }
+    ],
+    "drawings": ["tabler:window"]
+  },
+  "door": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Brown"
+      }
+    ],
+    "drawings": ["5795075600678912", "5772200684552192"]
+  },
+  "tomato": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      },
+      {
+        "region": "rest",
+        "colour": "Green"
+      }
+    ],
+    "drawings": ["game-icons:tomato"]
+  },
+  "cheese": {
+    "fills": [
+      {
+        "region": "rest",
+        "colour": "Yellow"
+      }
+    ],
+    "drawings": ["tabler:cheese"]
+  },
+  "cherry": {
+    "fills": [
+      {
+        "region": "rest",
+        "colour": "Red"
+      }
+    ],
+    "drawings": ["lucide:cherry"]
+  },
+  "sailboat": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Brown"
+      },
+      {
+        "region": "2nd",
+        "colour": "White"
+      }
+    ],
+    "drawings": ["6364906976706560", "5686173261365248"]
+  },
+  "worm": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Pink"
+      }
+    ],
+    "drawings": ["lucide:worm"]
+  },
+  "fish": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Orange"
+      },
+      {
+        "region": "2nd",
+        "colour": "Dark Orange"
+      }
+    ],
+    "drawings": ["5699567754412032", "5358128776347648"]
+  },
+  "leaf": {
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Green"
+      }
+    ],
+    "drawings": ["4645077370535936"]
+  }
+}

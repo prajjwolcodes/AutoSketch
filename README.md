@@ -104,8 +104,8 @@ AutoSketch is not affiliated with skribbl.io or Google.
 ## Development
 
 A pnpm monorepo: the extension (`apps/extension`, WXT + TypeScript), the API on Vercel (`apps/api`,
-Next.js), shared code (`packages/shared`), the data pipeline (`scripts/quickdraw`) and the icon pipeline
-(`scripts/icons`). Start with
+Next.js), shared code (`packages/shared`), the data pipeline (`scripts/quickdraw`), the icon pipeline
+(`scripts/icons`) and the scene recipes (`scripts/recipes`, a prototype). Start with
 [`CLAUDE.md`](CLAUDE.md), then [`docs/PRD.md`](docs/PRD.md), [`docs/specs/`](docs/specs/) and
 [`docs/TASKS.md`](docs/TASKS.md).
 

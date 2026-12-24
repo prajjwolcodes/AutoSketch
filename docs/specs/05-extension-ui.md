@@ -117,6 +117,8 @@ hidden while the list is empty).
 *v1.3 (M10):* the slider "Image detail" is built (T10.4, `#image-detail` in the popup's markup; what it
 does is in spec 09 §7). *Planned:* a checkbox for the breakage report (spec 10 §5).
 
+*M11 (proposed):* a row "Drawing style", Simple or Rich, default Rich (spec 11 §10).
+
 Plain TypeScript + CSS is enough; no UI framework needed. Must be keyboard-accessible
 (switch is a `<button role="switch" aria-checked>`).
 

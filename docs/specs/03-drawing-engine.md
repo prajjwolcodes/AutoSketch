@@ -88,6 +88,11 @@ Implementation details *(T4.2, 2026-12-20; approved 2026-12-21)*:
   are for the status and logs.
 - **Seeded RNG:** `opts.random` (default `Math.random`). Tests use `seededRandom(seed)`
   (mulberry32) from the same folder.
+- *(M11, 2026-12-24; used by the prototype only)* **For a scene** (spec 11 §7) two more options, one
+  entry per stroke: `priorities` and `changes`. With `priorities`, strokes numbered 2 or more are left
+  out first, the highest number first and all of a number together, before anything is simplified; the
+  result's `kept` says which strokes are left. `changes` adds the time for choosing a color, tool or
+  size (`CHANGE_MS`: 30 ms, or 200–400 ms at `natural`). Without them nothing is different.
 
 ## 4. Brush size — `autoBrush(canvasW)`
 `canvasW < 600 → 4`, otherwise `10`. User setting overrides.
@@ -97,6 +102,9 @@ live (spec 02 §3), so `"auto"` gives 10 there *(confirmed 2026-12-22)*. Live wi
 10 px preset (index 1) was selected and the lines measured 10–11 px on both players' canvases.
 
 ## 5. Driver — `drawPlan(plan, canvas, signal)`
+*(M11, proposed)* It will also choose colors and press the fill tool, after checking each fill on the
+real canvas (spec 11 §10).
+
 ```
 selectTool(); selectColor(black); selectSize(size)
 for each stroke:

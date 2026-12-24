@@ -169,6 +169,26 @@ Our pacing (≤ 77/s) stays below that, so the queue never grows.
 guesser's canvas, checked 5 s later. Whether any move was dropped by the throttle (§4) can't be told
 from the pixels: a dropped point on that circle would move the line by about 1 px.
 
+## 5a. What the brush and the fill leave on the canvas *(M11, 2026-12-24)*
+Read from the game's code, described in our own words. Our copy of it is
+`packages/shared/src/scene/game-canvas.ts`.
+- **Where:** a pointer position becomes a canvas pixel by rounding down.
+- **The brush** leaves a round spot of full color, without smoothed edges. For size `n`, with `r` half
+  of `n` rounded down, it is every pixel whose distance to the middle is less than `r`. So the presets
+  4, 10, 20, 32 and 40 give lines 3, 9, 19, 31 and 39 pixels wide.
+- **A press** leaves one spot. **A move** leaves a spot at every pixel of the straight line
+  (Bresenham's) from the last point to the new one, both ends included.
+- **The fill** starts at the pressed pixel. It spreads up, down, left and right, not across corners,
+  to pixels whose red, green and blue each differ by at most 2 from the *pressed pixel's*, and that
+  don't have the new color yet. If the pressed pixel has the new color already, nothing happens. The
+  canvas's edge doesn't stop it earlier or treat it differently, so a fill that escapes a shape colors
+  everything around it.
+- **For the server** a fill is one command, as one move is (§5), and one step for the game's Undo.
+- **Checked:** the game's own script was run offline in a hidden browser, without a server, and given
+  the same strokes and fills as our copy. 40 rounds (400 strokes, 2,165 moves, 160 fills, in all sizes
+  and colors) and the 25 scenes of spec 11 left the same picture, every one of 480,000 pixels.
+- **Not seen live yet:** fills by dispatched events in a real room (T11.8).
+
 ## 6. Selecting tool, color and size
 Before the first stroke:
 1. Brush: dispatch `click` on `tools[0]`.
@@ -210,6 +230,30 @@ id 9001 (§4), so the shim covers it if the swatch ever captures the pointer.
 - **Not one of the self-check's selectors (§8).** Without it the bot still draws; only "Draw
   another" isn't offered.
 - Never the `C` hotkey, for §6's reason.
+
+## 6b. The palette *(M11, 2026-12-24)*
+The 26 colors in the game's order, with the names that its tooltips show. In our code:
+`packages/shared/src/scene/palette.ts`.
+
+| Name | Red, green, blue | Name | Red, green, blue |
+|---|---|---|---|
+| White | 255, 255, 255 | Black | 0, 0, 0 |
+| Light Gray | 193, 193, 193 | Gray | 80, 80, 80 |
+| Red | 239, 19, 11 | Dark Red | 116, 11, 7 |
+| Orange | 255, 113, 0 | Dark Orange | 194, 56, 0 |
+| Yellow | 255, 228, 0 | Dark Yellow | 232, 162, 0 |
+| Green | 0, 204, 0 | Dark Green | 0, 70, 25 |
+| Mint | 0, 255, 145 | Dark Mint | 0, 120, 93 |
+| Skyblue | 0, 178, 255 | Dark Skyblue | 0, 86, 158 |
+| Seablue | 35, 31, 211 | Dark Seablue | 14, 8, 101 |
+| Purple | 163, 0, 186 | Dark Purple | 85, 0, 105 |
+| Pink | 223, 105, 167 | Dark Pink | 135, 53, 84 |
+| Beige | 255, 172, 142 | Dark Beige | 204, 119, 77 |
+| Brown | 160, 82, 45 | Dark Brown | 99, 48, 13 |
+
+- **A swatch is found by its computed background color,** as black is in §6, not by its place: the
+  toolbar shows the light colors in one row and the dark ones below.
+- **Choosing a color, a tool or a size takes effect at once.** Only moves are throttled (§4).
 
 **The bar** (`gameBar`), at 1920×1080, 1536×730, 1366×650, 1200×800 and 1024×768:
 - It is `position: relative`, 48 px high, across the page's whole width: clock at the left, the

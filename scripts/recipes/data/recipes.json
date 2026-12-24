@@ -1,0 +1,1350 @@
+[
+  {
+    "word": "sun",
+    "subject": "sun",
+    "floats": true,
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Yellow"
+      }
+    ],
+    "background": {
+      "colour": "Skyblue",
+      "ground": "grass"
+    },
+    "props": [
+      {
+        "word": "cloud",
+        "slot": "sky-left",
+        "scale": 1.2
+      },
+      {
+        "word": "cloud",
+        "slot": "sky-right",
+        "scale": 1
+      },
+      {
+        "word": "flower",
+        "slot": "ground-left",
+        "scale": 0.6
+      },
+      {
+        "word": "flower",
+        "slot": "ground-right",
+        "scale": 0.6
+      }
+    ],
+    "drawings": ["5088018568314880", "5630925939408896"]
+  },
+  {
+    "word": "tree",
+    "subject": "tree",
+    "fills": [
+      {
+        "region": {
+          "x": 0.5,
+          "y": 0.25
+        },
+        "colour": "Green"
+      },
+      {
+        "region": {
+          "x": 0.5,
+          "y": 0.85
+        },
+        "colour": "Brown"
+      }
+    ],
+    "background": {
+      "colour": "Skyblue",
+      "ground": "grass"
+    },
+    "props": [
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.2
+      },
+      {
+        "word": "cloud",
+        "slot": "sky-left",
+        "scale": 1.2
+      },
+      {
+        "word": "flower",
+        "slot": "ground-left",
+        "scale": 0.6
+      },
+      {
+        "word": "mushroom",
+        "slot": "ground-right",
+        "scale": 0.4
+      }
+    ],
+    "details": [
+      {
+        "primitive": "dots",
+        "slot": "on-subject",
+        "scale": 1,
+        "count": 8,
+        "line": "Red"
+      }
+    ],
+    "drawings": ["5631430765838336", "6320939316805632"]
+  },
+  {
+    "word": "fish",
+    "subject": "fish",
+    "floats": true,
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Orange"
+      },
+      {
+        "region": "2nd",
+        "colour": "Dark Orange"
+      }
+    ],
+    "background": {
+      "colour": "Skyblue",
+      "ground": "sand"
+    },
+    "props": [
+      {
+        "word": "algae",
+        "slot": "ground-left",
+        "scale": 1
+      },
+      {
+        "word": "crab",
+        "slot": "ground-right",
+        "scale": 0.8
+      }
+    ],
+    "details": [
+      {
+        "primitive": "dots",
+        "slot": "on-subject",
+        "scale": 1,
+        "at": {
+          "x": 0.12,
+          "y": 0.35
+        },
+        "line": "Black"
+      },
+      {
+        "word": "bubbles",
+        "slot": "around",
+        "scale": 0.45,
+        "count": 3
+      }
+    ],
+    "drawings": ["5358128776347648", "6656131684368384", "5661936240820224"]
+  },
+  {
+    "word": "car",
+    "subject": "car",
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      },
+      {
+        "region": "2nd",
+        "colour": "Gray"
+      },
+      {
+        "region": "3rd",
+        "colour": "Gray"
+      }
+    ],
+    "background": {
+      "colour": "Skyblue",
+      "ground": "road"
+    },
+    "props": [
+      {
+        "word": "cloud",
+        "slot": "sky-left",
+        "scale": 1.2
+      },
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.2
+      },
+      {
+        "word": "tree",
+        "slot": "ground-right",
+        "scale": 1
+      }
+    ],
+    "details": [
+      {
+        "primitive": "motion-lines",
+        "slot": "ground-left",
+        "scale": 0.8
+      }
+    ],
+    "drawings": ["5440108511625216", "5017472107282432", "5058487329488896"]
+  },
+  {
+    "word": "house",
+    "subject": "house",
+    "fills": [
+      {
+        "region": {
+          "x": 0.5,
+          "y": 0.7
+        },
+        "colour": "Beige"
+      },
+      {
+        "region": {
+          "x": 0.5,
+          "y": 0.2
+        },
+        "colour": "Red"
+      }
+    ],
+    "background": {
+      "colour": "Skyblue",
+      "ground": "grass"
+    },
+    "props": [
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.2
+      },
+      {
+        "word": "cloud",
+        "slot": "sky-left",
+        "scale": 1.2
+      },
+      {
+        "word": "tree",
+        "slot": "ground-left",
+        "scale": 1
+      },
+      {
+        "word": "flower",
+        "slot": "ground-right",
+        "scale": 0.6
+      }
+    ],
+    "details": [
+      {
+        "word": "door",
+        "slot": "on-subject",
+        "scale": 0.3,
+        "at": {
+          "x": 0.52,
+          "y": 0.76
+        }
+      },
+      {
+        "word": "window",
+        "slot": "on-subject",
+        "scale": 0.16,
+        "at": {
+          "x": 0.2,
+          "y": 0.56
+        }
+      },
+      {
+        "word": "window",
+        "slot": "on-subject",
+        "scale": 0.16,
+        "at": {
+          "x": 0.8,
+          "y": 0.56
+        }
+      }
+    ],
+    "drawings": ["6444448311410688", "5641029552177152", "6035488878100480"]
+  },
+  {
+    "word": "apple",
+    "subject": "apple",
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      },
+      {
+        "region": "2nd",
+        "colour": "Green"
+      },
+      {
+        "region": "rest",
+        "colour": "Brown"
+      }
+    ],
+    "background": {
+      "colour": "Beige",
+      "ground": "floor"
+    },
+    "props": [
+      {
+        "word": "worm",
+        "slot": "ground-right",
+        "scale": 0.8
+      },
+      {
+        "word": "leaf",
+        "slot": "ground-left",
+        "scale": 0.6
+      }
+    ],
+    "details": [
+      {
+        "primitive": "sparkle",
+        "slot": "around",
+        "scale": 1,
+        "count": 3
+      }
+    ],
+    "drawings": ["4933490598477824", "5117186295201792", "5534311556055040"]
+  },
+  {
+    "word": "cat",
+    "subject": "cat",
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Orange"
+      }
+    ],
+    "background": {
+      "colour": "Beige",
+      "ground": "floor"
+    },
+    "props": [
+      {
+        "word": "yarn",
+        "slot": "ground-right",
+        "scale": 0.8
+      },
+      {
+        "word": "fish bone",
+        "slot": "ground-left",
+        "scale": 0.8
+      },
+      {
+        "word": "window",
+        "slot": "sky-left",
+        "scale": 1.2
+      }
+    ],
+    "drawings": ["5203831946215424"]
+  },
+  {
+    "word": "boat",
+    "subject": "boat",
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Brown"
+      },
+      {
+        "region": "2nd",
+        "colour": "White"
+      }
+    ],
+    "background": {
+      "colour": "Skyblue",
+      "ground": "water"
+    },
+    "props": [
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.2
+      },
+      {
+        "word": "cloud",
+        "slot": "sky-left",
+        "scale": 1.2
+      }
+    ],
+    "details": [
+      {
+        "primitive": "waves",
+        "slot": "around",
+        "scale": 1.5,
+        "count": 6
+      },
+      {
+        "word": "bird",
+        "slot": "around",
+        "scale": 0.5,
+        "count": 2
+      }
+    ],
+    "drawings": ["6364906976706560", "5686173261365248", "6681521480007680"]
+  },
+  {
+    "word": "snowman",
+    "subject": "snowman",
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "White"
+      },
+      {
+        "region": "2nd",
+        "colour": "White"
+      }
+    ],
+    "background": {
+      "colour": "Skyblue",
+      "ground": "snow"
+    },
+    "props": [
+      {
+        "word": "christmas tree",
+        "slot": "ground-left",
+        "scale": 1
+      },
+      {
+        "word": "christmas tree",
+        "slot": "ground-right",
+        "scale": 0.8
+      }
+    ],
+    "details": [
+      {
+        "word": "top hat",
+        "slot": "top",
+        "scale": 0.8,
+        "at": {
+          "x": 0.42,
+          "y": 0
+        }
+      },
+      {
+        "word": "carrot",
+        "slot": "on-subject",
+        "scale": 0.22,
+        "at": {
+          "x": 0.52,
+          "y": 0.28
+        }
+      },
+      {
+        "primitive": "dots",
+        "slot": "on-subject",
+        "scale": 1,
+        "at": {
+          "x": 0.34,
+          "y": 0.18
+        },
+        "line": "Black"
+      },
+      {
+        "primitive": "dots",
+        "slot": "on-subject",
+        "scale": 1,
+        "at": {
+          "x": 0.52,
+          "y": 0.17
+        },
+        "line": "Black"
+      },
+      {
+        "primitive": "dots",
+        "slot": "on-subject",
+        "scale": 1,
+        "at": {
+          "x": 0.5,
+          "y": 0.6
+        },
+        "line": "Black"
+      },
+      {
+        "primitive": "dots",
+        "slot": "on-subject",
+        "scale": 1,
+        "at": {
+          "x": 0.5,
+          "y": 0.75
+        },
+        "line": "Black"
+      },
+      {
+        "primitive": "snow",
+        "slot": "around",
+        "scale": 1,
+        "count": 30
+      }
+    ],
+    "drawings": ["6158540462882816", "5409561953435648", "5228216119721984"]
+  },
+  {
+    "word": "christmas tree",
+    "subject": "christmas tree",
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Dark Green"
+      },
+      {
+        "region": "2nd",
+        "colour": "Brown"
+      }
+    ],
+    "background": {
+      "colour": "Dark Seablue",
+      "ground": "snow"
+    },
+    "props": [
+      {
+        "word": "gift",
+        "slot": "ground-left",
+        "scale": 0.9
+      },
+      {
+        "word": "gift",
+        "slot": "ground-right",
+        "scale": 0.9
+      }
+    ],
+    "details": [
+      {
+        "word": "star",
+        "slot": "top",
+        "scale": 0.6
+      },
+      {
+        "primitive": "dots",
+        "slot": "on-subject",
+        "scale": 1,
+        "count": 8,
+        "line": "Red"
+      },
+      {
+        "primitive": "dots",
+        "slot": "on-subject",
+        "scale": 1,
+        "count": 7,
+        "line": "Yellow"
+      },
+      {
+        "primitive": "snow",
+        "slot": "around",
+        "scale": 1,
+        "count": 25
+      }
+    ],
+    "drawings": ["tabler:christmas-tree"]
+  },
+  {
+    "word": "birthday cake",
+    "subject": "birthday cake",
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Pink"
+      },
+      {
+        "region": "2nd",
+        "colour": "Skyblue"
+      },
+      {
+        "region": "3rd",
+        "colour": "Skyblue"
+      },
+      {
+        "region": "rest",
+        "colour": "Yellow"
+      }
+    ],
+    "background": {
+      "colour": "Beige",
+      "ground": "floor"
+    },
+    "props": [
+      {
+        "word": "balloon",
+        "slot": "sky-left",
+        "scale": 1.6
+      },
+      {
+        "word": "balloon",
+        "slot": "sky-right",
+        "scale": 1.6,
+        "fills": [
+          {
+            "region": "largest",
+            "colour": "Seablue"
+          }
+        ],
+        "drawings": ["tabler:balloon"]
+      },
+      {
+        "word": "gift",
+        "slot": "ground-right",
+        "scale": 0.9
+      },
+      {
+        "word": "party hat",
+        "slot": "ground-left",
+        "scale": 0.7,
+        "fills": [
+          {
+            "region": "largest",
+            "colour": "Purple"
+          },
+          {
+            "region": "rest",
+            "colour": "Yellow"
+          }
+        ],
+        "drawings": ["game-icons:party-hat"]
+      }
+    ],
+    "details": [
+      {
+        "primitive": "dots",
+        "slot": "on-subject",
+        "scale": 1,
+        "count": 9,
+        "line": "Yellow"
+      }
+    ],
+    "drawings": ["5179237218648064", "5090005661777920"]
+  },
+  {
+    "word": "police car",
+    "subject": "police car",
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Seablue"
+      },
+      {
+        "region": "2nd",
+        "colour": "Gray"
+      },
+      {
+        "region": "3rd",
+        "colour": "Gray"
+      }
+    ],
+    "background": {
+      "colour": "Skyblue",
+      "ground": "road"
+    },
+    "props": [
+      {
+        "word": "skyscraper",
+        "slot": "ground-left",
+        "scale": 1.3
+      },
+      {
+        "word": "skyscraper",
+        "slot": "ground-right",
+        "scale": 1.1
+      },
+      {
+        "word": "cloud",
+        "slot": "sky-right",
+        "scale": 1.2
+      }
+    ],
+    "details": [
+      {
+        "word": "siren",
+        "slot": "top",
+        "scale": 0.6,
+        "at": {
+          "x": 0.42,
+          "y": 0
+        }
+      },
+      {
+        "word": "star",
+        "slot": "on-subject",
+        "scale": 0.2,
+        "at": {
+          "x": 0.4,
+          "y": 0.45
+        }
+      }
+    ],
+    "drawings": ["6372782403223552", "4823484536455168", "5600695778541568"]
+  },
+  {
+    "word": "beach",
+    "background": {
+      "colour": "Skyblue",
+      "ground": "sand",
+      "horizon": "water"
+    },
+    "props": [
+      {
+        "word": "umbrella",
+        "slot": "main",
+        "scale": 0.8
+      },
+      {
+        "word": "palm tree",
+        "slot": "ground-right",
+        "scale": 1.3
+      },
+      {
+        "word": "sun",
+        "slot": "sky-left",
+        "scale": 1.3
+      },
+      {
+        "word": "crab",
+        "slot": "ground-left",
+        "scale": 0.6
+      },
+      {
+        "word": "cloud",
+        "slot": "sky-right",
+        "scale": 1
+      }
+    ],
+    "details": [
+      {
+        "primitive": "waves",
+        "slot": "around",
+        "scale": 1,
+        "count": 6
+      }
+    ]
+  },
+  {
+    "word": "rain",
+    "background": {
+      "colour": "Light Gray",
+      "ground": "grass"
+    },
+    "props": [
+      {
+        "word": "cloud",
+        "slot": "top",
+        "scale": 2,
+        "fills": [
+          {
+            "region": "largest",
+            "colour": "Gray"
+          }
+        ],
+        "drawings": ["4815579514929152"]
+      },
+      {
+        "word": "umbrella",
+        "slot": "main",
+        "scale": 0.7,
+        "fills": [
+          {
+            "region": "largest",
+            "colour": "Red"
+          }
+        ],
+        "pen": 10,
+        "drawings": ["6674354068783104"]
+      }
+    ],
+    "details": [
+      {
+        "primitive": "rain",
+        "slot": "around",
+        "scale": 1,
+        "count": 36
+      }
+    ]
+  },
+  {
+    "word": "night",
+    "background": {
+      "colour": "Dark Seablue"
+    },
+    "props": [
+      {
+        "word": "moon",
+        "slot": "main",
+        "scale": 0.8,
+        "line": "Yellow"
+      }
+    ],
+    "details": [
+      {
+        "word": "star",
+        "slot": "around",
+        "scale": 0.35,
+        "count": 8,
+        "line": "Yellow"
+      },
+      {
+        "primitive": "sparkle",
+        "slot": "around",
+        "scale": 0.5,
+        "count": 9,
+        "line": "White"
+      }
+    ]
+  },
+  {
+    "word": "volcano",
+    "subject": "volcano",
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Brown"
+      },
+      {
+        "region": "2nd",
+        "colour": "Red"
+      },
+      {
+        "region": "3rd",
+        "colour": "Gray"
+      }
+    ],
+    "background": {
+      "colour": "Beige",
+      "ground": "grass"
+    },
+    "props": [
+      {
+        "word": "palm tree",
+        "slot": "ground-left",
+        "scale": 1
+      },
+      {
+        "word": "palm tree",
+        "slot": "ground-right",
+        "scale": 1
+      }
+    ],
+    "details": [
+      {
+        "primitive": "dots",
+        "slot": "around",
+        "scale": 1,
+        "count": 12,
+        "line": "Red"
+      }
+    ],
+    "drawings": ["fluent-emoji-high-contrast:volcano"]
+  },
+  {
+    "word": "rainbow",
+    "background": {
+      "colour": "Skyblue",
+      "ground": "grass"
+    },
+    "props": [
+      {
+        "word": "rainbow",
+        "slot": "main",
+        "scale": 1,
+        "line": "Red",
+        "pen": 32,
+        "fills": [],
+        "drawings": ["6295364074209280"]
+      },
+      {
+        "word": "rainbow",
+        "slot": "main",
+        "scale": 0.9,
+        "line": "Orange",
+        "pen": 32,
+        "fills": [],
+        "drawings": ["6295364074209280"]
+      },
+      {
+        "word": "rainbow",
+        "slot": "main",
+        "scale": 0.8,
+        "line": "Yellow",
+        "pen": 32,
+        "fills": [],
+        "drawings": ["6295364074209280"]
+      },
+      {
+        "word": "rainbow",
+        "slot": "main",
+        "scale": 0.7,
+        "line": "Green",
+        "pen": 32,
+        "fills": [],
+        "drawings": ["6295364074209280"]
+      },
+      {
+        "word": "rainbow",
+        "slot": "main",
+        "scale": 0.6,
+        "line": "Seablue",
+        "pen": 32,
+        "fills": [],
+        "drawings": ["6295364074209280"]
+      },
+      {
+        "word": "rainbow",
+        "slot": "main",
+        "scale": 0.5,
+        "line": "Purple",
+        "pen": 32,
+        "fills": [],
+        "drawings": ["6295364074209280"]
+      },
+      {
+        "word": "cloud",
+        "slot": "ground-left",
+        "scale": 0.85
+      },
+      {
+        "word": "cloud",
+        "slot": "ground-right",
+        "scale": 0.85
+      }
+    ],
+    "details": [
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.2
+      }
+    ]
+  },
+  {
+    "word": "pizza",
+    "subject": "pizza",
+    "floats": true,
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Yellow"
+      },
+      {
+        "region": "2nd",
+        "colour": "Dark Orange"
+      },
+      {
+        "region": "rest",
+        "colour": "Red"
+      }
+    ],
+    "background": {
+      "colour": "Dark Mint"
+    },
+    "props": [
+      {
+        "word": "tomato",
+        "slot": "ground-left",
+        "scale": 1
+      },
+      {
+        "word": "mushroom",
+        "slot": "ground-right",
+        "scale": 0.8
+      },
+      {
+        "word": "cheese",
+        "slot": "sky-left",
+        "scale": 1
+      },
+      {
+        "word": "tomato",
+        "slot": "sky-right",
+        "scale": 0.8
+      }
+    ],
+    "drawings": ["6565268962672640"]
+  },
+  {
+    "word": "flower",
+    "subject": "flower",
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      },
+      {
+        "region": "2nd",
+        "colour": "Yellow"
+      },
+      {
+        "region": {
+          "x": 0.75,
+          "y": 0.85
+        },
+        "colour": "Green"
+      }
+    ],
+    "background": {
+      "colour": "Skyblue",
+      "ground": "grass"
+    },
+    "props": [
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.2
+      },
+      {
+        "word": "cloud",
+        "slot": "sky-left",
+        "scale": 1.2
+      },
+      {
+        "word": "butterfly",
+        "slot": "ground-right",
+        "scale": 0.7
+      },
+      {
+        "word": "bee",
+        "slot": "ground-left",
+        "scale": 0.7,
+        "fills": [
+          {
+            "region": {
+              "x": 0.2,
+              "y": 0.2
+            },
+            "colour": "White"
+          },
+          {
+            "region": {
+              "x": 0.8,
+              "y": 0.15
+            },
+            "colour": "White"
+          },
+          {
+            "region": "rest",
+            "colour": "Yellow"
+          }
+        ],
+        "drawings": ["5587560829026304"]
+      }
+    ],
+    "drawings": ["5605133100515328", "6585362468044800"]
+  },
+  {
+    "word": "bee",
+    "subject": "bee",
+    "floats": true,
+    "fills": [
+      {
+        "region": {
+          "x": 0.2,
+          "y": 0.2
+        },
+        "colour": "White"
+      },
+      {
+        "region": {
+          "x": 0.8,
+          "y": 0.15
+        },
+        "colour": "White"
+      },
+      {
+        "region": "rest",
+        "colour": "Yellow"
+      }
+    ],
+    "background": {
+      "colour": "Skyblue",
+      "ground": "grass"
+    },
+    "props": [
+      {
+        "word": "flower",
+        "slot": "ground-left",
+        "scale": 1
+      },
+      {
+        "word": "flower",
+        "slot": "ground-right",
+        "scale": 0.8
+      },
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.2
+      },
+      {
+        "word": "cloud",
+        "slot": "sky-left",
+        "scale": 1.2
+      }
+    ],
+    "drawings": ["5587560829026304"]
+  },
+  {
+    "word": "rocket",
+    "subject": "rocket",
+    "floats": true,
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "White"
+      },
+      {
+        "region": "2nd",
+        "colour": "Orange"
+      },
+      {
+        "region": "3rd",
+        "colour": "Skyblue"
+      }
+    ],
+    "background": {
+      "colour": "Dark Seablue"
+    },
+    "props": [
+      {
+        "word": "planet",
+        "slot": "sky-left",
+        "scale": 1.2
+      },
+      {
+        "word": "moon",
+        "slot": "sky-right",
+        "scale": 1.1
+      }
+    ],
+    "details": [
+      {
+        "word": "star",
+        "slot": "around",
+        "scale": 0.3,
+        "count": 6
+      },
+      {
+        "primitive": "sparkle",
+        "slot": "around",
+        "scale": 0.5,
+        "count": 8,
+        "line": "White"
+      }
+    ],
+    "drawings": ["tabler:rocket"]
+  },
+  {
+    "word": "island",
+    "subject": "island",
+    "fills": [
+      {
+        "region": {
+          "x": 0.5,
+          "y": 0.8
+        },
+        "colour": "Beige"
+      },
+      {
+        "region": {
+          "x": 0.3,
+          "y": 0.15
+        },
+        "colour": "Green"
+      },
+      {
+        "region": {
+          "x": 0.75,
+          "y": 0.3
+        },
+        "colour": "Green"
+      },
+      {
+        "region": "rest",
+        "colour": "Seablue"
+      }
+    ],
+    "background": {
+      "colour": "Skyblue",
+      "ground": "water"
+    },
+    "props": [
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.2
+      },
+      {
+        "word": "cloud",
+        "slot": "sky-left",
+        "scale": 1.2
+      }
+    ],
+    "details": [
+      {
+        "primitive": "waves",
+        "slot": "around",
+        "scale": 1.5,
+        "count": 6
+      },
+      {
+        "word": "bird",
+        "slot": "around",
+        "scale": 0.5,
+        "count": 2
+      }
+    ],
+    "drawings": ["game-icons:island"]
+  },
+  {
+    "word": "campfire",
+    "subject": "campfire",
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Orange"
+      },
+      {
+        "region": "rest",
+        "colour": "Brown"
+      }
+    ],
+    "background": {
+      "colour": "Dark Seablue",
+      "ground": "grass"
+    },
+    "props": [
+      {
+        "word": "tent",
+        "slot": "ground-left",
+        "scale": 1.2
+      },
+      {
+        "word": "tree",
+        "slot": "ground-right",
+        "scale": 1.3
+      },
+      {
+        "word": "moon",
+        "slot": "sky-right",
+        "scale": 0.9
+      }
+    ],
+    "details": [
+      {
+        "word": "star",
+        "slot": "around",
+        "scale": 0.25,
+        "count": 6
+      },
+      {
+        "primitive": "sparkle",
+        "slot": "around",
+        "scale": 0.4,
+        "count": 6,
+        "line": "Orange"
+      }
+    ],
+    "drawings": ["6090733062717440", "5942321906450432", "6682996616724480"]
+  },
+  {
+    "word": "lighthouse",
+    "subject": "lighthouse",
+    "fills": [
+      {
+        "region": "largest",
+        "colour": "Red"
+      },
+      {
+        "region": "2nd",
+        "colour": "Dark Red"
+      },
+      {
+        "region": "3rd",
+        "colour": "Yellow"
+      }
+    ],
+    "background": {
+      "colour": "Skyblue",
+      "ground": "grass",
+      "horizon": "water"
+    },
+    "props": [
+      {
+        "word": "cloud",
+        "slot": "sky-left",
+        "scale": 1.2
+      },
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.2
+      }
+    ],
+    "details": [
+      {
+        "primitive": "waves",
+        "slot": "around",
+        "scale": 1.5,
+        "count": 6
+      }
+    ],
+    "drawings": ["5244113752424448"]
+  },
+  {
+    "word": "ice cream",
+    "subject": "ice cream",
+    "floats": true,
+    "fills": [
+      {
+        "region": {
+          "x": 0.5,
+          "y": 0.2
+        },
+        "colour": "Pink"
+      },
+      {
+        "region": {
+          "x": 0.5,
+          "y": 0.75
+        },
+        "colour": "Dark Yellow"
+      }
+    ],
+    "background": {
+      "colour": "Skyblue",
+      "ground": "sand"
+    },
+    "props": [
+      {
+        "word": "sun",
+        "slot": "sky-right",
+        "scale": 1.3
+      },
+      {
+        "word": "beach ball",
+        "slot": "ground-left",
+        "scale": 0.7
+      },
+      {
+        "word": "cloud",
+        "slot": "sky-left",
+        "scale": 1.2
+      }
+    ],
+    "details": [
+      {
+        "word": "cherry",
+        "slot": "top",
+        "scale": 0.6
+      },
+      {
+        "primitive": "dots",
+        "slot": "on-subject",
+        "scale": 1,
+        "count": 10,
+        "line": "White",
+        "pen": 10
+      }
+    ],
+    "drawings": ["5862631137083392", "4862307819585536", "4858167404003328"]
+  }
+]

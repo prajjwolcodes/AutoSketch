@@ -7,6 +7,7 @@ import {
   planSchedule,
   RDP_EPSILONS,
   type DrawPlan,
+  type ScheduleOptions,
 } from "./schedule";
 import { rdpSimplify } from "./simplify";
 
@@ -189,5 +190,90 @@ describe("planSchedule", () => {
       if (plan.epsilon === 0) expect(plan.strokes).toEqual(strokes);
       expect(moves(plan.strokes)).toBeLessThanOrEqual(moves(strokes));
     }
+  });
+});
+
+describe("planSchedule for a rich drawing", () => {
+  const fast = (strokes: Point[][], budgetMs: number, more: Partial<ScheduleOptions> = {}) =>
+    planSchedule(strokes, { secondsLeft: budgetMs / 1000, budgetRatio: 1, speed: "fast", ...more });
+  // Each stroke takes 9 × 13 + 30 = 147 ms; the plan starts with 500.
+  const strokes = Array.from({ length: 6 }, (_, i) => line(10, { y: 300 + i * 20 }));
+  const cost = (count: number) => DEFAULT_OVERHEAD_MS + count * 147;
+  // Background, subject, a fill's place in the order, context, two of one detail.
+  const priorities = [2, 0, 1, 3, 4, 4];
+
+  it("keeps everything when there is time, and says which strokes it kept", () => {
+    const plan = fast(strokes, cost(6), { priorities });
+    expect(plan).toMatchObject({ kept: [0, 1, 2, 3, 4, 5], droppedStrokes: 0, epsilon: 0 });
+    expectWellFormed(plan);
+  });
+
+  it.each([
+    [cost(6) - 1, [0, 1, 2, 3]],
+    [cost(4), [0, 1, 2, 3]],
+    [cost(4) - 1, [0, 1, 2]],
+    [cost(3) - 1, [1, 2]],
+  ])("with %i ms it leaves out the highest priorities, whole ones, unsimplified", (ms, kept) => {
+    const plan = fast(strokes, ms, { priorities });
+    expect(plan.kept).toEqual(kept);
+    expect(plan.strokes).toEqual(kept.map((i) => strokes[i]));
+    expect(plan).toMatchObject({ epsilon: 0, droppedStrokes: 6 - kept.length });
+    expectWellFormed(plan);
+  });
+
+  it("then simplifies the subject and its fills, all else gone", () => {
+    const plan = fast(strokes, cost(2) - 1, { priorities });
+    expect(plan.kept).toEqual([1, 2]);
+    expect(plan.epsilon).toBe(1);
+    expect(plan.strokes.map(({ length }) => length)).toEqual([2, 2]);
+  });
+
+  it("then leaves out the shortest: a fill's one press before any line of the subject", () => {
+    const subject = [line(10), [{ x: 120, y: 310 }], line(20, { y: 340 })];
+    const plan = fast(subject, DEFAULT_OVERHEAD_MS + 2 * 43, { priorities: [0, 1, 0] });
+    expect(plan.kept).toEqual([0, 2]);
+    expect(plan).toMatchObject({ epsilon: 8, droppedStrokes: 1 });
+    expect(fast(subject, 100, { priorities: [0, 1, 0] })).toMatchObject({ kept: [], strokes: [] });
+    // With a background, which went before: both are counted.
+    const ms = DEFAULT_OVERHEAD_MS + 2 * 43;
+    const all = fast([line(5), ...subject], ms, { priorities: [2, 0, 1, 0] });
+    expect(all).toMatchObject({ kept: [1, 3], droppedStrokes: 2 });
+  });
+
+  it("skips strokes without points, and still says the right places", () => {
+    const plan = fast([[], line(10), [], line(10)], cost(1), { priorities: [0, 0, 2, 2] });
+    expect(plan.kept).toEqual([1]);
+  });
+
+  it("adds the time for choosing a colour, tool or size where one changes", () => {
+    const changes = [true, false, true, false, false, false];
+    const plan = fast(strokes, 10_000, { priorities, changes });
+    expect(plan.pauseMs).toEqual([60, 30, 60, 30, 30, 30]);
+    expect(plan.estimatedMs).toBe(cost(6) + 60);
+    expect(fast(strokes, cost(6) + 59, { priorities, changes }).kept).toEqual([0, 1, 2, 3]);
+    // The times stay with their strokes when others go.
+    const last = [false, false, true, false, false, true];
+    expect(fast(strokes, cost(5), { priorities: [2, 2, 1, 2, 2, 0], changes: last })).toMatchObject(
+      {
+        kept: [2, 5],
+        pauseMs: [60, 60],
+      },
+    );
+  });
+
+  it("natural takes 200 to 400 ms for a change", () => {
+    const changes = strokes.map(() => true);
+    const plan = planSchedule(strokes, {
+      secondsLeft: 80,
+      speed: "natural",
+      changes,
+      random: seededRandom(3),
+    });
+    for (const pause of plan.pauseMs) {
+      expect(pause).toBeGreaterThanOrEqual(120 + 200);
+      expect(pause).toBeLessThanOrEqual(300 + 400);
+    }
+    expect(plan.kept, "only asked for with priorities").toBeUndefined();
+    expectWellFormed(plan);
   });
 });

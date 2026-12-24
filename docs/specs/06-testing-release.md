@@ -1,7 +1,8 @@
 # Spec 06 — Testing and release
 
 ## 1. Unit tests (Vitest)
-`packages/shared`: `normalizeWord`, `resolveCategory`, `fitStrokes`, `rdpSimplify`, `planSchedule`.
+`packages/shared`: `normalizeWord`, `resolveCategory`, `fitStrokes`, `rdpSimplify`, `planSchedule`;
+from M11 also scene recipes, and `scripts/recipes` has tests of its own (spec 11 §12).
 `apps/api`: route handlers (spec 04 §6).
 
 ## 2. Fake skribbl page (integration, Vitest + happy-dom or Playwright)
