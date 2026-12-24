@@ -6,7 +6,7 @@
 //   same seed. --words: these words.
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { DENY_FILE } from "./src/deny";
+import { DENY, DENY_FILE } from "./src/deny";
 import { renderReviewPage } from "./src/preview";
 import { createReviewServer } from "./src/review-server";
 import { loadRun, reviewOf, warnIfStale } from "./src/run";
@@ -21,8 +21,9 @@ async function main(): Promise<void> {
   const page = choosePage(reviewOf(run), values);
   const server = createReviewServer({
     html: renderReviewPage(page),
-    denyFile: fileURLToPath(DENY_FILE),
-    denyLabel: "scripts/icons/review/deny.json",
+    kind: DENY,
+    file: fileURLToPath(DENY_FILE),
+    label: "scripts/icons/review/deny.json",
   });
   server.on("error", (error: NodeJS.ErrnoException) => {
     console.error(

@@ -8,3 +8,5 @@ apps/api/public/data/
 # Written by the icon review tool, one entry per line for clean diffs (spec 08 §8); Prettier
 # would fold short arrays onto one line.
 scripts/icons/review/deny.json
+# The same for the colour review of the scene recipes (spec 11 §9a).
+scripts/recipes/review/rejects.json

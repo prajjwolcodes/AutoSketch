@@ -216,7 +216,8 @@ describe("data/authors.json", () => {
     );
     expect(Object.keys(icons)).toEqual(drawable.sort());
     expect(new Set(Object.values(icons))).toEqual(new Set(Object.keys(artists)));
-  });
+    // It turns 4,134 icons into drawings: a second on mains power, five and more on battery.
+  }, 60_000);
 
   it("gives the artists as Game Icons' licence in NOTICE.txt does, but for one group", async () => {
     const notice = await readFile(new URL(NOTICE_NAME, ICONS_DIR), "utf8");

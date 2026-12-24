@@ -34,7 +34,10 @@ export type RegionName = "largest" | "2nd" | "3rd" | "rest" | Spot;
 
 export type RecipeFill = { region: RegionName; colour: ColourName };
 
-/** How a library word is drawn: which of its drawings, in what order of preference, and its colours. */
+/**
+ * How a library word is drawn: which of its drawings, in what order of preference, and its colours.
+ * Only the drawings named; without a list, any.
+ */
 export type Look = { drawings?: string[]; fills?: RecipeFill[]; line?: ColourName };
 
 export type RecipePart = Look & {
@@ -51,7 +54,10 @@ export type RecipePart = Look & {
 export type Recipe = Look & {
   /** The word it draws, normalized. */
   word: string;
-  /** A library word. Without one the scene is its props, the first of them counting as the subject. */
+  /**
+   * A library word; `drawings` says which of its drawings the recipe is for. Without a subject the scene
+   * is its props, the first of them counting as the subject.
+   */
   subject?: string;
   /** The subject is in the air or under water: in the middle, not standing on the ground. */
   floats?: boolean;
@@ -170,8 +176,14 @@ export function parseRecipe(
     if (typeof word !== "string" || word === "" || normalizeWord(word) !== word) {
       say("word", `${JSON.stringify(word)} is not a normalized word`);
     }
-    if (subject !== undefined) libraryWord("subject", subject);
-    else if (!Array.isArray(props) || props.length === 0) say("recipe", "no subject and no props");
+    if (subject !== undefined) {
+      libraryWord("subject", subject);
+      // One word can have pictures of two things: a bat that flies, and one for cricket.
+      if (!Array.isArray(recipe.drawings) || recipe.drawings.length === 0) {
+        say("recipe", "doesn't name the drawings of its subject that it is for");
+      }
+    } else if (!Array.isArray(props) || props.length === 0)
+      say("recipe", "no subject and no props");
     if (recipe.floats !== undefined && typeof recipe.floats !== "boolean") {
       say("floats", "not true or false");
     }
@@ -190,4 +202,13 @@ export function parseRecipe(
   }
   if (problems.length > 0) return { recipe: null, problems };
   return { recipe: value as Recipe, problems: [] };
+}
+
+/**
+ * A word's recipe for one of its drawings: the first that names it, for that drawing alone. Null if none
+ * does, and the drawing stays an outline. Another picture of the word never gets this one's scene.
+ */
+export function recipeFor(drawing: string, recipes: readonly Recipe[]): Recipe | null {
+  const recipe = recipes.find(({ drawings }) => drawings?.includes(drawing));
+  return recipe === undefined ? null : { ...recipe, drawings: [drawing] };
 }

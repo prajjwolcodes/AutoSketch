@@ -20,22 +20,31 @@ describe("the library a recipe may use", () => {
 
 describe("sortRecipes", () => {
   it("keeps the good ones and drops the rest, with what is wrong with each", () => {
+    const drawings = ["1"];
+    const cat = { word: "cat", subject: "cat", drawings };
+    const tan = [{ region: "largest", colour: "Tan" }];
     const { recipes, dropped } = sortRecipes(
       [
-        { word: "cat", subject: "cat" },
-        { word: "gem", subject: "ring" },
-        { word: "dog", subject: "dog", fills: [{ region: "largest", colour: "Tan" }] },
+        cat,
+        { word: "gem", subject: "ring", drawings },
+        { word: "dog", subject: "dog", drawings, fills: tan },
+        // A dog, but which of its drawings?
+        { word: "dog", subject: "dog" },
         "a cat",
         null,
       ],
       library,
     );
-    expect(recipes).toEqual([{ word: "cat", subject: "cat" }]);
+    expect(recipes).toEqual([cat]);
     expect(dropped).toEqual([
       { word: "gem", problems: ['subject: "ring" is not a library word'] },
       { word: "dog", problems: ['recipe.fills[0].colour: "Tan" is not a palette colour'] },
-      { word: "#3", problems: ["recipe: not an object"] },
+      {
+        word: "dog",
+        problems: ["recipe: doesn't name the drawings of its subject that it is for"],
+      },
       { word: "#4", problems: ["recipe: not an object"] },
+      { word: "#5", problems: ["recipe: not an object"] },
     ]);
   });
 });

@@ -570,7 +570,7 @@ last release, picked at random.
   - Opened as a file (`preview`): it downloads `deny.json`, to move into `scripts/icons/review/`.
 - **No lost saves** *(2026-12-23)*. A page only saves over the list it loaded:
   - `GET /api/deny` gives the list's revision as its `ETag`: the first 16 hex digits of the
-    SHA-256 of its written form (`denyRevision`).
+    SHA-256 of its written form (`listRevision`).
   - A save must send it as `If-Match`: without it, 428; if the file has changed since, 412 with the
     newer list. Saves run one at a time.
   - On 412 the page applies its own changes to the newer list and asks for another Export, so
@@ -611,6 +611,10 @@ last release, picked at random.
   a preflight, which is never answered.
 - Bodies are capped at 1 MB.
 - If its port is taken, `review` says so and stops; another review server is probably running.
+
+**Shared with the colour review** of the scene recipes (spec 11 §9a), which has a list and a port of its own:
+the list's format and check (`review-list.ts`), saving, merging and drafts in the page
+(`review-client.ts`), and the server (`review-server.ts`).
 
 ## 9. Tests
 **200 tests** in `scripts/icons/src/*.test.ts` *(84 before T8.8, 116 before T8.12, 122 in v1.1)*:

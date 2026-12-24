@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { denyRevision, emptyDenyList, type DenyList } from "./deny";
+import { DENY, denyRevision, emptyDenyList, type DenyList } from "./deny";
 import { createReviewServer } from "./review-server";
 
 let server: Server;
@@ -15,7 +15,7 @@ let origin: string;
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "review-"));
   file = join(dir, "deny.json");
-  server = createReviewServer({ html: "<p>page</p>", denyFile: file, denyLabel: "deny.json" });
+  server = createReviewServer({ html: "<p>page</p>", kind: DENY, file, label: "deny.json" });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });

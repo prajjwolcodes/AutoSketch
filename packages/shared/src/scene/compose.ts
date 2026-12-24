@@ -49,7 +49,10 @@ export type Scene = {
   skipped: SkippedFill[];
   /** Parts left out: no drawing, or no room. */
   missing: string[];
-  /** The id of the drawing used for the subject, or for the first prop without one. */
+  /**
+   * The id of the drawing used for the subject, or for the first prop without one. Null if the library
+   * has none that the recipe names: then the scene lacks what it is about, and isn't for drawing.
+   */
   drawing: string | null;
   /** How it will look. */
   canvas: GameCanvas;
@@ -169,7 +172,10 @@ export function composeScene(recipe: Recipe, options: ComposeOptions): Scene {
     for (const points of strokes) line(tag, points, brush, look.line ?? "Black");
   };
 
-  /** The first of the word's drawings whose fills all find an area; else the one with the most. */
+  /**
+   * The first drawing whose fills all find an area; else the one with the most. Of the drawings that the
+   * look names, and of no other: the same word can have a picture of something else.
+   */
   const place = (
     word: string,
     own: Look,
@@ -182,8 +188,8 @@ export function composeScene(recipe: Recipe, options: ComposeOptions): Scene {
     // The usual fills belong to the usual drawings.
     if (own.drawings !== undefined && own.fills === undefined) delete look.fills;
     const all = library(word);
-    const wanted = look.drawings?.flatMap((id) => all.filter((drawing) => drawing.id === id));
-    const choices = wanted !== undefined && wanted.length > 0 ? wanted : all;
+    const choices =
+      look.drawings?.flatMap((id) => all.filter((drawing) => drawing.id === id)) ?? all;
     let best: { placed: Placed; id: string; open: number } | null = null;
     for (const { id, strokes: drawn } of choices) {
       const placedIn = placeIn({ strokes: drawn }, box, on !== "middle");

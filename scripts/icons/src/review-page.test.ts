@@ -3,9 +3,10 @@ import { describe, expect, it } from "vitest";
 import { parseAnswers } from "./answers";
 import { buildIconData, setInfo } from "./build";
 import { analyzeWords, type LoadedSet } from "./coverage";
-import { emptyDenyList, type DenyList } from "./deny";
+import { emptyDenyList, formatDenyList, type DenyList } from "./deny";
 import { makeFilter } from "./filter";
-import { json, renderReviewPage, REVIEW_LOGIC } from "./preview";
+import { CLIENT, json, renderReviewPage } from "./preview";
+import { reviewLogic } from "./review-client";
 import { buildReview, type ReviewMeta } from "./review-data";
 import { cardTags, checkTagLogic, TAG_LOGIC, type TagCard } from "./review-tags";
 import { buildCleanIndex, type IconSet } from "./sets";
@@ -311,7 +312,7 @@ describe("renderReviewPage", () => {
   });
 
   it("embeds the deny list and escapes text", () => {
-    expect(html).toContain('"deny":{"version":1,"words":["lock"],"icons":[]}');
+    expect(html).toContain('"list":{"version":1,"words":["lock"],"icons":[]}');
     expect(html).toContain("Sets: &lt;b&gt;");
   });
 
@@ -391,20 +392,27 @@ describe("cardTags", () => {
   });
 });
 
-describe("the page's merge rules (REVIEW_LOGIC)", () => {
+describe("the page's rules for its list (reviewLogic)", () => {
   type List = { words: string[]; icons: string[] };
   // The same code the page runs, taken from the string it embeds.
-  const { mergeChanges, restoreDraft } = new Function(
-    `${REVIEW_LOGIC}; return { mergeChanges, restoreDraft };`,
+  const logic = reviewLogic(CLIENT.keys);
+  const { mergeChanges, restoreDraft, format } = new Function(
+    `${logic}; return { mergeChanges, restoreDraft, format };`,
   )() as {
     mergeChanges(current: List, base: List, state: List): List;
     restoreDraft(text: string, current: List): List;
+    format(list: List): string;
   };
   const list = (icons: string[], words: string[] = []): List => ({ words, icons });
   const reviewed = list(["lucide:cast", "tabler:lane"], ["new", "ring"]);
 
   it("the page embeds them", () => {
-    expect(renderReviewPage(run().page)).toContain(REVIEW_LOGIC.trim());
+    expect(renderReviewPage(run().page)).toContain(logic.trim());
+  });
+
+  it("writes the same file as the review server does", () => {
+    for (const some of [list([]), reviewed, list(["ph:seal"], ['a "quoted" word'])])
+      expect(format(some)).toBe(formatDenyList({ version: 1, ...some }));
   });
 
   it("a page that loaded the empty list keeps the newer rejects it never saw (the 2026-12-23 loss)", () => {

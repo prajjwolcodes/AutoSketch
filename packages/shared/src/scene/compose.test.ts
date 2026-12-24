@@ -406,9 +406,19 @@ describe("which drawing", () => {
     expect(compose({ word: "mixed", subject: "mixed", fills, drawings }).drawing).toBe(
       "closed-two",
     );
-    expect(compose({ word: "mixed", subject: "mixed", fills, drawings: ["gone"] }).drawing).toBe(
-      "closed-one",
-    );
+  });
+
+  it("is never one that the recipe doesn't name: that can be a picture of something else", () => {
+    const scene = compose({ word: "mixed", subject: "mixed", fills, drawings: ["gone"] });
+    expect(scene.drawing).toBeNull();
+    expect(scene.missing).toEqual(["mixed: no drawing"]);
+    expect(scene.steps).toEqual([]);
+    const box = compose({
+      word: "box",
+      subject: "box",
+      props: [{ word: "mixed", slot: "sky-left", scale: 1, drawings: ["gone"] }],
+    });
+    expect(box.missing).toEqual(["mixed: no drawing"]);
   });
 
   it("is none for a word without drawings, and the scene goes on without it", () => {

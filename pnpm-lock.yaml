@@ -395,6 +395,9 @@ importers:
 
   scripts/recipes:
     dependencies:
+      '@autosketch/icons':
+        specifier: workspace:*
+        version: link:../icons
       '@autosketch/shared':
         specifier: workspace:*
         version: link:../../packages/shared

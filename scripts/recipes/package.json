@@ -6,6 +6,8 @@
   "scripts": {
     "preview": "tsx preview.ts",
     "categories": "tsx categories.ts",
+    "colours": "tsx colours.ts",
+    "review": "tsx review.ts",
     "regions": "tsx regions.ts",
     "test": "vitest run --passWithNoTests",
     "typecheck": "tsc --noEmit"
@@ -20,6 +22,7 @@
     "vitest": "catalog:"
   },
   "dependencies": {
+    "@autosketch/icons": "workspace:*",
     "@autosketch/shared": "workspace:*"
   }
 }

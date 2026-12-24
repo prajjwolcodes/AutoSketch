@@ -8,6 +8,7 @@
 import type { Stroke } from "@autosketch/shared";
 import type { DenyList } from "./deny";
 import type { IconVia } from "./match";
+import { reviewClient } from "./review-client";
 import { checkTagLogic, TAG_LOGIC } from "./review-tags";
 import { SAMPLE_LOGIC } from "./sample";
 import type { Paint } from "./svg-body";
@@ -111,7 +112,7 @@ class Pictures {
 export function renderReviewPage(page: ReviewPage): string {
   checkTagLogic();
   const state = {
-    deny: page.deny,
+    list: page.deny,
     coverage: page.coverage,
     sample: page.sample,
     sources: page.sources,
@@ -373,78 +374,25 @@ const STYLE = `
   .dropped summary { font-size: 16px; font-weight: bold; margin: 28px 0 8px; cursor: pointer; }
 `;
 
-/**
- * The page's merge rules, plain JavaScript embedded in the page and tested on their own
- * (review-page.test.ts). Lists are `{ words, icons }` of string arrays.
- * - `mergeChanges(current, base, state)`: the changes from `base` to `state` (rejects added,
- *   rejects undone) applied to `current`, the newer list someone else saved. Sorted arrays.
- * - `restoreDraft(text, current)`: a saved draft's changes applied to the current list. A draft from
- *   before drafts kept their base only adds its rejects, so it can never undo newer ones.
- */
-export const REVIEW_LOGIC = `
-function mergeChanges(current, base, state) {
-  const merged = {};
-  for (const key of ["words", "icons"]) {
-    const was = new Set(base[key]);
-    const now = new Set(state[key]);
-    const out = new Set(current[key]);
-    for (const value of now) if (!was.has(value)) out.add(value);
-    for (const value of was) if (!now.has(value)) out.delete(value);
-    merged[key] = [...out].sort();
-  }
-  return merged;
-}
-function restoreDraft(text, current) {
-  const draft = JSON.parse(text);
-  const isList = (list) =>
-    list !== null && typeof list === "object" &&
-    ["words", "icons"].every((key) => Array.isArray(list[key]) && list[key].every((v) => typeof v === "string"));
-  if (draft !== null && draft.version === 2 && isList(draft.base) && isList(draft.state)) {
-    return mergeChanges(current, draft.base, draft.state);
-  }
-  if (isList(draft)) return mergeChanges(current, { words: [], icons: [] }, draft);
-  throw new Error("not a draft");
-}
-`;
+/** How the page keeps and writes its list: `state.words` and `state.icons`. */
+export const CLIENT = {
+  keys: ["words", "icons"],
+  draft: "autosketch-icon-review-draft",
+  file: "deny.json",
+  folder: "scripts/icons/review",
+  command: "pnpm --filter icons review",
+} as const;
 
 /** The page's script: plain browser JavaScript, so it runs from a file:// URL too. */
 const SCRIPT = `
 "use strict";
-${REVIEW_LOGIC}
+const initial = JSON.parse(document.getElementById("review-state").textContent);
+${reviewClient(CLIENT)}
 ${TAG_LOGIC}
 ${SAMPLE_LOGIC}
-const initial = JSON.parse(document.getElementById("review-state").textContent);
-const DRAFT = "autosketch-icon-review-draft";
-const served = location.protocol === "http:" || location.protocol === "https:";
-let base = { words: initial.deny.words, icons: initial.deny.icons };
-/** The served file's revision (its ETag) that base came from; null when not served. */
-let revision = null;
-let state = { words: new Set(base.words), icons: new Set(base.icons) };
 const sections = [...document.querySelectorAll("main .word")];
-const statusEl = document.getElementById("status");
 const compact = document.getElementById("compact");
 
-function snapshot() {
-  return { words: [...state.words].sort(), icons: [...state.icons].sort() };
-}
-function same(a, b) {
-  return JSON.stringify(a) === JSON.stringify(b);
-}
-function sortedBase() {
-  return { words: [...base.words].sort(), icons: [...base.icons].sort() };
-}
-function unsaved() {
-  return !same(snapshot(), sortedBase());
-}
-function setState(list) {
-  state = { words: new Set(list.words), icons: new Set(list.icons) };
-}
-function saveDraft() {
-  // The draft keeps the list it started from, so it can be merged with a newer one later.
-  if (unsaved()) localStorage.setItem(DRAFT, JSON.stringify({ version: 2, base: sortedBase(), state: snapshot() }));
-  else localStorage.removeItem(DRAFT);
-  document.getElementById("discard").hidden = !unsaved();
-}
 function atLeastOne(n, d, k) {
   let none = 1;
   for (let i = 0; i < k; i++) none *= Math.max(0, n - d - i) / (n - i);
@@ -545,53 +493,6 @@ function filter() {
     section.hidden = !(shown && section.dataset.word.includes(query));
   }
 }
-function toggle(set, value) {
-  if (set.has(value)) set.delete(value);
-  else set.add(value);
-  render();
-}
-function format(list) {
-  const block = (items) => items.length === 0 ? "[]" :
-    "[\\n" + items.map((i) => "    " + JSON.stringify(i)).join(",\\n") + "\\n  ]";
-  return '{\\n  "version": 1,\\n  "words": ' + block(list.words) + ',\\n  "icons": ' + block(list.icons) + "\\n}\\n";
-}
-async function exportRejects() {
-  const list = { version: 1, ...snapshot() };
-  const text = format(list);
-  if (served) {
-    statusEl.textContent = "Saving…";
-    try {
-      const headers = { "Content-Type": "application/json" };
-      if (revision !== null) headers["If-Match"] = revision;
-      const response = await fetch("/api/deny", { method: "POST", headers, body: text });
-      const reply = await response.json();
-      if (response.status === 412) {
-        // Saved by someone else since this page loaded: keep their list, apply ours on top.
-        const merged = mergeChanges(reply.list, base, snapshot());
-        base = { words: reply.list.words, icons: reply.list.icons };
-        revision = response.headers.get("ETag");
-        setState(merged);
-        statusEl.textContent = "Not saved: deny.json changed since this page loaded (another tab, or an edit). " +
-          "Your changes are now merged with it: check them, then Export again.";
-        render();
-        return;
-      }
-      if (!response.ok) throw new Error(reply.error || "HTTP " + response.status);
-      base = { words: list.words, icons: list.icons };
-      revision = response.headers.get("ETag");
-      statusEl.textContent = "Saved " + reply.file + " (" + reply.words + " words, " + reply.icons + " icons) at " + new Date().toLocaleTimeString();
-      render();
-    } catch (error) {
-      statusEl.textContent = "Not saved: " + error.message;
-    }
-    return;
-  }
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-  link.download = "deny.json";
-  link.click();
-  statusEl.textContent = "Downloaded deny.json: move it to scripts/icons/review/deny.json (pnpm --filter icons review saves it there directly).";
-}
 document.addEventListener("click", (event) => {
   const card = event.target.closest("main .cand");
   // An alias borrows its picture from another word, where it is right: there, reject the word.
@@ -599,43 +500,8 @@ document.addEventListener("click", (event) => {
   const word = card ?? event.target.closest(".reject-word");
   if (word !== null) return toggle(state.words, word.closest(".word").dataset.key);
 });
-document.getElementById("export").addEventListener("click", exportRejects);
-document.getElementById("discard").addEventListener("click", () => {
-  setState(base);
-  statusEl.textContent = "Unsaved changes discarded.";
-  render();
-});
 document.getElementById("search").addEventListener("input", filter);
 document.getElementById("show").addEventListener("change", filter);
 compact.addEventListener("change", render);
-window.addEventListener("beforeunload", (event) => {
-  if (unsaved()) event.preventDefault();
-});
-async function start() {
-  if (served) {
-    try {
-      const response = await fetch("/api/deny");
-      if (response.ok) {
-        const file = await response.json();
-        base = { words: file.words, icons: file.icons };
-        revision = response.headers.get("ETag");
-      }
-    } catch {
-      statusEl.textContent = "Couldn't read the current deny.json; showing the one the page was made with. Reload before exporting.";
-    }
-  }
-  setState(base);
-  const draft = localStorage.getItem(DRAFT);
-  if (draft !== null) {
-    try {
-      // Applied to the current list, so rejects saved meanwhile (another tab) are kept.
-      setState(restoreDraft(draft, base));
-      if (unsaved()) statusEl.textContent = "Restored unsaved changes from this browser.";
-    } catch {
-      localStorage.removeItem(DRAFT);
-    }
-  }
-  render();
-}
 start();
 `;

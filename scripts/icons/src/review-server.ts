@@ -1,25 +1,35 @@
-// The local server behind `pnpm --filter icons review` (docs/specs/08-icon-source.md §8): serves the
-// review page and lets its "Export rejects" button write review/deny.json. It listens on 127.0.0.1
-// only, and accepts a write only from its own page: the Host and Origin must be this server, and the
-// body JSON (which a cross-site form can't send without a CORS preflight, never answered here).
+// The local server behind `pnpm --filter icons review` (docs/specs/08-icon-source.md §8) and the colour
+// review of the recipes (docs/specs/11-scene-recipes.md §9a): serves the review page and lets its "Export
+// rejects" button write the list. It listens on 127.0.0.1 only, and accepts a write only from its own
+// page: the Host and Origin must be this server, and the body JSON (which a cross-site form can't send
+// without a CORS preflight, never answered here).
 // A save must name the revision of the list it started from (If-Match), so a page loaded before
 // another save can't silently overwrite it: it gets the newer list back instead (412).
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { denyRevision, parseDenyList, readDenyList, writeDenyList, type DenyList } from "./deny";
+import {
+  listRevision,
+  parseList,
+  readList,
+  writeList,
+  type ListKind,
+  type ReviewList,
+} from "./review-list";
 
-export type ReviewServerOptions = {
-  /** The page, as `renderReviewPage` made it. */
+export type ReviewServerOptions<Key extends string> = {
+  /** The page. */
   html: string;
-  /** Path of the deny list to read and write. */
-  denyFile: string;
+  /** What kind of list it writes. */
+  kind: ListKind<Key>;
+  /** Path of the list to read and write. */
+  file: string;
   /** Shown to the page after a save. */
-  denyLabel: string;
+  label: string;
 };
 
 /** Largest accepted body: far more than every icon of the three sets rejected. */
 const MAX_BODY = 1024 * 1024;
 
-export function createReviewServer(options: ReviewServerOptions): Server {
+export function createReviewServer<Key extends string>(options: ReviewServerOptions<Key>): Server {
   /** Saves run one at a time, so a check of the revision and its write can't interleave. */
   let saves: Promise<unknown> = Promise.resolve();
   const exclusive = <T>(task: () => Promise<T>): Promise<T> => {
@@ -35,9 +45,9 @@ export function createReviewServer(options: ReviewServerOptions): Server {
   return server;
 }
 
-async function handle(
+async function handle<Key extends string>(
   server: Server,
-  options: ReviewServerOptions,
+  { html, kind, file, label }: ReviewServerOptions<Key>,
   exclusive: <T>(task: () => Promise<T>) => Promise<T>,
   request: IncomingMessage,
   response: ServerResponse,
@@ -54,12 +64,13 @@ async function handle(
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "no-store",
     });
-    response.end(options.html);
+    response.end(html);
     return;
   }
   if (path !== "/api/deny") return send(response, 404, { error: "not found" });
+  const etag = (list: ReviewList<Key>) => `"${listRevision(kind, list)}"`;
   if (request.method === "GET") {
-    const current = await readDenyList(options.denyFile);
+    const current = await readList(kind, file);
     return send(response, 200, current, etag(current));
   }
   if (request.method !== "POST") return send(response, 405, { error: "method not allowed" });
@@ -72,9 +83,9 @@ async function handle(
   }
   const body = await readBody(request);
   if (body === null) return send(response, 413, { error: "too large" });
-  let list: DenyList;
+  let list: ReviewList<Key>;
   try {
-    list = parseDenyList(JSON.parse(body));
+    list = parseList(kind, JSON.parse(body));
   } catch (error) {
     return send(response, 400, { error: error instanceof Error ? error.message : "bad JSON" });
   }
@@ -86,35 +97,25 @@ async function handle(
   }
 
   await exclusive(async () => {
-    const current = await readDenyList(options.denyFile);
+    const current = await readList(kind, file);
     if (ifMatch !== etag(current)) {
       // Someone saved since this page loaded: hand back the newer list for the page to merge with.
       return send(
         response,
         412,
-        { error: "changed", list: current, revision: denyRevision(current) },
+        { error: "changed", list: current, revision: listRevision(kind, current) },
         etag(current),
       );
     }
-    await writeDenyList(list, options.denyFile);
+    await writeList(kind, list, file);
+    const counts = Object.fromEntries(kind.keys.map((key) => [key, list[key].length]));
     send(
       response,
       200,
-      {
-        ok: true,
-        file: options.denyLabel,
-        words: list.words.length,
-        icons: list.icons.length,
-        revision: denyRevision(list),
-      },
+      { ok: true, file: label, ...counts, revision: listRevision(kind, list) },
       etag(list),
     );
   });
-}
-
-/** The list's revision as an HTTP entity tag (quoted). */
-function etag(list: DenyList): string {
-  return `"${denyRevision(list)}"`;
 }
 
 /**

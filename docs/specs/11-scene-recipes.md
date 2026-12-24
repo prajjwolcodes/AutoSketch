@@ -1,10 +1,10 @@
 # Spec 11 — Scene recipes: rich drawings
 
-*Status: **proposed 2026-12-24 (M11), waiting for the user's review.** How the recipes are made (§8) is
-the user's decision of the same day: by hand and by rule. Built so far: the format and its check, the
-layout, the composer and the time rules in `packages/shared/src/scene/` and `planSchedule`; 75 recipes
-written by hand (the prototype's 25 and batch 1); the categories with their templates; preview pages
-(§9). Nothing in the extension or the API uses them yet (§10, §11).*
+*Status: **in review (M11).** Built so far: the format and its check, the layout, the composer and the time
+rules in `packages/shared/src/scene/` and `planSchedule`; 75 recipes written by hand (the prototype's 25
+and batch 1, no more for now); a category and colours for every drawing, and the recipes by rule that
+follow from them (§8b); pages to look at, and the colour review (§9). Nothing in the extension or the API
+uses them yet (§10, §11).*
 
 Today AutoSketch draws a word as a black outline. A **recipe** says how to make a picture of it: which
 drawing is the subject, what colours go in it, what stands around it. AutoSketch then draws a yellow
@@ -12,7 +12,7 @@ sun over grass, not a black circle with lines. Everything comes from what we hav
 the game's 26 colours, its brush and its fill tool.
 
 ## Decisions
-Number 8 is the user's; the others wait for approval.
+Numbers 5, 7, 8 and 10 are the user's (2026-12-24); the others wait for approval.
 1. **The background's colour goes first,** then the subject, its fills, the ground and what surrounds
    it, the details (§3). On the blank canvas that colour is one press and can't go wrong. If time is
    short, things are left out from the end, and the background goes last of all.
@@ -23,20 +23,24 @@ Number 8 is the user's; the others wait for approval.
    without every recipe saying so.
 4. **`top` means standing on the subject:** the snowman's hat, the tree's star, the police car's light.
 5. **The fill limit is 45% of the canvas** (§5): the largest place a subject can have. The ground has
-   its own rule: it may reach the edges, but never rise above its line.
+   its own rule: it may reach the edges, but never rise above its line. *(Confirmed.)*
 6. **The palette and the fill's tolerance live in `packages/shared`,** where the check and the composer
    need them. CLAUDE.md wants all game constants in the extension's `selectors.ts`. These two would be
    the exception, written into that rule.
-7. **Combination turns get the two subjects with their fills only,** each in its half, on white (§10).
-   Two backgrounds side by side don't make one picture.
+7. **Combination turns get the two subjects with their fills only,** each in its half, on plain white
+   (§10). Two backgrounds side by side don't make one picture. *(Confirmed.)*
 8. **Recipes are written by hand for the most picked words, 50 at a time, and made by rule for the
-   others** (§8). A word without a category and without a colour stays an outline. No AI service is
-   used: no key, no cost, nothing sent anywhere. *(Decided by the user, 2026-12-24.)*
+   others** (§8). What has neither a category nor a colour stays an outline. No AI service is
+   used: no key, no cost, nothing sent anywhere. *(The user's decision; batch 1 is the last by hand for
+   now.)*
 9. **Only new versions of the extension get scenes** (§11): installed older ones go on as before.
+10. **The category and the colours belong to a drawing, not to its word** (§8b). A word can have pictures of
+    two things, and "Draw another" switches between them. What a word itself says counts only for a drawing
+    about which nothing is known. *(The user's decision.)*
 
 ## 1. What you see
-- With **Drawing style = Rich** (the default), a word with a recipe is drawn as a scene. A word without
-  one is drawn as today.
+- With **Drawing style = Rich** (the default), a drawing with a recipe is drawn as a scene. One without is
+  drawn as today.
 - With **Simple**, every word is drawn as today.
 - Nothing else changes: the switch, the start delay, the speeds, stopping when you draw, "Draw
   another" (§10).
@@ -50,7 +54,7 @@ every problem it finds, in words. A field it doesn't know is a problem too.
 {
   "word": "snowman",                 // normalized (spec 04 §3)
   "subject": "snowman",              // a library word; may be left out, see below
-  "drawings": ["6158540462882816"],  // which of its drawings, in order of preference
+  "drawings": ["6158540462882816"],  // which of its drawings it is for, in order of preference
   "fills": [{ "region": "largest", "colour": "White" }, { "region": "2nd", "colour": "White" }],
   "line": "Black",                   // the outline's colour; black if left out
   "floats": false,                   // true: in the air or under water, not standing on the ground
@@ -66,6 +70,9 @@ every problem it finds, in words. A field it doesn't know is a problem too.
 - **`region`** names a closed area of the outline: `largest`, `2nd`, `3rd` by size; `rest` for every
   one not filled yet; or `{ x, y }`, the area at or nearest to that place in the drawing's own box
   (0, 0 is its top left, 1, 1 its bottom right).
+- **`drawings` must be given with a subject,** and the recipe is for those drawings alone. The same word
+  can have pictures of two things, so one that isn't named never gets this scene. A prop may go without:
+  then any of its word's drawings will do.
 - **By place is safer than by size.** In one doodle of a house the largest area is the wall, in
   another the roof. So a recipe gives places, or lists the drawings it was made for.
 - **`colour`** is one of the palette's 26 names (spec 02 §6b).
@@ -164,8 +171,11 @@ line and stitches. Those can still get a scene around them.
 ## 6. Composing a scene
 `composeScene(recipe, options)` in `packages/shared/src/scene/compose.ts` gives the steps, the fills it
 skipped and why, the parts it left out, the drawing it used, and how the canvas will look.
-- **The drawing:** the first in the recipe's order whose fills all find a closed area; if none does,
-  the one with the most.
+- **The drawing:** of those that the recipe names, the first whose fills all find a closed area; if none
+  does, the one with the most. Never another drawing of the word: if the library has none of those named,
+  `drawing` is null, and the scene isn't for drawing.
+- **For one drawing:** `recipeFor(drawing, recipes)` gives the first recipe that names the drawing, for that
+  drawing alone. Null means that it stays an outline.
 - **Without a drawing** for a part, the scene goes on without the part.
 - **Time:** 0.13 s per scene on average on the user's laptop, 0.3 s at most, for an 800×600 canvas.
 - **Size:** about 14 KB minified. The extension is at 80 KB of 300.
@@ -196,14 +206,17 @@ commands to the game's server. The game sends at most 160 per second (spec 02 §
 Three groups, decided by the user on 2026-12-24. No AI service is called, neither here nor by the API or
 the extension.
 
-| | Words | Recipe |
-|---|---|---|
-| §8a | the most picked words, 50 at a time | written by hand |
-| §8b | every other drawable word with a category or a known colour | made by rule |
-| §8c | the rest | none: today's outline |
+| | Which | Recipe | Drawable words |
+|---|---|---|---|
+| §8a | the most picked words, 50 at a time | written by hand | 73 |
+| §8b | every other drawing in a category or with a known colour | made by rule | 2,389 |
+| §8c | the rest | none: today's outline | 86 |
 
-A recipe by hand always goes before one by rule. If the check (§2) finds a problem in a recipe of either
-kind, the recipe is dropped and logged.
+- **A recipe by hand goes before one by rule,** for the drawings that it names. The word's other drawings
+  get theirs by rule.
+- **Two of the 75 by hand aren't counted here,** birthday cake and police car: the user asked for them, but they
+  aren't in our word list.
+- **If the check (§2) finds a problem** in a recipe of either kind, the recipe is dropped and logged.
 
 ### 8a. By hand, in batches of 50
 **Which words first.** Our word list is in random order, so its order says nothing. We use the
@@ -221,7 +234,8 @@ already have a recipe. The file isn't in this repo.
 
 So no batch covers much of a game by itself, and most turns will show a recipe by rule.
 
-**Batch 1** is ranks 1 to 53 without *neck* and *hulk* (no drawing) and *ring* (rejected).
+**Batch 1** is ranks 1 to 53 without *neck* and *hulk* (no drawing) and *ring* (rejected). It is the last for
+now *(the user, 2026-12-24)*.
 
 **Before writing a recipe,** its drawings' closed areas are printed as text:
 
@@ -245,21 +259,42 @@ Then the picture is looked at, and corrected if a colour is in the wrong place.
 of them only.
 
 ### 8b. By rule
-`ruleRecipe` in `scripts/recipes/src/rules.ts` makes a recipe from three tables in
-`scripts/recipes/data/`:
+`makeRules` in `scripts/recipes/src/rules.ts` makes the recipes from the tables in `scripts/recipes/data/`.
 
-1. **`words.json`: category → words.** All 2,548 drawable words: 2,460 in 48 categories, 88 in `none`. The
-   icon sets have categories for 1,758 of the words, but many are as broad as "Objects", and Quick, Draw!
-   and Game Icons have none. The specific ones gave a first guess for 811 of the 1,858 pictures; every
-   picture was then placed by hand.
-2. **`templates.json`: one template per category:** two backgrounds to choose from, the ground, a horizon,
-   whether the subject floats, props and details, and the colours that are usual for the category. The
-   list is in [the report](../reports/categories-m11.md).
-3. **`colours.json`: word → one or two colours,** the main one and that of the smaller areas. Only for
-   obvious ones: a pig is pink. *So far it holds only the 57 words that the categories page shows; the
-   rest comes after the user's review of the templates (T11.4).*
+**Every drawing has a category and colours of its own.** "Bat" has 29 doodles of the animal and one of a
+bat for cricket; "nut" has an icon of each kind. With one entry for the whole word, "Draw another" would put
+the second picture into the first one's scene.
+
+1. **`drawings.json`: category → its drawings, each with one or two colours or `"none"`.** All 2,037 icons
+   and 320 Quick, Draw! categories that a drawable word can show are in it. An entry is for one of these:
+   - an icon: `tabler:nut`;
+   - all doodles of a Quick, Draw! category: `quickdraw:bat`;
+   - a single doodle that shows something else, or needs other colours: `quickdraw:bat/6000013987545088`.
+     50 so far. It goes before the entry for all of them.
+2. **`words.json` (category → words) and `colours.json` (word → colours):** the same for each word. They
+   count only for a drawing that `drawings.json` doesn't have, such as an icon that a later set brings. Of
+   the 2,548 drawable words 2,461 are in a category, each with its colours or `"none"` (187), and 87 in none.
+3. **`templates.json`: one template for each of the 48 categories:** two backgrounds to choose from, the
+   ground, a horizon, whether the subject floats, props and details, and the colours that are usual for the
+   category. The list is in [the report](../reports/categories-m11.md).
+4. **`review/rejects.json`:** what the user rejected in the colour review (§9a).
+
+**How they were filled:**
+- **Categories:** the icon sets have some for 1,758 of the words, but many are as broad as "Objects", and
+  Quick, Draw! and Game Icons have none. The specific ones gave a first guess for 811 of 1,858 pictures. Every
+  picture was then placed by hand.
+- **Colours:** only the obvious ones: a pig is pink. The first is the main one, the second is for the smaller
+  areas. `"none"` means that somebody looked, and nothing is obvious. All 4,270 pictures were then drawn and
+  looked at, and about 110 entries corrected.
 
 **The rules:**
+- **Which drawings get a recipe:** every icon; of a word's 30 doodles the first 8 with something to colour,
+  and every one with an entry of its own. The other doodles stay outlines.
+  - "Something to colour" is closed areas of at least 10% of the doodle's box, and at least half of what the
+    word's best doodle closes. If no doodle has that, the first 8 count.
+  - An entry or a reject never changes which are the first 8. Otherwise correcting one doodle would bring in
+    another that nobody has looked at.
+- **One recipe for all of a word's drawings with the same category and colours.** It names them.
 - **One colour** goes into every closed area. **Two:** the first into the largest, the second into the
   others.
 - **No colour of its own:** the category's usual ones (skin for `person` and `body`, yellow for `face`,
@@ -268,16 +303,31 @@ of them only.
 - **The background** is the category's first colour that the subject doesn't have itself. If it has
   both, the first.
 - **No tree beside a tree:** a prop with the subject's own picture is left out.
-- **Which drawings:** those whose closed areas cover at least 10% of their box and at least half of what
-  the word's best drawing closes; the library's order, 8 at most.
 - **A colour but no category:** the subject in its colours, on white, with nothing around it.
+- **Neither:** no recipe. Three doodles are kept out that way because of what they look like.
+- **Rejected colours:** the category's usual ones instead, then white, then an outline. **A rejected scene:**
+  the subject in its colours, on white.
 
-**What rules can't do:** know which area of a drawing is the beak. Many drawings get a single colour, and
-an unusual drawing can get its two colours the wrong way round.
+**Which gives** 4,270 drawings with a recipe: 4,053 in colours of their own, 148 in the usual ones, 26 in
+white, and 43 that close nothing and only get their surroundings.
+
+**Pictures of two things:** 21 words have drawings in different categories: bat, blackberry, blind, cricket,
+france, high school, jerry mouse, joker, keyboard, mickey mouse, mouse, nail, nuclear, nut, school, shrew,
+tablet, talk, type, university, warehouse. [The report](../reports/categories-m11.md) says which drawing
+belongs where.
+
+**Another word's picture:** the scene goes by what is drawn. "Starfish" is drawn as a star, so it stands in the
+night sky and not in the sea. The report lists these words too.
+
+**What rules can't do:**
+- **Know which area is the beak.** Many drawings get a single colour, and an unusual one can get its two
+  colours the wrong way round.
+- **Tell a leg from the space between two legs.** The ground's line closes both, and a leg or a trunk needs
+  the fill. In about 100 pictures such a space is large enough to be seen.
 
 ### 8c. Outline only
-- **Neither category nor colour:** the 88 words in `none`: signs, shapes, words that say an action or
-  a smell. A colour in the table is enough to take a word out of this group.
+- **Neither category nor colour:** 88 words, two of them with a recipe by hand: signs, shapes, words that say
+  an action or a smell. A colour in the table is enough to take a drawing out of this group.
 - **Words without a drawing:** 1,138. Rules give them nothing. A batch by hand may give one a scene
   without a subject (§2).
 - **The 3 words on the reject list** get no recipe of either kind, whatever the tables say.
@@ -289,14 +339,57 @@ Local files, gitignored. Nothing on them is loaded from the network.
   fills. Without `--batch` it writes all recipes by hand to `preview.html`, which also shows one scene
   with less and less time; `--words=sun,cat` picks words.
 - **`pnpm --filter recipes categories`** writes `categories.html`: each category with its template, two
-  words drawn by rule, and all of its words. It also writes the list without pictures,
-  `docs/reports/categories-m11.md`, which is committed.
-- **Skipped fills in the 75 recipes and the 96 examples: none.** An area that `rest` finds open isn't
-  counted; one candle flame of the cake stays white that way.
+  words drawn by rule, and all of its words. It also writes `docs/reports/categories-m11.md`, which is
+  committed: the same without pictures, and the words whose drawings don't all belong together (§8b).
+- **`pnpm --filter recipes colours`** writes `colours.html`, the colour review as a file.
+  **`pnpm --filter recipes review`** serves it (§9a). `--words=bat,mouse` picks words in both.
+- **Skipped fills:** none in the 75 recipes by hand and the 96 examples. Three in the 4,270 pictures by rule:
+  slits of sky between the subject and the wavy ground, better left alone. An area that `rest` finds open
+  isn't counted; one candle flame of the cake stays white that way.
 - **The pictures are what the game would show.** Our canvas (`game-canvas.ts`) was compared with the
   game's own script, offline in a hidden browser: 40 rounds of random strokes and fills and all 75
   scenes by hand, without one differing pixel (spec 02 §5a).
 - **Not tried yet:** a live room, with a second player watching (T11.8).
+
+### 9a. The colour review (`pnpm --filter recipes review`, `scripts/recipes/review/rejects.json`)
+**What it shows:** every drawing that a recipe by rule names, in its scene, drawn from the recipe by the
+composer. 2,460 words on 1,782 cards with 4,270 pictures, by category; drawing them takes about two minutes.
+- **Words with the same drawings share a card.** Each recipe is a row, so where a word has pictures of two
+  things, each has its own.
+- **A row says** its colours, whose they are if not the drawing's own ("usual here", "no obvious colour"), and
+  its category.
+- **A card says** how many of the doodles it shows, which icons stay outlines, which of the words have another
+  word's picture, and which have a recipe by hand too.
+- **Find and Show:** a word; one category; only cards with pictures of two things, with another word's
+  picture, with two colours, with white or usual colours, or with a reject.
+
+**Deciding:** click a picture if its colours are wrong, the colours above it if they are wrong for the whole
+row, or the scene if the surroundings don't fit. A second click takes it back. The row then says what the
+drawing gets instead.
+
+**Saving** is the icon review's (spec 08 §8), by the same code: a draft in the browser, and a save only over
+the list that the page loaded, on 127.0.0.1:3201 only. Opened as a file, the page downloads
+`rejects.json`, to move into `scripts/recipes/review/`.
+
+```json
+{
+  "version": 1,
+  "colours": [
+    "quickdraw:panda = White + Black",
+    "tabler:nut = Gray"
+  ],
+  "scenes": [
+    "tabler:nut = workshop"
+  ]
+}
+```
+- **An entry says what was wrong with a drawing,** not only that something was. The same colours never come
+  back for it. Others can be tried, and are then on the page again.
+- **`quickdraw:bat` is for all of the category's doodles,** `quickdraw:bat/6000013987545088` for one.
+- **Every recipe by rule honours the list,** also when the recipes are made again. What is rejected stays on
+  the page, marked.
+- **Only the user takes an entry off,** as with the icons.
+- **Until the first export** there is no such file.
 
 ## 10. In the extension *(not built)*
 - **Who does what:** the background worker fetches the recipe and its parts and composes the scene,
@@ -310,8 +403,13 @@ Local files, gitignored. Nothing on them is loaded from the network.
   canvas.
 - **If you draw during the start delay,** nothing is drawn, as today. So a scene always starts on a
   blank canvas.
-- **"Draw another"** clears the canvas and draws the next recipe variant with the next drawing that
-  fits it. If a word has one of each, the button says so as today.
+- **Which drawing comes first:** those that a recipe by hand names, then those that one by rule names, then
+  the rest, as outlines. Within each, as today: doodles at random without repeats, icons in their order
+  (spec 03 §6).
+- **The scene is the drawing's** (`recipeFor`, §6), never the word's. A bat for cricket doesn't get the
+  night and the moon of the other bat.
+- **"Draw another"** clears the canvas and draws the next drawing, in its own scene. If a word has only one,
+  the button says so as today.
 - **Combination turns:** decision 7.
 - **The setting:** a row "Drawing style: Simple / Rich" in the popup, `drawingStyle` in the settings,
   default Rich.
@@ -330,12 +428,15 @@ Local files, gitignored. Nothing on them is loaded from the network.
 ## 12. Tests
 - **`packages/shared`:** the palette; the brush's stamps and the fill's rules; areas; every reason that
   a recipe is refused; slots, and standing on a wavy ground; the order, the skipped fills, the ground, a
-  hull in the water, which drawing, parts and copies; `planSchedule` with numbers and changes.
+  hull in the water, which drawing, and none that isn't named; the recipe for one drawing; parts and copies;
+  `planSchedule` with numbers and changes.
 - **`scripts/recipes`:** the prototype's 25 and batch 1's 50 recipes and the parts book pass the check, name
   only drawings that exist, and give scenes without a skipped fill, within the time at both speeds; the
-  printed areas are those that fills find; every mistake that the tables can have; each rule of §8b;
-  words on the reject list get nothing; the committed report is what the tables say; what the pages
-  show.
+  printed areas are those that fills find; every mistake that the tables can have; each rule of §8b, with
+  one word's drawings in two categories, with single doodles and with rejects; words on the reject list get
+  nothing; the committed report is what the tables say; what the pages show, and what a click on them
+  rejects.
+- **`scripts/icons`:** the parts that both reviews share: the list, the server, merging and drafts.
 - **Later, with §10 and §11:** the fake page learns to fill; a stop at every kind of step leaves brush
   and black; a gap in a line that only the real canvas has skips the fill; OFF does nothing; the live
   checks.

@@ -1,138 +1,216 @@
-// Recipes by rule (docs/specs/11-scene-recipes.md §8b), for the words that nobody writes one for: the
-// word's category gives the background, the ground and the props, the colour table its colours. A word
-// with neither gets no recipe, and stays the outline that it is today.
-import { readFileSync } from "node:fs";
-import {
-  isColourName,
-  normalizeWord,
-  parseRecipe,
-  type ColourName,
-  type Ground,
-  type Recipe,
-  type RecipeFill,
-  type RecipePart,
+// Recipes by rule (docs/specs/11-scene-recipes.md §8b), for what nobody writes a recipe for. The scene
+// and the colours belong to a drawing, not to a word: "bat" has doodles of the animal and one of a bat
+// for cricket. So a word gets one recipe for each kind of picture that it has, and each names the
+// drawings that it is for. A drawing without a category and without a colour gets none, and stays the
+// outline that it is today.
+import type {
+  ColourName,
+  LibraryDrawing,
+  Recipe,
+  RecipeFill,
+  RecipePart,
 } from "@autosketch/shared";
 import { areasOf } from "./describe";
 import type { Library } from "./library";
+import { rejectEntry, type Rejects } from "./rejects";
+import {
+  drawingKeys,
+  NO_CATEGORY,
+  NO_COLOUR,
+  type Colours,
+  type Tables,
+  type Template,
+} from "./tables";
 
-const DATA = new URL("../data/", import.meta.url);
-
-/** What a drawing's closed areas must cover of its box for its colours to be worth it, in percent. */
+/** What a doodle's closed areas must cover of its box for its colours to be worth it, in percent. */
 const MIN_CLOSED = 10;
 /**
- * And of what the word's best drawing closes. Not simply the best first: that would be the fattest
- * doodle, not a typical one.
+ * And of what the best of its kind closes. Not simply the best first: that would be the fattest doodle,
+ * not a typical one.
  */
 const SHARE_OF_BEST = 0.5;
-/** How many drawings a recipe names. */
-const MOST_DRAWINGS = 8;
-/** The list of words that stay outlines on purpose: signs, shapes, words without a picture's colour. */
-export const NO_CATEGORY = "none";
+/** How many of a word's doodles get a recipe. Those with an entry of their own always do. */
+const MOST_DOODLES = 8;
 
-export type Template = {
-  name: string;
-  /** What belongs in it, in words. */
-  about: string;
+/** Where a drawing's colours are from: its own entry, its word's, the category's usual ones, or none. */
+export type Source = "drawing" | "word" | "category" | "white";
+
+/** What the tables give a drawing. */
+export type DrawingLook = {
+  /** The key of its entry. For a drawing without one: the one that an entry would get. */
+  key: string;
+  /** What surrounds it; null for nothing. */
+  template: Template | null;
+  /** Its main colour, and the smaller areas' if that is another one. */
+  colours: readonly ColourName[];
+  source: Source;
+};
+
+export type RuleRecipe = {
+  recipe: Recipe & { drawings: string[] };
+  /** The keys of its drawings' entries: one, unless several entries say the same. */
+  keys: string[];
+  template: Template | null;
+  colours: readonly ColourName[];
+  source: Source;
+};
+
+export type Rules = {
+  /** What one of a word's drawings gets, with `more` rejected too. Null: it stays an outline. */
+  lookOf: (word: string, id: string, more?: Rejects) => DrawingLook | null;
+  /** What the tables say of the drawing, whatever was rejected. */
+  entryOf: (word: string, id: string) => Entry | null;
+  /** The category that the drawing belongs to, whatever was rejected; `none` for none. */
+  categoryOf: (word: string, id: string) => string;
+  /** The word's recipes, that of its first drawing first. None for a word that stays an outline. */
+  recipesOf: (word: string) => RuleRecipe[];
+};
+
+/** A drawing's own entry in the tables, or its word's if it has none. */
+export type Entry = {
+  key: string;
+  category: string;
+  colours: Colours;
+  source: "drawing" | "word";
+};
+
+export function makeRules(tables: Tables, library: Library): Rules {
+  const templates = new Map(tables.templates.map((template) => [template.name, template]));
+  const entries = new Map(
+    Object.entries(tables.drawings).flatMap(([category, list]) =>
+      Object.entries(list).map(([key, colours]) => [key, { category, colours }] as const),
+    ),
+  );
+  const categories = new Map(
+    Object.entries(tables.words).flatMap(([category, list]) =>
+      list.map((word) => [word, category] as const),
+    ),
+  );
+  const colours = new Map(Object.entries(tables.colours));
+  const rejects = {
+    colours: new Set(tables.rejects.colours),
+    scenes: new Set(tables.rejects.scenes),
+  };
+
+  const entryOf = (word: string, id: string): Entry | null => {
+    const keys = drawingKeys(id, library.quickdrawOf(word));
+    for (const key of keys) {
+      const entry = entries.get(key);
+      if (entry !== undefined) return { key, ...entry, source: "drawing" };
+    }
+    const [category, own] = [categories.get(word), colours.get(word)];
+    if (category === undefined && own === undefined) return null;
+    const key = keys.at(-1) ?? id;
+    return {
+      key,
+      category: category ?? NO_CATEGORY,
+      colours: own ?? NO_COLOUR,
+      source: "word",
+    };
+  };
+
+  const lookOf = (word: string, id: string, more?: Rejects): DrawingLook | null => {
+    const entry = entryOf(word, id);
+    if (entry === null) return null;
+    const keys = drawingKeys(id, library.quickdrawOf(word));
+    const rejected = (list: keyof typeof rejects, what: string | readonly string[]) =>
+      keys.some((key) => {
+        const reject = rejectEntry(key, what);
+        return rejects[list].has(reject) || more?.[list].includes(reject);
+      });
+
+    const { key, category, source } = entry;
+    const template = rejected("scenes", category) ? null : (templates.get(category) ?? null);
+    const choices: { colours: readonly ColourName[]; source: Source }[] = [];
+    if (entry.colours !== NO_COLOUR) choices.push({ colours: entry.colours, source });
+    if (template !== null) {
+      if (template.colours !== undefined) {
+        choices.push({ colours: template.colours, source: "category" });
+      }
+      // White like paper, or the background would show through it.
+      choices.push({ colours: ["White"], source: "white" });
+    }
+    const choice = choices.find((one) => !rejected("colours", one.colours));
+    return choice === undefined ? null : { key, template, ...choice };
+  };
+
   /**
-   * The first of these that isn't one of the subject's own colours is the background; if both are, the
-   * first.
+   * The drawings that get a recipe: every icon; of a word's doodles the first 8 with something to colour,
+   * or simply the first 8 if none has; and every other doodle with an entry of its own. Neither an entry
+   * nor a reject changes which are the first 8, so that correcting one of them never brings in another
+   * that nobody has looked at.
    */
-  backgrounds: ColourName[];
-  ground?: Ground;
-  horizon?: Ground;
-  floats?: boolean;
-  /** For words without colours of their own: skin for the body, yellow for a face. */
-  colours?: ColourName[];
-  props?: RecipePart[];
-  details?: RecipePart[];
-  /** Words to show it with. */
-  examples: string[];
-};
-
-export type Tables = {
-  templates: Template[];
-  /** Category → its words. `none` holds the words that stay outlines. */
-  words: Record<string, string[]>;
-  /** Word → its main colour, and the colour of its smaller areas if that is another one. */
-  colours: Record<string, ColourName[]>;
-};
-
-const read = <T>(name: string) => JSON.parse(readFileSync(new URL(name, DATA), "utf8")) as T;
-
-/** The three tables as committed. Anything wrong in them stops the run, with all that is wrong. */
-export function readTables(library: Library): Tables {
-  const tables: Tables = {
-    templates: read("templates.json"),
-    words: read("words.json"),
-    colours: read("colours.json"),
+  const chosen = (word: string): LibraryDrawing[] => {
+    const drawings = [...library.drawingsOf(word)];
+    const quickdraw = library.quickdrawOf(word);
+    if (quickdraw === null) return drawings;
+    const closed = drawings.map((drawing) =>
+      closedShare(drawing, templates.get(entryOf(word, drawing.id)?.category ?? "") ?? null),
+    );
+    const enough = Math.max(MIN_CLOSED, Math.max(...closed) * SHARE_OF_BEST);
+    const fillable = drawings.filter((_, i) => (closed[i] ?? 0) >= enough);
+    const first = (fillable.length > 0 ? fillable : drawings).slice(0, MOST_DOODLES);
+    return drawings.filter(
+      (drawing) => first.includes(drawing) || entries.has(drawingKeys(drawing.id, quickdraw)[0]),
+    );
   };
-  const problems = tableProblems(tables, library);
-  if (problems.length > 0) throw new Error(problems.join("\n"));
-  return tables;
-}
 
-export function tableProblems({ templates, words, colours }: Tables, library: Library): string[] {
-  const problems: string[] = [];
-  const names = templates.map(({ name }) => name);
-  for (const name of [...names, NO_CATEGORY])
-    if (!(name in words)) problems.push(`${name}: no words`);
-
-  const categories = new Map<string, string>();
-  for (const [name, list] of Object.entries(words)) {
-    if (name !== NO_CATEGORY && !names.includes(name)) problems.push(`${name}: no template`);
-    for (const word of list) {
-      const other = categories.get(word);
-      if (other !== undefined) problems.push(`"${word}" is in ${other} and ${name}`);
-      if (normalizeWord(word) !== word) problems.push(`${name}: "${word}" is not normalized`);
-      if (!library.isLibraryWord(word)) problems.push(`${name}: "${word}" is not a library word`);
-      categories.set(word, name);
-    }
-  }
-  const checkColours = (where: string, list: readonly unknown[]) => {
-    if (list.length < 1 || list.length > 2) problems.push(`${where}: give one or two colours`);
-    for (const colour of list)
-      if (!isColourName(colour)) problems.push(`${where}: no colour "${colour}"`);
-  };
-  for (const template of templates) {
-    const { name, backgrounds, colours: usual, examples } = template;
-    if (new Set(backgrounds).size < 2)
-      problems.push(`${name}: needs two backgrounds to choose from`);
-    if (usual !== undefined) checkColours(name, usual);
-    if (examples.length === 0) problems.push(`${name}: no example`);
-    for (const word of examples) {
-      if (categories.get(word) !== name)
-        problems.push(`${name}: its example "${word}" isn't in it`);
-    }
-    // The scene itself, checked like a recipe, with each of its backgrounds.
-    const { ground, horizon, floats, props, details } = template;
-    const found = backgrounds.flatMap((colour) => {
-      const background = { colour, ground, horizon };
-      const scene = { word: "scene", subject: examples[0], background, floats, props, details };
-      return parseRecipe(scene, library.isLibraryWord).problems;
+  const recipesOf = (word: string): RuleRecipe[] => {
+    const looks = chosen(word).flatMap((drawing) => {
+      const look = lookOf(word, drawing.id);
+      return look === null
+        ? []
+        : { id: drawing.id, look, fillable: closedShare(drawing, look.template) > 0 };
     });
-    for (const problem of new Set(found)) problems.push(`${name}: ${problem}`);
-  }
-  for (const [word, list] of Object.entries(colours)) {
-    if (!library.isLibraryWord(word)) problems.push(`colours: "${word}" is not a library word`);
-    checkColours(`colours, "${word}"`, list);
-  }
-  return problems;
+    const alike = groupBy(looks, ({ look: { template, colours }, fillable }) =>
+      [template?.name, colours.join(), fillable].join(": "),
+    );
+    return alike.flatMap((group) => {
+      const [first] = group;
+      if (first === undefined) return [];
+      const { template, colours, source } = first.look;
+      // On white and with nothing to colour it is today's outline.
+      if (template === null && !first.fillable) return [];
+      const drawings = group.map(({ id }) => id);
+      const recipe = recipeOf(word, drawings, first.look, first.fillable, library);
+      const keys = [...new Set(group.map(({ look }) => look.key))];
+      return { recipe, keys, template, colours, source };
+    });
+  };
+
+  return {
+    lookOf,
+    entryOf,
+    categoryOf: (word, id) => entryOf(word, id)?.category ?? NO_CATEGORY,
+    recipesOf,
+  };
 }
 
-export function templateOf(word: string, { templates, words }: Tables): Template | null {
-  return templates.find(({ name }) => words[name]?.includes(word)) ?? null;
+/** Kept for as long as the drawing itself is: its areas take a while to find. */
+const closedShares = new WeakMap<LibraryDrawing, Map<string, number>>();
+
+/** How much of its box a drawing closes in its scene, in percent. */
+function closedShare(drawing: LibraryDrawing, template: Template | null): number {
+  const setting = { ground: template?.ground ?? "none", floats: template?.floats ?? false };
+  const shares = closedShares.get(drawing) ?? new Map<string, number>();
+  closedShares.set(drawing, shares);
+  const key = `${setting.ground} ${setting.floats}`;
+  let share = shares.get(key);
+  if (share === undefined) {
+    share = areasOf(drawing, setting).reduce((sum, { percent }) => sum + percent, 0);
+    shares.set(key, share);
+  }
+  return share;
 }
 
-/** The word's recipe by rule. Null if the tables say nothing about it, or it has no drawing. */
-export function ruleRecipe(word: string, tables: Tables, library: Library): Recipe | null {
-  const template = templateOf(word, tables);
-  const known = Object.hasOwn(tables.colours, word) ? tables.colours[word] : undefined;
-  if (!library.isLibraryWord(word) || (template === null && known === undefined)) return null;
-
-  const { ground, horizon, floats = false } = template ?? {};
-  // Without a colour the subject is white like paper, or the background would show through it.
-  const [main = "White", second = main] = known ?? template?.colours ?? [];
-  const drawings = fillable(word, { ground: ground ?? "none", floats }, library);
+function recipeOf(
+  word: string,
+  drawings: string[],
+  { template, colours }: DrawingLook,
+  fillable: boolean,
+  library: Library,
+): RuleRecipe["recipe"] {
+  const [main = "White", second = main] = colours;
   const fills: RecipeFill[] =
     second === main
       ? [{ region: "rest", colour: main }]
@@ -140,8 +218,8 @@ export function ruleRecipe(word: string, tables: Tables, library: Library): Reci
           { region: "largest", colour: main },
           { region: "rest", colour: second },
         ];
-  const recipe: Recipe = { word, subject: word };
-  if (drawings.length > 0) Object.assign(recipe, { drawings, fills });
+  const recipe: RuleRecipe["recipe"] = { word, subject: word, drawings };
+  if (fillable) recipe.fills = fills;
   if (template === null) return recipe;
 
   const [usual = "White", ...others] = template.backgrounds;
@@ -149,37 +227,31 @@ export function ruleRecipe(word: string, tables: Tables, library: Library): Reci
   const colour = taken.includes(usual)
     ? (others.find((one) => !taken.includes(one)) ?? usual)
     : usual;
+  const { ground, horizon } = template;
   recipe.background = { colour };
   if (ground !== undefined) recipe.background.ground = ground;
   if (horizon !== undefined) recipe.background.horizon = horizon;
-  if (floats) recipe.floats = true;
+  if (template.floats === true) recipe.floats = true;
 
   // No tree beside a tree.
-  const picture = pictureOf(word, library);
-  const others_ = (list: readonly RecipePart[] = []) =>
-    list.filter((part) => part.word === undefined || pictureOf(part.word, library) !== picture);
-  const props = others_(template.props);
-  const details = others_(template.details);
+  const isAnother = (part: RecipePart) =>
+    part.word === undefined ||
+    !library.drawingsOf(part.word).some(({ id }) => drawings.includes(id));
+  const props = (template.props ?? []).filter(isAnother);
+  const details = (template.details ?? []).filter(isAnother);
   if (props.length > 0) recipe.props = props;
   if (details.length > 0) recipe.details = details;
   return recipe;
 }
 
-const pictureOf = (word: string, library: Library) => library.drawingsOf(word)[0]?.id;
-
-/** The word's drawings that have enough to fill, in the library's order. */
-function fillable(
-  word: string,
-  setting: { ground: Ground; floats: boolean },
-  library: Library,
-): string[] {
-  const drawings = library.drawingsOf(word).map((drawing) => ({
-    id: drawing.id,
-    closed: areasOf(drawing, setting).reduce((sum, { percent }) => sum + percent, 0),
-  }));
-  const best = Math.max(...drawings.map(({ closed }) => closed));
-  return drawings
-    .filter(({ closed }) => closed >= Math.max(MIN_CLOSED, best * SHARE_OF_BEST))
-    .slice(0, MOST_DRAWINGS)
-    .map(({ id }) => id);
+/** The items in lists of those with the same key; the lists and what is in them in the items' order. */
+function groupBy<T>(items: readonly T[], keyOf: (item: T) => string): T[][] {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const key = keyOf(item);
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, [item]);
+    else group.push(item);
+  }
+  return [...groups.values()];
 }

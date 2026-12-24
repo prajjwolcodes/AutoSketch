@@ -102,7 +102,8 @@ describe("allocateSlots", () => {
         }
       }
     }
-  });
+    // A second on mains power, five and more on battery.
+  }, 60_000);
 
   it("returns the groups in ascending stroke order", () => {
     const result = allocateSlots(

@@ -20,6 +20,8 @@ export type Library = {
   /** A word's drawings in the API's order; empty if it has none, or was rejected in review. */
   drawingsOf: (word: string) => readonly LibraryDrawing[];
   isLibraryWord: (word: string) => boolean;
+  /** The Quick, Draw! category whose doodles draw the word; null if icons do, or nothing. */
+  quickdrawOf: (word: string) => string | null;
 };
 
 export function loadLibrary(): Library {
@@ -30,7 +32,8 @@ export function loadLibrary(): Library {
   const data = wordDataFrom({ index, aliases, icons });
   const slugs = new Map(index.categories.map(({ name, slug }) => [name, slug]));
   const buckets = new Map<string, IconBucket>();
-  const known = new Map<string, readonly LibraryDrawing[]>();
+  type Answer = { drawings: readonly LibraryDrawing[]; quickdraw: string | null };
+  const known = new Map<string, Answer>();
 
   const bucketOf = (key: string) => {
     const name = key.charAt(0);
@@ -41,22 +44,31 @@ export function loadLibrary(): Library {
     }
     return bucket;
   };
-  const load = (word: string): readonly LibraryDrawing[] => {
+  const load = (word: string): Answer => {
     const match = resolveWord(word, data);
-    if (match === null) return [];
+    if (match === null) return { drawings: [], quickdraw: null };
     if (match.source === "quickdraw") {
       const slug = slugs.get(match.category);
       if (slug === undefined) throw new Error(`no data file for "${match.category}"`);
-      return read<CategoryData>(`public/data/${slug}.json`).drawings;
+      const { drawings } = read<CategoryData>(`public/data/${slug}.json`);
+      return { drawings, quickdraw: match.category };
     }
     const lists = match.keys.map((key) => bucketOf(key).icons[key] ?? []);
-    return wordIcons(lists).map(({ set, icon, strokes }) => ({ id: `${set}:${icon}`, strokes }));
+    const icons = wordIcons(lists).map(({ set, icon, strokes }) => ({
+      id: `${set}:${icon}`,
+      strokes,
+    }));
+    return { drawings: icons, quickdraw: null };
   };
-  const drawingsOf = (word: string) => {
+  const answerFor = (word: string) => {
     const key = normalizeWord(word);
-    let drawings = known.get(key);
-    if (drawings === undefined) known.set(key, (drawings = load(word)));
-    return drawings;
+    let answer = known.get(key);
+    if (answer === undefined) known.set(key, (answer = load(word)));
+    return answer;
   };
-  return { drawingsOf, isLibraryWord: (word) => drawingsOf(word).length > 0 };
+  return {
+    drawingsOf: (word) => answerFor(word).drawings,
+    isLibraryWord: (word) => answerFor(word).drawings.length > 0,
+    quickdrawOf: (word) => answerFor(word).quickdraw,
+  };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseRecipe } from "./recipe";
+import { parseRecipe, recipeFor, type Recipe } from "./recipe";
 
 const known = new Set(["sun", "cloud", "tree", "star"]);
 const parse = (value: unknown) => parseRecipe(value, (word) => known.has(word));
@@ -48,6 +48,16 @@ describe("parseRecipe", () => {
       "a subject that isn't in the library",
       { ...good, subject: "moon" },
       'subject: "moon" is not a library word',
+    ],
+    [
+      "a subject, but not which of its drawings",
+      { word: "sun", subject: "sun" },
+      "recipe: doesn't name the drawings of its subject",
+    ],
+    [
+      "a subject and an empty list of drawings",
+      { ...good, drawings: [] },
+      "doesn't name the drawings",
     ],
     ["neither subject nor props", { word: "sun" }, "recipe: no subject and no props"],
     ["an empty scene", { word: "sun", props: [] }, "recipe: no subject and no props"],
@@ -150,6 +160,28 @@ describe("parseRecipe", () => {
 
   it("names every problem, not just the first", () => {
     const { problems } = parse({ word: "Sun", subject: "ufo", background: { colour: "x" } });
-    expect(problems).toHaveLength(3);
+    expect(problems).toHaveLength(4);
+  });
+});
+
+describe("recipeFor", () => {
+  const recipe = (colour: "Gray" | "Brown", ...drawings: string[]): Recipe => ({
+    word: "bat",
+    subject: "bat",
+    drawings,
+    fills: [{ region: "rest", colour }],
+  });
+  const recipes = [recipe("Gray", "flying", "asleep"), recipe("Brown", "for cricket", "asleep")];
+
+  it("is the first recipe that names the drawing, for that drawing alone", () => {
+    expect(recipeFor("for cricket", recipes)).toEqual(recipe("Brown", "for cricket"));
+    expect(recipeFor("asleep", recipes)).toEqual(recipe("Gray", "asleep"));
+    expect(recipes[0]!.drawings, "the recipe itself stays as it is").toHaveLength(2);
+  });
+
+  it("is none for a drawing that no recipe names", () => {
+    expect(recipeFor("for baseball", recipes)).toBeNull();
+    const beach: Recipe = { word: "beach", props: [{ word: "sun", slot: "main", scale: 1 }] };
+    expect(recipeFor("flying", [beach])).toBeNull();
   });
 });

@@ -3,22 +3,23 @@ import type { Look } from "@autosketch/shared";
 import type { Example } from "./categories-page";
 import type { Library } from "./library";
 import { render } from "./render";
-import { ruleRecipe, type Tables } from "./rules";
+import { makeRules } from "./rules";
+import type { Tables } from "./tables";
 
 export function drawExamples(
   tables: Tables,
   library: Library,
   parts: Record<string, Look>,
 ): Map<string, Example[]> {
+  const rules = makeRules(tables, library);
   return new Map(
-    tables.templates.map(({ name, examples, colours }) => [
+    tables.templates.map(({ name, examples }) => [
       name,
       examples.map((word) => {
-        const recipe = ruleRecipe(word, tables, library);
-        if (recipe === null) throw new Error(`${name}: no recipe for "${word}"`);
-        const other = colours === undefined ? "no" : "category";
-        const coloured = Object.hasOwn(tables.colours, word) ? "table" : other;
-        return { recipe, rendered: render(recipe, library, parts), coloured };
+        const [first] = rules.recipesOf(word);
+        if (first === undefined) throw new Error(`${name}: no recipe for "${word}"`);
+        const { recipe, source } = first;
+        return { recipe, rendered: render(recipe, library, parts), source };
       }),
     ]),
   );

@@ -3,6 +3,11 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./review-client": "./src/review-client.ts",
+    "./review-list": "./src/review-list.ts",
+    "./review-server": "./src/review-server.ts"
+  },
   "scripts": {
     "authors": "tsx authors.ts",
     "build-data": "tsx build-data.ts",
