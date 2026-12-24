@@ -270,8 +270,9 @@ page. It has GitHub's own token for this repository, with `contents: read` and `
 other secret. Chrome doesn't get the token. The job uses only GitHub's own steps, each fixed to one commit,
 and runs no package's install script.
 - **It starts once the file is on `main`.**
-- **Cost:** about two minutes a day. A private repository on the free plan has $12 a month included, at
-  $0.006 a minute; this takes about $0.40 of it. Public repositories don't pay.
+- **Cost:** a run takes about 20 seconds and counts as one minute *(first run, 2026-12-24)*. A private
+  repository on the free plan has $12 a month included, at $0.006 a minute; this takes about $0.18 of it.
+  Public repositories don't pay.
 - **In a public repository,** GitHub switches scheduled jobs off after 60 days without activity.
 
 ## 8. Privacy page and store listing
