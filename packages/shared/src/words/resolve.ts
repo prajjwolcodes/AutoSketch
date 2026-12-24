@@ -23,6 +23,46 @@ export type Resolution = { category: string; via: QuickDrawVia };
 /** Rule 5 only applies to phrases of 2 up to this many words. */
 export const MAX_PARTIAL_WORDS = 3;
 
+/** What `resolveCategory` looks a word up in. Every word in it is normalized. */
+type Lookup = {
+  denied: ReadonlySet<string>;
+  /** Category → its name as in the list. */
+  names: ReadonlyMap<string, string>;
+  /** The same without spaces and hyphens (rule 4). */
+  compactNames: ReadonlyMap<string, string>;
+  /** Alias → category. One that is not in the list is ignored (the alias file test catches it). */
+  targets: ReadonlyMap<string, string>;
+};
+
+/** Each alias table's last lookup, with the category list it was made for. */
+const lookups = new WeakMap<AliasTable, { categories: readonly string[]; lookup: Lookup }>();
+
+/** Made once for a list and a table, not for every word: that took 35 times as long. */
+function lookupFor(categories: readonly string[], aliases: AliasTable): Lookup {
+  const last = lookups.get(aliases);
+  if (last?.categories === categories) return last.lookup;
+  const names = new Map<string, string>();
+  const compactNames = new Map<string, string>();
+  for (const category of categories) {
+    const key = normalizeWord(category);
+    setOnce(names, key, category);
+    setOnce(compactNames, compact(key), category);
+  }
+  const targets = new Map<string, string>();
+  for (const [key, target] of Object.entries(aliases.aliases)) {
+    setOnce(targets, normalizeWord(key), normalizeWord(target));
+  }
+  const denied = new Set(aliases.deny.map(normalizeWord));
+  const lookup = { denied, names, compactNames, targets };
+  lookups.set(aliases, { categories, lookup });
+  return lookup;
+}
+
+/** Of two entries with the same key, the first counts. */
+function setOnce(map: Map<string, string>, key: string, value: string): void {
+  if (!map.has(key)) map.set(key, value);
+}
+
 /**
  * Finds the category for a skribbl.io word. All comparisons are between normalized forms; the
  * result is the category name as given in `categories`. A denied word, or the plural of one
@@ -33,7 +73,7 @@ export const MAX_PARTIAL_WORDS = 3;
  *    alias key (for each form in that order, a category before an alias);
  * 4. compact: the word without spaces and hyphens equals a category without them;
  * 5. partial: a phrase of 2–3 space-separated words whose last word is a category on its own.
- * No match: null.
+ * No match: null. `categories` and `aliases` must not be changed after the first call with them.
  */
 export function resolveCategory(
   word: string,
@@ -42,26 +82,15 @@ export function resolveCategory(
 ): Resolution | null {
   const normal = normalizeWord(word);
   if (normal === "") return null;
-  const denied = new Set(aliases.deny.map(normalizeWord));
+  const { denied, names, compactNames, targets } = lookupFor(categories, aliases);
   if (denied.has(normal) || singularForms(normal).some((form) => denied.has(form))) return null;
 
-  const byNormal = new Map<string, string>();
-  for (const category of categories) {
-    const key = normalizeWord(category);
-    if (!byNormal.has(key)) byNormal.set(key, category);
-  }
-  const found = (via: QuickDrawVia, key: string): Resolution | null => {
-    const category = byNormal.get(key);
+  const found = (via: QuickDrawVia, key: string, from = names): Resolution | null => {
+    const category = from.get(key);
     return category === undefined ? null : { category, via };
   };
-  // Alias key → target. A target that is not a category is ignored (the alias file test catches it).
-  const aliasTarget = new Map<string, string>();
-  for (const [key, target] of Object.entries(aliases.aliases)) {
-    const normalKey = normalizeWord(key);
-    if (!aliasTarget.has(normalKey)) aliasTarget.set(normalKey, normalizeWord(target));
-  }
   const viaAlias = (via: QuickDrawVia, key: string): Resolution | null => {
-    const target = aliasTarget.get(key);
+    const target = targets.get(key);
     return target === undefined ? null : found(via, target);
   };
 
@@ -80,10 +109,8 @@ export function resolveCategory(
   }
 
   // 4. Compact: without spaces and hyphens.
-  const compactWord = compact(normal);
-  for (const [key, category] of byNormal) {
-    if (compact(key) === compactWord) return { category, via: "compact" };
-  }
+  const compacted = found("compact", compact(normal), compactNames);
+  if (compacted) return compacted;
 
   // 5. Partial: the last word of a short phrase, if it is a category by itself. In English
   // compounds the last word is usually the head ("polar bear" is a bear, a "cow boy" is not a cow).

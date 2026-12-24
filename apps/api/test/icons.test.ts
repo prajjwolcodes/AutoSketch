@@ -21,8 +21,15 @@ import { aliases, categories } from "../lib/drawings";
 import { iconIndex, loadIcons } from "../lib/icons";
 import { MAX_RESOLVE_WORDS } from "../lib/words";
 
-const read = <T>(path: string): T =>
-  JSON.parse(readFileSync(new URL(`../public/data/icons/${path}`, import.meta.url), "utf8")) as T;
+const files = new Map<string, unknown>();
+/** Reads each file only once: "every served key" asks for one of them 9,000 times. */
+const read = <T>(path: string): T => {
+  if (!files.has(path)) {
+    const text = readFileSync(new URL(`../public/data/icons/${path}`, import.meta.url), "utf8");
+    files.set(path, JSON.parse(text));
+  }
+  return files.get(path) as T;
+};
 const index = read<IconIndex>("index.json");
 const bucketIcons = (key: string) => read<IconBucket>(`${key[0]}.json`).icons[key] ?? [];
 const idOf = ({ set, icon }: BucketIcon) => `${set}:${icon}`;

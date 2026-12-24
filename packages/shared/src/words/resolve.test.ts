@@ -212,6 +212,43 @@ describe("resolveCategory (spec 04 §3)", () => {
   });
 });
 
+describe("resolveCategory's lookup", () => {
+  it("is made once for a list and an alias table, not for every word", () => {
+    let made = 0;
+    const table: AliasTable = {
+      aliases: TABLE.aliases,
+      get deny() {
+        made += 1;
+        return TABLE.deny;
+      },
+    };
+    const words = ["cat", "bunny", "dog house", "T Shirt", "green apple", "nothing"];
+    expect(words.map((word) => resolve(word, table)?.category)).toEqual([
+      ...["cat", "rabbit", undefined, "t-shirt"],
+      ...["apple", undefined],
+    ]);
+    expect(made).toBe(1);
+  });
+
+  it("is made anew for another list with the same table, and the other way round", () => {
+    expect(resolveCategory("bike", ["bicycle"], TABLE)?.category).toBe("bicycle");
+    expect(resolveCategory("bike", ["car"], TABLE)).toBeNull();
+    expect(resolveCategory("bike", CATEGORIES, NO_ALIASES)).toBeNull();
+    expect(resolveCategory("bike", CATEGORIES, TABLE)?.category).toBe("bicycle");
+  });
+
+  it("of two entries with the same normalized form, the first counts", () => {
+    const table: AliasTable = { aliases: { "Kitty!": "cat", kitty: "dog" }, deny: ["Hot  Dog!"] };
+    expect(resolve("kitty", table)).toEqual({ category: "cat", via: "alias" });
+    expect(resolve("hot dog", table)).toBeNull();
+    expect(resolveCategory("cat", ["Cat", "cat"], NO_ALIASES)?.category).toBe("Cat");
+    expect(resolveCategory("ice-cream!", ["icecream", "ice cream"], NO_ALIASES)).toEqual({
+      category: "icecream",
+      via: "compact",
+    });
+  });
+});
+
 describe("iconKey and iconKeyForms (spec 08 §2)", () => {
   it("normalizes the word and joins its words with hyphens", () => {
     expect(iconKey("Fire  Extinguisher")).toBe("fire-extinguisher");

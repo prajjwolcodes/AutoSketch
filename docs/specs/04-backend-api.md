@@ -126,6 +126,10 @@ Otherwise it tries, in order:
 6. No match → `null`.
 Returns `{ category, via: "exact" | "alias" | "plural" | "compact" | "partial" }` (`QuickDrawVia`).
 
+What a word is compared with is normalized once for a category list and an alias table, not for every
+word *(since 2026-12-24; a word takes about 0.01 ms instead of 0.4)*. So neither may be changed after
+the first call.
+
 **With icons: `resolveWord(word, data)`** *(v1.1, T8.9, 2026-12-23; spec 08 §2)*, in `resolve.ts`,
 is what both word routes use. `data` is the categories, the alias table, the icon index's keys, the
 rejected words (its `deniedWords`) and the Combination joiner. In order:
