@@ -492,8 +492,8 @@ included, with no copy of the rules. If the committed data is older than the set
 `deny.json`, they print a warning naming the words that differ; run `build-data`.
 
 **The last release's answers** *(v1.2, T9.6)*, `scripts/icons/data/answers.json`: what drew each list
-word in v1.1, e.g. `"polar bear": "quickdraw:bear"`. The coverage report and the review page compare
-with it, to show which words and first pictures are new.
+word in the last release (now v1.2), e.g. `"garbage": "lucide:trash"`. The coverage report and the
+review page compare with it, to show which words and first pictures are new.
 - It holds only the words AutoSketch draws, with our own answers, so the word list itself still
   isn't in the repository.
 - Save it once per release, when the data ships: `pnpm --filter icons coverage --save-answers=v1.2`.
