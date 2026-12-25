@@ -75,7 +75,7 @@ For each category:
    - If fewer than 30 are eligible: fall back to the top 30 by score (equal scores keep file order).
    - Deterministic: the same category and candidates always give the same 30. No `Math.random`.
    - **Then the rejected ones are left out** (§2a). Nothing takes their place, so a file has up to 30
-     drawings: 28 for `baseball bat` and 29 for `castle` today.
+     drawings: 28 for `baseball bat` and `cannon`, 29 for `bottlecap` and `castle` today.
 6. Write `apps/api/public/data/<slug>.json`:
    `{ category, attribution, drawings: [{ id: key_id, strokes }] }` (slug = lowercase, spaces → `-`;
    all 345 slugs are unique and match `[a-z0-9-]`). `attribution` is

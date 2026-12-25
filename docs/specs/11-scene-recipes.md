@@ -324,7 +324,8 @@ france, joker, keyboard, mouse, nail, nuclear, nut, school, tablet, talk, univer
 gave it (spec 04 §3), or the last word of a phrase ("crab cake" a cake).
 - **The scene is the word's own,** from `words.json`, for all of its drawings. So such a word is never one of the
   16 above: "high school" is in town whichever picture it shows.
-- **The colours are the picture's.** They belong to its areas, and the word's own could be for others.
+- **The colours are the picture's** *(confirmed by the user, 2026-12-25)*. They belong to its areas, and the
+  word's own could be for others. So a starfish is a yellow star.
 - **For most the two agree.** 69 words are in another category than their picture; the report lists them.
 - **The singular or plural of a picture's name isn't borrowing:** "drum" is drawn with the doodles of "drums".
 - **A word with no place of its own keeps its picture's:** "slow", drawn as a snail, is with the insects. So does a
