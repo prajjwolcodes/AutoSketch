@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { categoriesReport } from "./categories-page";
 import { loadLibrary } from "./library";
+import { borrowed } from "./meanings";
 import { makeRules } from "./rules";
 import { small } from "./small-tables";
 import { drawingKeys, NO_CATEGORY, readTables, tableProblems, type Tables } from "./tables";
@@ -33,6 +34,15 @@ describe("the committed tables", { timeout: 60_000 }, () => {
         .map(({ id }) => `${word}: ${id}`),
     );
     expect(without).toEqual([]);
+  });
+
+  it("have each word's own pictures in its category: only a borrowed one can be from another", () => {
+    const rules = makeRules(tables, library);
+    const others = borrowed(tables, library, rules).filter(
+      ({ own, picture }) => own.category !== picture.category,
+    );
+    expect(others.length).toBeGreaterThan(50);
+    expect(others.filter(({ word }) => !library.borrows(word))).toEqual([]);
   });
 
   it("have nothing that the user rejected in the icon review", () => {

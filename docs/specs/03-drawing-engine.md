@@ -149,17 +149,17 @@ Implementation details *(T4.5, 2026-12-22; to confirm)*. `apps/extension/src/dra
 ## 6. Picking which drawing to use
 *(Decided 2026-12-22.)* The background worker gets **every** drawing of the category once, with
 `GET /api/v1/drawing?word=…&all=1` (spec 04 §4), and keeps them for the browser session.
-- **Picking:** each turn it picks one at random from those **not used yet**, so all 30 come up
-  before any repeats.
-- **Rounds:** when all have been used, a new round starts with all 30 again. The new round never
+- **Picking:** each turn it picks one at random from those **not used yet**, so all of them (up to
+  30) come up before any repeats.
+- **Rounds:** when all have been used, a new round starts with all again. The new round never
   starts with the drawing just drawn: if the random pick lands on it, the next one in the list is
   taken instead, and the skipped drawing stays in the round for later.
 - **Per category, not per word:** every word that resolves to the category shares one round, so
   "cat" and "kittens" don't repeat each other's drawings.
 - **Combination turns** (spec 07 §6): each part asks for its own drawing, so each picks from its own
   category's round. Two parts of one Quick, Draw! category get two different drawings.
-- **No ranking:** the extension doesn't rank Quick, Draw! drawings; the API's 30 are the pipeline's
-  top 30 (spec 04 §2).
+- **No ranking:** the extension doesn't rank Quick, Draw! drawings; the API's up to 30 are the pipeline's
+  choice (spec 04 §2).
 - **Icon words have an order** *(v1.2, T9.3)*: a turn starts with the first drawing, the one the
   review chose (spec 08 §8). Each "Draw another" takes the next one, and after the last the first
   again. A new turn with the same word starts with the first again.

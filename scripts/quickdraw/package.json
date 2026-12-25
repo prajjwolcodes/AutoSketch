@@ -6,6 +6,8 @@
   "scripts": {
     "build-data": "tsx build-data.ts",
     "preview": "tsx preview.ts",
+    "doodles": "tsx doodles.ts",
+    "review": "tsx review.ts",
     "test": "vitest run --passWithNoTests",
     "typecheck": "tsc --noEmit"
   },
@@ -17,6 +19,7 @@
     "vitest": "catalog:"
   },
   "dependencies": {
+    "@autosketch/icons": "workspace:*",
     "@autosketch/shared": "workspace:*"
   }
 }

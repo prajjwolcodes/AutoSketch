@@ -1,9 +1,11 @@
 // The full build (T1.3): every category through the pipeline, written to apps/api/public/data/.
-import { mkdir, readdir, rm, stat } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
+import type { CategoryData } from "@autosketch/shared";
 import { categoryData, slugify, writeIndex, writeJsonAtomic, type IndexWrite } from "./output";
 import { mapPool } from "./pool";
 import { backoff, withRetry } from "./retry";
 import { rejectionSummary, runCategory, summarize, type CategoryResult } from "./pipeline";
+import { withoutRejects } from "./rejects";
 
 export type BuildOptions = {
   /** Categories to build this run, in order. */
@@ -14,6 +16,8 @@ export type BuildOptions = {
   concurrency: number;
   /** Rebuild categories whose data file already exists (otherwise they are skipped). */
   force: boolean;
+  /** Keys of the doodles that the user took out (rejects.ts). No file keeps one, skipped or not. */
+  rejects?: ReadonlySet<string>;
   /** Retries after a failed first attempt. Default 3. */
   retries?: number;
   /** Wait before retry n. Default `backoff` (2 s, 4 s, 8 s). */
@@ -26,11 +30,13 @@ export type BuildOptions = {
 };
 
 export type CategoryOutcome =
-  | { category: string; status: "skipped" }
+  /** `rejected`: how many doodles this run took out of the file, or left out of it. */
+  | { category: string; status: "skipped"; rejected: number }
   | {
       category: string;
       status: "written";
       result: CategoryResult;
+      rejected: number;
       bytes: number;
       attempts: number;
     }
@@ -57,6 +63,7 @@ export async function buildData(options: BuildOptions): Promise<BuildReport> {
     outDir,
     concurrency,
     force,
+    rejects = new Set(),
     retries = DEFAULT_RETRIES,
     delayMs = backoff,
     run = runCategory,
@@ -75,14 +82,16 @@ export async function buildData(options: BuildOptions): Promise<BuildReport> {
   const progress = () => `[${++finished}/${categories.length}]`;
   const outcomes = await mapPool(categories, concurrency, async (category) => {
     const file = categoryFile(outDir, category);
-    if (!force && (await exists(file))) {
-      log(
-        `${progress()} ${category}: skipped, ${slugify(category)}.json exists (--force rebuilds)`,
-      );
-      return { category, status: "skipped" } as const;
-    }
     let attempts = 0;
     try {
+      if (!force && (await exists(file))) {
+        const rejected = await takeOut(file, category, rejects);
+        log(
+          `${progress()} ${category}: skipped, ${slugify(category)}.json exists (--force rebuilds)` +
+            (rejected > 0 ? `; took ${rejected} rejected out of it` : ""),
+        );
+        return { category, status: "skipped", rejected } as const;
+      }
       const result = await withRetry(
         () => {
           attempts++;
@@ -101,7 +110,9 @@ export async function buildData(options: BuildOptions): Promise<BuildReport> {
       );
       const { chosen } = result.selection;
       if (chosen.length === 0) throw new Error("no drawings passed the filters");
-      const bytes = await writeJsonAtomic(file, categoryData(category, chosen));
+      const kept = withoutRejects(category, chosen, rejects);
+      const rejected = chosen.length - kept.length;
+      const bytes = await writeJsonAtomic(file, categoryData(category, kept));
       const [first = category, ...rest] = summarize(result);
       log(
         [
@@ -110,7 +121,7 @@ export async function buildData(options: BuildOptions): Promise<BuildReport> {
           `  wrote ${slugify(category)}.json (${bytes} bytes)`,
         ].join("\n"),
       );
-      return { category, status: "written", result, bytes, attempts } as const;
+      return { category, status: "written", result, rejected, bytes, attempts } as const;
     } catch (error) {
       log(`${progress()} ${category}: FAILED after ${attempts} attempt(s): ${message(error)}`);
       return { category, status: "failed", error: message(error), attempts } as const;
@@ -123,6 +134,19 @@ export async function buildData(options: BuildOptions): Promise<BuildReport> {
   }
   const index = await writeIndex(outDir, indexed, now());
   return { outcomes, indexed, index };
+}
+
+/**
+ * Takes the rejected doodles out of a file that is there, without downloading anything: the file is then
+ * what a rebuild would write. How many there were.
+ */
+async function takeOut(file: URL, category: string, rejects: ReadonlySet<string>): Promise<number> {
+  if (![...rejects].some((key) => key.startsWith(`${category}/`))) return 0;
+  const data = JSON.parse(await readFile(file, "utf8")) as CategoryData;
+  const drawings = withoutRejects(category, data.drawings, rejects);
+  const rejected = data.drawings.length - drawings.length;
+  if (rejected > 0) await writeJsonAtomic(file, { ...data, drawings });
+  return rejected;
 }
 
 export type FileSize = { name: string; bytes: number };
@@ -148,6 +172,9 @@ export function reportLines(
   const written = outcomes.flatMap((o) => (o.status === "written" ? [o] : []));
   const failed = outcomes.flatMap((o) => (o.status === "failed" ? [o] : []));
   const skipped = outcomes.length - written.length - failed.length;
+  const rejected = outcomes.flatMap((o) =>
+    o.status !== "failed" && o.rejected > 0 ? `${o.category} (${o.rejected})` : [],
+  );
   const downloaded = written.reduce((sum, o) => sum + o.result.scan.bytesRead, 0);
   const retried = written.filter((o) => o.attempts > 1);
   const short = written.filter((o) => o.result.selection.chosen.length < 30);
@@ -175,6 +202,7 @@ export function reportLines(
       : `Fewer than 30 drawings: ${short
           .map((o) => `${o.category} (${o.result.selection.chosen.length})`)
           .join(", ")}.`,
+    ...(rejected.length === 0 ? [] : [`Rejected doodles taken out: ${rejected.join(", ")}.`]),
     failed.length === 0
       ? "Failed: none."
       : `Failed (${failed.length}; rerun to retry just these):\n` +

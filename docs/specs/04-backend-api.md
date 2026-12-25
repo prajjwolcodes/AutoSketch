@@ -11,7 +11,8 @@ environment variable `REPORTS_SECRET` (spec 10 §6–7), and new texts for `/pri
 §8). The tracing of images happens in the browser; the API has no part in it.
 
 *M11 (proposed):* `scene=1` on `/api/v1/drawing` and `/api/v1/resolve`, for a word's scene recipes
-(spec 11 §11).
+(spec 11 §11). Built already: rude doodles are taken out of the Quick, Draw! data after a review by eye
+(§2a).
 
 ## 1. Data source
 Google Quick, Draw! dataset, simplified ndjson (one file per category, 345 categories):
@@ -73,10 +74,12 @@ For each category:
        and take its first N, where N is its slot count.
    - If fewer than 30 are eligible: fall back to the top 30 by score (equal scores keep file order).
    - Deterministic: the same category and candidates always give the same 30. No `Math.random`.
+   - **Then the rejected ones are left out** (§2a). Nothing takes their place, so a file has up to 30
+     drawings: 28 for `baseball bat` and 29 for `castle` today.
 6. Write `apps/api/public/data/<slug>.json`:
    `{ category, attribution, drawings: [{ id: key_id, strokes }] }` (slug = lowercase, spaces → `-`;
    all 345 slugs are unique and match `[a-z0-9-]`). `attribution` is
-   `"Quick, Draw! by Google Creative Lab, CC BY 4.0"`; `drawings` are the chosen 30 in ascending
+   `"Quick, Draw! by Google Creative Lab, CC BY 4.0"`; `drawings` are the chosen ones in ascending
    stroke count. Compact JSON. A category with no drawings is a failure and gets no file.
 7. Write `apps/api/public/data/index.json`:
    `{ version, dataHash, generatedAt, categories: [{ name, slug }] }`.
@@ -101,7 +104,47 @@ Options: `--only=cat,dog` to build some categories, `--concurrency=N` parallel d
   up to 3 times with backoff (2 s, 4 s, 8 s). After that the category is marked failed and the
   build goes on. Failures are listed at the end and the exit code is 1; rerunning retries just them.
 - At the end it prints: categories written / skipped / failed, MB downloaded, wall time, output
-  size, the 5 largest files, categories with fewer than 30 drawings, and the step 3 rejection summary.
+  size, the 5 largest files, categories with fewer than 30 drawings, the rejected doodles that it took
+  out, and the step 3 rejection summary.
+
+### 2a. Rude doodles (`scripts/quickdraw/review/rejected-doodles.json`)
+*(The user, 2026-12-25.)* Anybody could draw for Quick, Draw!, and `recognized` only means that the game
+guessed the word. Some doodles are rude all the same, and no filter of §2 can tell. So a person looks.
+
+**The list** has one entry for each rejected doodle, `<category>/<key_id>`:
+
+```json
+{
+  "version": 1,
+  "doodles": [
+    "castle/6516894460805120"
+  ]
+}
+```
+- **`build-data` honours it** for every category, also for one that it would skip: it takes the doodle out
+  of the file that is there, without downloading anything, and `index.json` gets a new `dataHash`.
+- **So nothing can draw it:** no word that uses the category, not as an outline, and not in a scene (spec 11
+  makes its recipes from the same files).
+- **No other doodle takes its place.** It would be one that nobody has looked at.
+- **A category can't lose all of its doodles:** `build-data` leaves its file alone and lists it as failed. To
+  have a word draw nothing, reject the word (spec 08 §8).
+- **Only the user takes an entry off.** Then `build-data --only=castle --force` brings the doodle back.
+- **A test** checks that no data file has a doodle of the list.
+- **If `scripts/recipes/data/drawings.json` names it** (spec 11 §8b), a test there fails and says which
+  entry has to go.
+
+**The review page:** `pnpm --filter quickdraw review` serves it on 127.0.0.1:3202, and
+`pnpm --filter quickdraw doodles` writes it to `scripts/quickdraw/out/doodles.html` (gitignored).
+- **It shows all doodles that we ship of the 50 categories most prone to rude ones** (`src/prone.ts`), each
+  category with the reason why it is there. `--only=face,fan` shows others.
+- **How the 50 were chosen** *(2026-12-25)*: from small pictures of all 10,350 doodles, by the shape that the
+  word asks for, by what it shows, and by where a rude one had been found. In the other 295 none was seen at
+  that size, which is no proof that there is none.
+- **An orange corner** marks the 25 that looked doubtful. That is only a hint: nothing is rejected until the
+  user clicks it.
+- **Click to reject, click again to undo, Export.** Saving is the icon review's, by the same code (spec 08 §8).
+- **After an export:** `build-data`, then `pnpm --filter recipes categories` and `colours`, since a word's
+  recipes by rule are for its first doodles (spec 11 §8b).
 
 ## 3. Word resolution — `packages/shared/src/words/`
 `normalizeWord(s)` (`normalize.ts`): remove diacritics (NFKD, then drop combining marks; NFKD also
@@ -203,8 +246,8 @@ gets, and kept only if a player asked to draw the word would draw roughly that p
   `{ matched: false, reason: "unsupported-language" }`.
 - Resolve the word (`resolveWord`, §3, with `apps/api/data/aliases.json` and the icon index).
   - **Quick, Draw!:** load `public/data/<slug>.json` (module-level cache: read with `fs` on first
-    use per server instance); pick a random drawing (`Math.random`) from its 30 (chosen in §2 step
-    5).
+    use per server instance); pick a random one (`Math.random`) of its drawings (chosen in §2 step
+    5, less those of §2a).
   - **Icons** *(v1.1, T8.9)*: load the key's bucket, `public/data/icons/<key[0]>.json` (cached the
     same way); a drawing's id is `<set>:<icon>`. The answer is the word's first drawing *(v1.2: a
     key can have several, and `all=1` lists the `others` below)*. `public/data/icons/index.json` is

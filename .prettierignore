@@ -10,3 +10,5 @@ apps/api/public/data/
 scripts/icons/review/deny.json
 # The same for the colour review of the scene recipes (spec 11 §9a).
 scripts/recipes/review/rejects.json
+# And for the review of rude doodles (spec 04 §2a).
+scripts/quickdraw/review/rejected-doodles.json

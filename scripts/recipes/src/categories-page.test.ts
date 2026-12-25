@@ -5,7 +5,7 @@ import { drawExamples } from "./examples";
 import { small, smallLibrary } from "./small-tables";
 import { NO_CATEGORY, type Tables } from "./tables";
 
-const library = smallLibrary({
+const words = {
   pig: { pig: ["1", "2"] },
   piglet: { pig: ["1", "2"] },
   "piggy bank": { pig: ["1", "2"] },
@@ -14,7 +14,8 @@ const library = smallLibrary({
   zigzag: ["tabler:zigzag"],
   barn: ["tabler:barn"],
   bat: { bat: ["1", "2", "3", "4", "5", "6"] },
-});
+};
+const library = smallLibrary(words, ["piglet", "piggy bank"]);
 const [farm] = small().templates;
 const tables: Tables = {
   ...small(),
@@ -31,17 +32,17 @@ const tables: Tables = {
   },
   words: {
     farm: ["bat", "cow", "pig", "piglet", "spade"],
-    town: [],
-    [NO_CATEGORY]: ["piggy bank", "zigzag"],
+    town: ["piggy bank"],
+    [NO_CATEGORY]: ["zigzag"],
   },
   colours: { bat: ["Gray"], cow: "none", pig: ["Pink"], piglet: ["White"], spade: ["Gray"] },
 };
 
 describe("wordsShown", () => {
-  it("counts a word where its first drawing belongs", () => {
+  it("counts a word where its first drawing belongs, or itself if it borrows the drawing", () => {
     expect([...wordsShown(tables, library)]).toEqual([
-      ["farm", ["bat", "cow", "pig", "piggy bank", "piglet", "spade"]],
-      ["town", []],
+      ["farm", ["bat", "cow", "pig", "piglet", "spade"]],
+      ["town", ["piggy bank"]],
       [NO_CATEGORY, ["zigzag"]],
     ]);
   });
@@ -58,7 +59,7 @@ describe("the categories page", () => {
     expect(html).toContain("Skyblue (Mint if the subject is Skyblue)");
     expect(html).toContain("barn (left)");
     expect(html).toContain("<b>pig</b>: own colours");
-    expect(html).toContain("bat, cow, pig, piggy bank, piglet, spade");
+    expect(html).toContain("bat, cow, pig, piglet, spade");
     expect(html.slice(html.indexOf(`<section id="${NO_CATEGORY}">`))).toContain("zigzag");
     expect(html.match(/<img /g)).toHaveLength(2);
     expect(html).not.toMatch(/https?:\/\/|<script|<link|url\(/);
@@ -80,7 +81,7 @@ describe("the report", () => {
   it("has a row for each category, and the words in none", () => {
     expect(report).toContain("- **6 drawable words** in 2 categories, and 1 in none");
     expect(report).toContain(
-      "| **farm** | 6 | farm animals; pig | Skyblue / Mint | grass | barn (left) |",
+      "| **farm** | 5 | farm animals; pig | Skyblue / Mint | grass | barn (left) |",
     );
     expect(report).toContain("**None (1), outline only:** zigzag.");
   });
@@ -93,8 +94,9 @@ describe("the report", () => {
     expect(partly).toContain("| **spade** | `game-icons:spade`: farm; `tabler:spade`: none |");
   });
 
-  it("lists the words drawn with a picture of something else", () => {
-    expect(report).toContain(`| piggy bank | ${NO_CATEGORY} | farm |`);
+  it("lists the words drawn with a picture from another category", () => {
+    expect(report).toContain("\n1 words. The scene is the word's own");
+    expect(report).toContain("| piggy bank | town | farm |");
     expect(report).toContain("has the same drawing: piglet (pink, not white).");
   });
 });

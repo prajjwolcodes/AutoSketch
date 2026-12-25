@@ -21,7 +21,7 @@ export type Group = {
   words: string[];
   /** Of the first of their drawings that is in one. */
   category: string;
-  /** Those of the words that none of the pictures fits, with where they would be: "starfish (sea)". */
+  /** Those of the words that borrow a picture from another category, with which: "starfish (space)". */
   elsewhere: string[];
 };
 
@@ -68,7 +68,7 @@ export function groupsOf(tables: Tables, library: Library, rules: Rules): Group[
   const groups = new Map<string, Group>();
   const elsewhere = new Map(
     borrowed(tables, library, rules).flatMap(({ word, own, picture }) =>
-      own.category === picture.category ? [] : [[word, `${word} (${own.category})`] as const],
+      own.category === picture.category ? [] : [[word, `${word} (${picture.category})`] as const],
     ),
   );
   for (const word of Object.values(tables.words).flat()) {

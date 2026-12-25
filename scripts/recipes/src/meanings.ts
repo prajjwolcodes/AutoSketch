@@ -1,5 +1,5 @@
 // Where a word and its drawings don't say the same (docs/specs/11-scene-recipes.md §8b): words with
-// drawings of two things, and words that share a picture with another word, which the scene goes by.
+// drawings of two things, and words drawn with a picture of something else.
 import type { Library } from "./library";
 import type { Rules } from "./rules";
 import { NO_CATEGORY, NO_COLOUR, type Colours, type Tables } from "./tables";
@@ -63,7 +63,9 @@ export function borrowed(tables: Tables, library: Library, rules: Rules): Borrow
     .flatMap(([category, words]) =>
       words.flatMap((word) => {
         const own = { category, colours: tables.colours[word] ?? NO_COLOUR };
-        const entries = library.drawingsOf(word).flatMap(({ id }) => rules.entryOf(word, id) ?? []);
+        const entries = library
+          .drawingsOf(word)
+          .flatMap(({ id }) => rules.pictureOf(word, id) ?? []);
         const inPlace = entries.filter((entry) => entry.category === category);
         const picture = inPlace[0] ?? entries[0];
         const isOwn = inPlace.some(({ colours }) => String(colours) === String(own.colours));

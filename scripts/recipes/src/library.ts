@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import {
   normalizeWord,
+  resolveCategory,
   resolveWord,
   wordDataFrom,
   wordIcons,
@@ -12,6 +13,8 @@ import {
   type IconBucket,
   type IconIndex,
   type LibraryDrawing,
+  type WordData,
+  type WordMatch,
 } from "@autosketch/shared";
 
 const API = new URL("../../../apps/api/", import.meta.url);
@@ -22,6 +25,11 @@ export type Library = {
   isLibraryWord: (word: string) => boolean;
   /** The Quick, Draw! category whose doodles draw the word; null if icons do, or nothing. */
   quickdrawOf: (word: string) => string | null;
+  /**
+   * Whether the word is drawn with a picture of something else: an alias gave it ("starfish" a star), or
+   * the last word of a phrase ("crab cake" a cake).
+   */
+  borrows: (word: string) => boolean;
 };
 
 export function loadLibrary(): Library {
@@ -32,7 +40,11 @@ export function loadLibrary(): Library {
   const data = wordDataFrom({ index, aliases, icons });
   const slugs = new Map(index.categories.map(({ name, slug }) => [name, slug]));
   const buckets = new Map<string, IconBucket>();
-  type Answer = { drawings: readonly LibraryDrawing[]; quickdraw: string | null };
+  type Answer = {
+    drawings: readonly LibraryDrawing[];
+    quickdraw: string | null;
+    borrows: boolean;
+  };
   const known = new Map<string, Answer>();
 
   const bucketOf = (key: string) => {
@@ -46,19 +58,20 @@ export function loadLibrary(): Library {
   };
   const load = (word: string): Answer => {
     const match = resolveWord(word, data);
-    if (match === null) return { drawings: [], quickdraw: null };
+    if (match === null) return { drawings: [], quickdraw: null, borrows: false };
+    const borrows = isBorrowed(word, match, data);
     if (match.source === "quickdraw") {
       const slug = slugs.get(match.category);
       if (slug === undefined) throw new Error(`no data file for "${match.category}"`);
       const { drawings } = read<CategoryData>(`public/data/${slug}.json`);
-      return { drawings, quickdraw: match.category };
+      return { drawings, quickdraw: match.category, borrows };
     }
     const lists = match.keys.map((key) => bucketOf(key).icons[key] ?? []);
     const icons = wordIcons(lists).map(({ set, icon, strokes }) => ({
       id: `${set}:${icon}`,
       strokes,
     }));
-    return { drawings: icons, quickdraw: null };
+    return { drawings: icons, quickdraw: null, borrows };
   };
   const answerFor = (word: string) => {
     const key = normalizeWord(word);
@@ -70,5 +83,15 @@ export function loadLibrary(): Library {
     drawingsOf: (word) => answerFor(word).drawings,
     isLibraryWord: (word) => answerFor(word).drawings.length > 0,
     quickdrawOf: (word) => answerFor(word).quickdraw,
+    borrows: (word) => answerFor(word).borrows,
   };
+}
+
+/** A match that the word's own name, its singular or its plural doesn't give. */
+function isBorrowed(word: string, match: WordMatch, { categories, aliases }: WordData): boolean {
+  if (match.source === "icons") return match.via === "icon-alias";
+  if (match.via !== "plural") return match.via === "alias" || match.via === "partial";
+  // The plural of a category, or that of an alias.
+  const own = resolveCategory(word, categories, { aliases: {}, deny: aliases.deny });
+  return own?.via !== "plural";
 }

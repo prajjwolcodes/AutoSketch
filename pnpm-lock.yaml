@@ -373,6 +373,9 @@ importers:
 
   scripts/quickdraw:
     dependencies:
+      '@autosketch/icons':
+        specifier: workspace:*
+        version: link:../icons
       '@autosketch/shared':
         specifier: workspace:*
         version: link:../../packages/shared

@@ -1,8 +1,8 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { Stroke } from "@autosketch/shared";
+import type { CategoryData, Stroke } from "@autosketch/shared";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildData, dataFileSizes, reportLines, type BuildOptions } from "./build";
 import { categoryData, computeDataHash } from "./output";
@@ -116,7 +116,7 @@ describe("buildData", () => {
   it("skips a category whose file exists, unless forced, and still indexes it", async () => {
     await writeFile(join(dir, "cat.json"), '"from an earlier run"\n');
     const { outcomes, indexed } = await build();
-    expect(outcomes[0]).toEqual({ category: "cat", status: "skipped" });
+    expect(outcomes[0]).toEqual({ category: "cat", status: "skipped", rejected: 0 });
     expect(runs.sort()).toEqual(["The Eiffel Tower", "bicycle"]);
     expect(await readJson("cat.json")).toBe("from an earlier run");
     expect(indexed).toEqual(ALL);
@@ -192,6 +192,66 @@ describe("buildData", () => {
       `index.json lists 3 categories, dataHash ${rerun.index.index.dataHash} ` +
         "(unchanged since 2026-12-18T10:00:00.000Z, so not rewritten).",
     );
+  });
+
+  it("leaves rejected doodles out, and takes nothing else in their place", async () => {
+    const rejects = new Set(["cat/7", "cat/9", "bicycle/12"]);
+    const run = async (category: string) => {
+      const result = fakeResult(category, 12);
+      result.selection.chosen.forEach((one, i) => (one.id = String(i)));
+      return result;
+    };
+    const ids = async (name: string) =>
+      ((await readJson(name)) as CategoryData).drawings.map(({ id }) => id);
+    const built = await build({ rejects, run });
+    expect(built.outcomes.map((o) => o.status !== "failed" && o.rejected)).toEqual([2, 0, 0]);
+    expect(await ids("cat.json")).toEqual(["0", "1", "2", "3", "4", "5", "6", "8", "10", "11"]);
+    expect(await ids("bicycle.json")).toHaveLength(12);
+    expect(reportLines(built, [], 0)).toContain("Rejected doodles taken out: cat (2).");
+  });
+
+  it("takes them out of a file that is there, as a rebuild would, without a download", async () => {
+    const rejects = new Set(["cat/cat-1", "The Eiffel Tower/The Eiffel Tower-0"]);
+    await build();
+    const before = await readJson("index.json");
+    runs = [];
+    const { outcomes, index } = await build({ rejects });
+    expect(runs).toEqual([]);
+    expect(outcomes).toEqual([
+      { category: "cat", status: "skipped", rejected: 1 },
+      { category: "The Eiffel Tower", status: "skipped", rejected: 1 },
+      { category: "bicycle", status: "skipped", rejected: 0 },
+    ]);
+    expect(index.rewritten).toBe(true);
+    expect(await readJson("index.json")).not.toEqual(before);
+    const text = await readFile(join(dir, "cat.json"), "utf8");
+    expect((JSON.parse(text) as CategoryData).drawings).toHaveLength(29);
+    expect(logs).toContainEqual(
+      expect.stringMatching(/cat: skipped.*; took 1 rejected out of it$/),
+    );
+    expect(logs).toContainEqual(expect.stringMatching(/bicycle: skipped.*\(--force rebuilds\)$/));
+    // Nothing left to take out: nothing is written, not even the same again.
+    const file = new URL("cat.json", outDir);
+    const { mtimeMs } = await stat(file);
+    const again = await build({ rejects });
+    expect((await stat(file)).mtimeMs).toBe(mtimeMs);
+    expect(again.index.rewritten).toBe(false);
+    expect(again.outcomes.map((o) => o.status !== "failed" && o.rejected)).toEqual([0, 0, 0]);
+    expect(reportLines(again, [], 0).join()).not.toContain("Rejected doodles");
+    await build({ rejects, force: true });
+    expect(await readFile(join(dir, "cat.json"), "utf8")).toBe(text);
+  });
+
+  it("fails a category whose every doodle is rejected, and leaves its file", async () => {
+    const run = async (category: string) => fakeResult(category, 1);
+    await build({ categories: ["cat"], run });
+    const rejects = new Set(["cat/cat-0"]);
+    for (const force of [false, true]) {
+      const { outcomes } = await build({ categories: ["cat"], run, rejects, force });
+      expect(outcomes[0]).toMatchObject({ category: "cat", status: "failed" });
+      expect(outcomes[0]).toHaveProperty("error", expect.stringContaining("every doodle"));
+      expect(await readJson("cat.json")).toHaveProperty("drawings.length", 1);
+    }
   });
 
   it("removes temp files left by an interrupted run", async () => {

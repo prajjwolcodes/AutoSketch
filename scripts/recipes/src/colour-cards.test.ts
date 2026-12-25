@@ -6,7 +6,7 @@ import { makeRules } from "./rules";
 import { small, smallLibrary } from "./small-tables";
 import { NO_CATEGORY, type Tables } from "./tables";
 
-const library = smallLibrary({
+const words = {
   pig: { pig: ["1", "2"] },
   hog: { pig: ["1", "2"] },
   "piggy bank": { pig: ["1", "2"] },
@@ -16,7 +16,8 @@ const library = smallLibrary({
   cabin: ["tabler:hut"],
   zigzag: ["tabler:zigzag"],
   barn: ["tabler:barn"],
-});
+};
+const library = smallLibrary(words, ["hog", "piggy bank"]);
 
 const tables = (change: (tables: Tables) => void = () => undefined): Tables => {
   const { templates, ...rest } = small();
@@ -54,10 +55,12 @@ describe("groupsOf", () => {
   it("puts words with the same drawings on one card, in the categories' order and by name", () => {
     expect(groups().map(({ category, words }) => [category, words])).toEqual([
       ["farm", ["cow"]],
-      ["farm", ["pig", "hog", "piggy bank"]],
+      ["farm", ["pig", "hog"]],
       // No entry for their drawing: each word says something else of it.
       ["town", ["cabin"]],
       ["town", ["hut"]],
+      // The pig's picture, in the scene of the word.
+      ["town", ["piggy bank"]],
       ["town", ["spade"]],
       [NO_CATEGORY, ["zigzag"]],
     ]);
@@ -67,8 +70,8 @@ describe("groupsOf", () => {
     expect(groups().find(({ words }) => words.includes("spade"))?.category).toBe("town");
   });
 
-  it("says which words show another word's picture, and where they would be", () => {
-    expect(groups().flatMap(({ elsewhere }) => elsewhere)).toEqual(["piggy bank (town)"]);
+  it("says which words are drawn with a picture from another category, and from which", () => {
+    expect(groups().flatMap(({ elsewhere }) => elsewhere)).toEqual(["piggy bank (farm)"]);
   });
 });
 

@@ -5,15 +5,17 @@ import { makeRules } from "./rules";
 import { small, smallLibrary } from "./small-tables";
 import { NO_CATEGORY, type Tables } from "./tables";
 
-const library = smallLibrary({
+const words = {
   bat: { bat: ["1", "2", "3"] },
   vampire: { bat: ["1", "2", "3"] },
+  dracula: { bat: ["1", "2", "3"] },
   hut: ["tabler:hut", "lucide:hut"],
   spade: ["tabler:spade", "game-icons:spade"],
   pig: { pig: ["1", "2"] },
   piglet: { pig: ["1", "2"] },
   "piggy bank": { pig: ["1", "2"] },
-});
+};
+const library = smallLibrary(words, ["dracula", "piglet", "piggy bank"]);
 
 /** Two categories, and the words above in them. */
 const tables = (): Tables => {
@@ -32,13 +34,14 @@ const tables = (): Tables => {
       [NO_CATEGORY]: { "tabler:spade": "none" },
     },
     words: {
-      farm: ["bat", "vampire", "pig", "piglet"],
+      farm: ["bat", "vampire", "dracula", "pig", "piglet"],
       town: ["hut", "spade", "piggy bank"],
       [NO_CATEGORY]: [],
     },
     colours: {
       bat: ["Gray"],
       vampire: ["Gray"],
+      dracula: ["Gray"],
       pig: ["Pink"],
       piglet: ["White"],
       hut: ["Red"],
@@ -81,6 +84,16 @@ describe("splitWords", () => {
     ]);
     expect(isTwoThings([NO_CATEGORY, "town", "town"])).toBe(false);
     expect(isTwoThings([NO_CATEGORY, "town", "farm"])).toBe(true);
+  });
+
+  it("leaves out a word that borrows its picture: it has the word's own scene", () => {
+    const names = (borrowers: string[]) => {
+      const some = smallLibrary(words, borrowers);
+      const { two } = splitWords(tables(), some, makeRules(tables(), some));
+      return two.flatMap((split) => split.words);
+    };
+    expect(names(["dracula"])).toEqual(["bat", "vampire", "hut"]);
+    expect(names([])).toEqual(["bat", "dracula", "vampire", "hut"]);
   });
 
   it("doesn't mind what was rejected: the drawings still show what they show", () => {

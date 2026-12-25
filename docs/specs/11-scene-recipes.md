@@ -12,7 +12,7 @@ sun over grass, not a black circle with lines. Everything comes from what we hav
 the game's 26 colours, its brush and its fill tool.
 
 ## Decisions
-Numbers 5, 7, 8 and 10 are the user's (2026-12-24); the others wait for approval.
+Numbers 5, 7, 8, 10 and 11 are the user's (2026-12-24 and 25); the others wait for approval.
 1. **The background's colour goes first,** then the subject, its fills, the ground and what surrounds
    it, the details (§3). On the blank canvas that colour is one press and can't go wrong. If time is
    short, things are left out from the end, and the background goes last of all.
@@ -37,6 +37,8 @@ Numbers 5, 7, 8 and 10 are the user's (2026-12-24); the others wait for approval
 10. **The category and the colours belong to a drawing, not to its word** (§8b). A word can have pictures of
     two things, and "Draw another" switches between them. What a word itself says counts only for a drawing
     about which nothing is known. *(The user's decision.)*
+11. **A borrowed picture gets the word's own scene** (§8b). "Starfish" is drawn as a star, and is in the sea,
+    not in the night sky. The colours stay the picture's. *(The user's decision, 2026-12-25.)*
 
 ## 1. What you see
 - With **Drawing style = Rich** (the default), a drawing with a recipe is drawn as a scene. One without is
@@ -209,8 +211,8 @@ the extension.
 | | Which | Recipe | Drawable words |
 |---|---|---|---|
 | §8a | the most picked words, 50 at a time | written by hand | 73 |
-| §8b | every other drawing in a category or with a known colour | made by rule | 2,389 |
-| §8c | the rest | none: today's outline | 86 |
+| §8b | every other drawing in a category or with a known colour | made by rule | 2,391 |
+| §8c | the rest | none: today's outline | 84 |
 
 - **A recipe by hand goes before one by rule,** for the drawings that it names. The word's other drawings
   get theirs by rule.
@@ -261,19 +263,20 @@ of them only.
 ### 8b. By rule
 `makeRules` in `scripts/recipes/src/rules.ts` makes the recipes from the tables in `scripts/recipes/data/`.
 
-**Every drawing has a category and colours of its own.** "Bat" has 29 doodles of the animal and one of a
-bat for cricket; "nut" has an icon of each kind. With one entry for the whole word, "Draw another" would put
-the second picture into the first one's scene.
+**Every drawing has a category and colours of its own,** with one exception below: borrowed pictures. "Bat"
+has 29 doodles of the animal and one of a bat for cricket; "nut" has an icon of each kind. With one entry for
+the whole word, "Draw another" would put the second picture into the first one's scene.
 
 1. **`drawings.json`: category → its drawings, each with one or two colours or `"none"`.** All 2,037 icons
    and 320 Quick, Draw! categories that a drawable word can show are in it. An entry is for one of these:
    - an icon: `tabler:nut`;
    - all doodles of a Quick, Draw! category: `quickdraw:bat`;
    - a single doodle that shows something else, or needs other colours: `quickdraw:bat/6000013987545088`.
-     50 so far. It goes before the entry for all of them.
+     47 so far. It goes before the entry for all of them.
 2. **`words.json` (category → words) and `colours.json` (word → colours):** the same for each word. They
-   count only for a drawing that `drawings.json` doesn't have, such as an icon that a later set brings. Of
-   the 2,548 drawable words 2,461 are in a category, each with its colours or `"none"` (187), and 87 in none.
+   count for a drawing that `drawings.json` doesn't have, such as an icon that a later set brings, and the
+   category also for a borrowed picture. Of the 2,548 drawable words 2,462 are in a category, each with its
+   colours or `"none"` (187), and 86 in none.
 3. **`templates.json`: one template for each of the 48 categories:** two backgrounds to choose from, the
    ground, a horizon, whether the subject floats, props and details, and the colours that are usual for the
    category. The list is in [the report](../reports/categories-m11.md).
@@ -282,9 +285,10 @@ the second picture into the first one's scene.
 **How they were filled:**
 - **Categories:** the icon sets have some for 1,758 of the words, but many are as broad as "Objects", and
   Quick, Draw! and Game Icons have none. The specific ones gave a first guess for 811 of 1,858 pictures. Every
-  picture was then placed by hand.
+  picture was then placed by hand, and on 2026-12-25 the 1,303 borrowing words once more: 62 had only copied
+  their picture's category.
 - **Colours:** only the obvious ones: a pig is pink. The first is the main one, the second is for the smaller
-  areas. `"none"` means that somebody looked, and nothing is obvious. All 4,270 pictures were then drawn and
+  areas. `"none"` means that somebody looked, and nothing is obvious. All pictures were then drawn and
   looked at, and about 110 entries corrected.
 
 **The rules:**
@@ -293,7 +297,7 @@ the second picture into the first one's scene.
   - "Something to colour" is closed areas of at least 10% of the doodle's box, and at least half of what the
     word's best doodle closes. If no doodle has that, the first 8 count.
   - An entry or a reject never changes which are the first 8. Otherwise correcting one doodle would bring in
-    another that nobody has looked at.
+    another that nobody has looked at. A doodle that leaves the data (spec 04 §2a) does change them.
 - **One recipe for all of a word's drawings with the same category and colours.** It names them.
 - **One colour** goes into every closed area. **Two:** the first into the largest, the second into the
   others.
@@ -304,29 +308,39 @@ the second picture into the first one's scene.
   both, the first.
 - **No tree beside a tree:** a prop with the subject's own picture is left out.
 - **A colour but no category:** the subject in its colours, on white, with nothing around it.
-- **Neither:** no recipe. Three doodles are kept out that way because of what they look like.
+- **Neither:** no recipe.
 - **Rejected colours:** the category's usual ones instead, then white, then an outline. **A rejected scene:**
   the subject in its colours, on white.
 
-**Which gives** 4,270 drawings with a recipe: 4,053 in colours of their own, 148 in the usual ones, 26 in
-white, and 43 that close nothing and only get their surroundings.
+**Which gives** 4,529 pictures: 4,304 in colours of their own, 145 in the usual ones, 37 in white, and 43 that
+close nothing and only get their surroundings. They show 4,253 drawings, since a borrowed one can be in two
+scenes.
 
-**Pictures of two things:** 21 words have drawings in different categories: bat, blackberry, blind, cricket,
-france, high school, jerry mouse, joker, keyboard, mickey mouse, mouse, nail, nuclear, nut, school, shrew,
-tablet, talk, type, university, warehouse. [The report](../reports/categories-m11.md) says which drawing
-belongs where.
+**Pictures of two things:** 16 words have drawings in different categories: bat, blackberry, blind, cricket,
+france, joker, keyboard, mouse, nail, nuclear, nut, school, tablet, talk, university, warehouse.
+[The report](../reports/categories-m11.md) says which drawing belongs where.
 
-**Another word's picture:** the scene goes by what is drawn. "Starfish" is drawn as a star, so it stands in the
-night sky and not in the sea. The report lists these words too.
+**Borrowed pictures** *(the user, 2026-12-25)*. 1,303 words are drawn with a picture of something else: an alias
+gave it (spec 04 §3), or the last word of a phrase ("crab cake" a cake).
+- **The scene is the word's own,** from `words.json`, for all of its drawings. So such a word is never one of the
+  16 above: "high school" is in town whichever picture it shows.
+- **The colours are the picture's.** They belong to its areas, and the word's own could be for others.
+- **For most the two agree.** 69 words are in another category than their picture; the report lists them.
+- **The singular or plural of a picture's name isn't borrowing:** "drum" is drawn with the doodles of "drums".
+- **A word with no place of its own keeps its picture's:** "slow", drawn as a snail, is with the insects. So does a
+  country that is drawn as one of its landmarks.
+- **A rejected scene is only that one** (§9a): a star that is wrong in the sea can stay in the night sky. Rejected
+  colours are gone from both.
 
 **What rules can't do:**
 - **Know which area is the beak.** Many drawings get a single colour, and an unusual one can get its two
   colours the wrong way round.
 - **Tell a leg from the space between two legs.** The ground's line closes both, and a leg or a trunk needs
-  the fill. In about 100 pictures such a space is large enough to be seen.
+  the fill. In about 100 pictures such a space is large enough to be seen. It stays like that; the user rejects
+  the worst in the colour review *(the user, 2026-12-25)*.
 
 ### 8c. Outline only
-- **Neither category nor colour:** 88 words, two of them with a recipe by hand: signs, shapes, words that say
+- **Neither category nor colour:** 86 words, two of them with a recipe by hand: signs, shapes, words that say
   an action or a smell. A colour in the table is enough to take a drawing out of this group.
 - **Words without a drawing:** 1,138. Rules give them nothing. A batch by hand may give one a scene
   without a subject (§2).
@@ -343,7 +357,7 @@ Local files, gitignored. Nothing on them is loaded from the network.
   committed: the same without pictures, and the words whose drawings don't all belong together (§8b).
 - **`pnpm --filter recipes colours`** writes `colours.html`, the colour review as a file.
   **`pnpm --filter recipes review`** serves it (§9a). `--words=bat,mouse` picks words in both.
-- **Skipped fills:** none in the 75 recipes by hand and the 96 examples. Three in the 4,270 pictures by rule:
+- **Skipped fills:** none in the 75 recipes by hand and the 96 examples. Three in the 4,529 pictures by rule:
   slits of sky between the subject and the wavy ground, better left alone. An area that `rest` finds open
   isn't counted; one candle flame of the cake stays white that way.
 - **The pictures are what the game would show.** Our canvas (`game-canvas.ts`) was compared with the
@@ -353,15 +367,15 @@ Local files, gitignored. Nothing on them is loaded from the network.
 
 ### 9a. The colour review (`pnpm --filter recipes review`, `scripts/recipes/review/rejects.json`)
 **What it shows:** every drawing that a recipe by rule names, in its scene, drawn from the recipe by the
-composer. 2,460 words on 1,782 cards with 4,270 pictures, by category; drawing them takes about two minutes.
-- **Words with the same drawings share a card.** Each recipe is a row, so where a word has pictures of two
-  things, each has its own.
+composer. 2,462 words on 1,842 cards with 4,529 pictures, by category; drawing them takes about two minutes.
+- **Words with the same drawings share a card,** if they are in the same scene. Each recipe is a
+  row, so where a word has pictures of two things, each has its own.
 - **A row says** its colours, whose they are if not the drawing's own ("usual here", "no obvious colour"), and
   its category.
-- **A card says** how many of the doodles it shows, which icons stay outlines, which of the words have another
-  word's picture, and which have a recipe by hand too.
-- **Find and Show:** a word; one category; only cards with pictures of two things, with another word's
-  picture, with two colours, with white or usual colours, or with a reject.
+- **A card says** how many of the doodles it shows, which icons stay outlines, which of the words have a
+  picture from another category, and which have a recipe by hand too.
+- **Find and Show:** a word; one category; only cards with pictures of two things, with a picture
+  from another category, with two colours, with white or usual colours, or with a reject.
 
 **Deciding:** click a picture if its colours are wrong, the colours above it if they are wrong for the whole
 row, or the scene if the surroundings don't fit. A second click takes it back. The row then says what the
@@ -406,8 +420,9 @@ the list that the page loaded, on 127.0.0.1:3201 only. Opened as a file, the pag
 - **Which drawing comes first:** those that a recipe by hand names, then those that one by rule names, then
   the rest, as outlines. Within each, as today: doodles at random without repeats, icons in their order
   (spec 03 §6).
-- **The scene is the drawing's** (`recipeFor`, §6), never the word's. A bat for cricket doesn't get the
-  night and the moon of the other bat.
+- **The scene is the one for the word and the drawing** (`recipeFor`, §6). A bat for cricket doesn't get the
+  night and the moon of the other bat, and a star that is a starfish gets the sea. So the recipes are looked up
+  by the word, not by the drawing alone.
 - **"Draw another"** clears the canvas and draws the next drawing, in its own scene. If a word has only one,
   the button says so as today.
 - **Combination turns:** decision 7.
@@ -432,11 +447,12 @@ the list that the page loaded, on 127.0.0.1:3201 only. Opened as a file, the pag
   `planSchedule` with numbers and changes.
 - **`scripts/recipes`:** the prototype's 25 and batch 1's 50 recipes and the parts book pass the check, name
   only drawings that exist, and give scenes without a skipped fill, within the time at both speeds; the
-  printed areas are those that fills find; every mistake that the tables can have; each rule of §8b, with
-  one word's drawings in two categories, with single doodles and with rejects; words on the reject list get
+  printed areas are those that fills find; every mistake that the tables can have; which words borrow their
+  picture; each rule of §8b, with one word's drawings in two categories, with borrowed pictures, with single
+  doodles and with rejects; words on the reject list get
   nothing; the committed report is what the tables say; what the pages show, and what a click on them
   rejects.
-- **`scripts/icons`:** the parts that both reviews share: the list, the server, merging and drafts.
+- **`scripts/icons`:** the parts that the reviews share: the list, the server, merging and drafts.
 - **Later, with §10 and §11:** the fake page learns to fill; a stop at every kind of step leaves brush
   and black; a gap in a line that only the real canvas has skips the fill; OFF does nothing; the live
   checks.

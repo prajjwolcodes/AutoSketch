@@ -1,6 +1,7 @@
-// The local server behind `pnpm --filter icons review` (docs/specs/08-icon-source.md §8) and the colour
-// review of the recipes (docs/specs/11-scene-recipes.md §9a): serves the review page and lets its "Export
-// rejects" button write the list. It listens on 127.0.0.1 only, and accepts a write only from its own
+// The local server behind `pnpm --filter icons review` (docs/specs/08-icon-source.md §8), the colour
+// review of the recipes (docs/specs/11-scene-recipes.md §9a) and the review of rude doodles
+// (docs/specs/04-backend-api.md §2a): serves the review page and lets its "Export rejects" button write
+// the list. It listens on 127.0.0.1 only, and accepts a write only from its own
 // page: the Host and Origin must be this server, and the body JSON (which a cross-site form can't send
 // without a CORS preflight, never answered here).
 // A save must name the revision of the list it started from (If-Match), so a page loaded before

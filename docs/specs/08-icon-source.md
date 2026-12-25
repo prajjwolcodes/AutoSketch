@@ -612,7 +612,8 @@ last release, picked at random.
 - Bodies are capped at 1 MB.
 - If its port is taken, `review` says so and stops; another review server is probably running.
 
-**Shared with the colour review** of the scene recipes (spec 11 §9a), which has a list and a port of its own:
+**Shared with two other reviews,** each with a list and a port of its own: the colour review of the scene
+recipes (spec 11 §9a) and the review of rude doodles (spec 04 §2a). They have in common
 the list's format and check (`review-list.ts`), saving, merging and drafts in the page
 (`review-client.ts`), and the server (`review-server.ts`).
 

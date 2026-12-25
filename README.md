@@ -125,6 +125,7 @@ pnpm --filter extension check:skribbl # is skribbl.io still the page AutoSketch 
 pnpm --filter icons coverage          # how many skribbl.io words can be drawn (docs/reports/)
 pnpm --filter icons review            # review icon matches at http://127.0.0.1:3200 (writes review/deny.json)
 pnpm --filter icons preview           # the same page as a file, scripts/icons/out/preview.html
+pnpm --filter quickdraw review        # review the doodles for rude ones at http://127.0.0.1:3202
 ```
 
 Store listing text and images: [`apps/extension/store/`](apps/extension/store/).

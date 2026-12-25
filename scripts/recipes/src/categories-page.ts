@@ -1,6 +1,6 @@
 // The categories for the user to look at (docs/specs/11-scene-recipes.md §8b): each with its template
 // in words, all of its words, and two of them drawn by rule. The same as text goes into the report, with
-// the words whose drawings belong in different categories.
+// the words whose drawings belong in different categories, and those that borrow a picture from another.
 import type { Recipe, RecipePart } from "@autosketch/shared";
 import type { Library } from "./library";
 import { borrowed, splitWords, type Split } from "./meanings";
@@ -140,7 +140,7 @@ hand. The rules are in spec 11 §8b. The same with pictures and all words: \`scr
 by the same command.*
 
 - **${all} drawable words** in ${tables.templates.length} categories, and ${none} in none, counted by the drawing that each
-  word starts with. The category belongs to the drawing, not to the word.
+  word starts with. The category belongs to the drawing; only a word that borrows its picture has its own.
 - **Background:** the first colour, or the second if the first is one of the subject's own.
 - **Usual colours,** for drawings without one of their own: ${usual(tables)}.
 
@@ -152,7 +152,7 @@ ${rows.join("\n")}
 
 ## Words where two drawings belong in different categories
 ${count(two)} words, ${two.length} rows. Each drawing gets the scene and the colours of what it shows, also when "Draw another"
-switches to it.
+switches to it. A word that borrows its picture isn't here: all of its drawings get the word's scene.
 
 | Word | Its drawings |
 |---|---|
@@ -164,10 +164,10 @@ Only some of the drawings are in a category, and the others in none, so these st
 |---|---|
 ${partly.map(splitRow).join("\n")}
 
-## Words drawn with a picture of something else
-The scene and the colours follow the picture that is drawn, not the word.
+## Words drawn with a picture from another category
+${elsewhere.length} words. The scene is the word's own, and the colours are the picture's.
 
-| Word | Would be in | Its picture is in |
+| Word | Its scene | Its picture is in |
 |---|---|---|
 ${elsewhere.map(({ word, own, picture }) => `| ${word} | ${own.category} | ${picture.category} |`).join("\n")}
 

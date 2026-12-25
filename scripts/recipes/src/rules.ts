@@ -1,8 +1,9 @@
 // Recipes by rule (docs/specs/11-scene-recipes.md §8b), for what nobody writes a recipe for. The scene
 // and the colours belong to a drawing, not to a word: "bat" has doodles of the animal and one of a bat
 // for cricket. So a word gets one recipe for each kind of picture that it has, and each names the
-// drawings that it is for. A drawing without a category and without a colour gets none, and stays the
-// outline that it is today.
+// drawings that it is for. Only a word that borrows its picture says itself what is around it: a starfish
+// is drawn as a star, and belongs in the sea. A drawing without a category and without a colour gets no
+// recipe, and stays the outline that it is today.
 import type {
   ColourName,
   LibraryDrawing,
@@ -58,9 +59,11 @@ export type RuleRecipe = {
 export type Rules = {
   /** What one of a word's drawings gets, with `more` rejected too. Null: it stays an outline. */
   lookOf: (word: string, id: string, more?: Rejects) => DrawingLook | null;
-  /** What the tables say of the drawing, whatever was rejected. */
+  /** What the tables say of one of a word's drawings, whatever was rejected. */
   entryOf: (word: string, id: string) => Entry | null;
-  /** The category that the drawing belongs to, whatever was rejected; `none` for none. */
+  /** The same of the picture itself, also if the word borrows it and puts it somewhere else. */
+  pictureOf: (word: string, id: string) => Entry | null;
+  /** The category that the word's drawing is put in, whatever was rejected; `none` for none. */
   categoryOf: (word: string, id: string) => string;
   /** The word's recipes, that of its first drawing first. None for a word that stays an outline. */
   recipesOf: (word: string) => RuleRecipe[];
@@ -92,7 +95,7 @@ export function makeRules(tables: Tables, library: Library): Rules {
     scenes: new Set(tables.rejects.scenes),
   };
 
-  const entryOf = (word: string, id: string): Entry | null => {
+  const pictureOf = (word: string, id: string): Entry | null => {
     const keys = drawingKeys(id, library.quickdrawOf(word));
     for (const key of keys) {
       const entry = entries.get(key);
@@ -107,6 +110,13 @@ export function makeRules(tables: Tables, library: Library): Rules {
       colours: own ?? NO_COLOUR,
       source: "word",
     };
+  };
+
+  /** A borrowed picture keeps its colours, and is put where the word belongs. */
+  const entryOf = (word: string, id: string): Entry | null => {
+    const picture = pictureOf(word, id);
+    const category = library.borrows(word) ? categories.get(word) : undefined;
+    return picture === null || category === undefined ? picture : { ...picture, category };
   };
 
   const lookOf = (word: string, id: string, more?: Rejects): DrawingLook | null => {
@@ -181,6 +191,7 @@ export function makeRules(tables: Tables, library: Library): Rules {
   return {
     lookOf,
     entryOf,
+    pictureOf,
     categoryOf: (word, id) => entryOf(word, id)?.category ?? NO_CATEGORY,
     recipesOf,
   };

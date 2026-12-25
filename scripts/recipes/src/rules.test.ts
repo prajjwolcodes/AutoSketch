@@ -3,8 +3,8 @@ import { parseRecipe, recipeFor, type LibraryDrawing } from "@autosketch/shared"
 import { describe, expect, it } from "vitest";
 import { loadLibrary, type Library } from "./library";
 import { makeRules, type RuleRecipe } from "./rules";
-import { small } from "./small-tables";
-import { drawingKeys, readTables, type Tables } from "./tables";
+import { small, smallLibrary } from "./small-tables";
+import { drawingKeys, NO_CATEGORY, readTables, type Tables } from "./tables";
 
 const library = loadLibrary();
 const tables = readTables(library);
@@ -132,12 +132,50 @@ describe("a drawing's own entry goes first", SLOW, () => {
     expect(none[0]).toMatchObject({ colours: ["White"], source: "white" });
   });
 
-  it("whatever words share it: a starfish drawn with a star is a star", () => {
+  it("but a borrowed picture is put where the word belongs: a starfish drawn as a star, in the sea", () => {
     const [star] = committed.recipesOf("star");
     const [starfish] = committed.recipesOf("starfish");
-    expect(tables.words.sea).toContain("starfish");
-    expect(starfish?.template?.name).toBe("space");
-    expect({ ...starfish?.recipe, word: "star", subject: "star" }).toEqual(star?.recipe);
+    expect(star?.template?.name).toBe("space");
+    expect(starfish?.template?.name).toBe("sea");
+    // The colours stay the picture's, as do the drawings.
+    expect(tables.colours.starfish).not.toEqual(star?.colours);
+    expect(starfish).toMatchObject({ colours: star?.colours, keys: star?.keys, source: "drawing" });
+    expect(starfish?.recipe.drawings).toEqual(star?.recipe.drawings);
+  });
+
+  it("all of a borrowing word's drawings, also those of something else", () => {
+    const words = { mouse: { mouse: ["1", "2"] }, jerry: { mouse: ["1", "2"] } };
+    const library = smallLibrary(words, ["jerry"]);
+    const { templates, ...rest } = small();
+    const [farm] = templates;
+    const rules = makeRules(
+      {
+        ...rest,
+        templates: ["farm", "desk", "room"].map((name) => ({ ...farm!, name })),
+        drawings: {
+          farm: { "quickdraw:mouse": ["Gray"] },
+          desk: { "quickdraw:mouse/2": ["White"] },
+          room: {},
+          [NO_CATEGORY]: {},
+        },
+        words: { farm: ["mouse"], desk: [], room: ["jerry"], [NO_CATEGORY]: [] },
+        colours: { mouse: ["Gray"], jerry: ["Brown"] },
+      },
+      library,
+    );
+    const looks = (word: string) =>
+      rules.recipesOf(word).map(({ template, colours }) => [template?.name, ...colours]);
+    expect(looks("mouse")).toEqual([
+      ["farm", "Gray"],
+      ["desk", "White"],
+    ]);
+    expect(looks("jerry")).toEqual([
+      ["room", "Gray"],
+      ["room", "White"],
+    ]);
+    // What the picture itself shows is still known.
+    expect(rules.categoryOf("jerry", "2")).toBe("room");
+    expect(rules.pictureOf("jerry", "2")?.category).toBe("desk");
   });
 
   it("switching pictures never gives a scene of something else", () => {
@@ -309,6 +347,7 @@ describe("which drawings", SLOW, () => {
       isLibraryWord: () => true,
       drawingsOf: (word) => (word === "thing" ? drawings : []),
       quickdrawOf: () => quickdraw,
+      borrows: () => false,
     };
     const only: Tables = {
       ...small(),

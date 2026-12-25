@@ -37,10 +37,11 @@ const frame = (id: string): LibraryDrawing => ({
 
 /**
  * Words with the ids of their drawings, each a frame: icons (`["tabler:pig"]`), or the doodles of a
- * Quick, Draw! category (`{ pig: ["1", "2"] }`).
+ * Quick, Draw! category (`{ pig: ["1", "2"] }`). `borrowers` are those whose pictures are another word's.
  */
 export function smallLibrary(
   words: Record<string, readonly string[] | Record<string, readonly string[]>>,
+  borrowers: readonly string[] = [],
 ): Library {
   const known = new Map(
     Object.entries(words).map(([word, from]) => {
@@ -54,5 +55,6 @@ export function smallLibrary(
     drawingsOf: (word) => known.get(word)?.drawings ?? [],
     isLibraryWord: (word) => (known.get(word)?.drawings.length ?? 0) > 0,
     quickdrawOf: (word) => known.get(word)?.quickdraw ?? null,
+    borrows: (word) => borrowers.includes(word),
   };
 }

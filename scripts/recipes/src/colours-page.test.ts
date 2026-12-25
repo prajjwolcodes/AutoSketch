@@ -77,6 +77,16 @@ describe("the colour review's page", () => {
     expect(html).not.toContain(`<option value="${NO_CATEGORY}">`);
   });
 
+  it("says which words have a picture from another category", () => {
+    const [first, ...others] = cards;
+    const html = pageOf({ cards: [{ ...first!, elsewhere: ["starfish (space)"] }, ...others] });
+    expect(html.match(/picture from another category: starfish \(space\)/g)).toHaveLength(1);
+    expect(html).toContain(
+      '<option value="elsewhere">a picture from another category (1)</option>',
+    );
+    expect(pageOf()).not.toContain("picture from another category:");
+  });
+
   it("can show only what may need a look", () => {
     const html = pageOf();
     expect(html).toContain('<option value="pair">two colours (1)</option>');

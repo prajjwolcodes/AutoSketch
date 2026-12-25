@@ -1,5 +1,5 @@
 // What the pages for a review by eye share (docs/specs/08-icon-source.md §8, docs/specs/11-scene-recipes.md
-// §9a): plain browser JavaScript, embedded in the page as text, so it runs from a file:// URL too. It
+// §9a, docs/specs/04-backend-api.md §2a): plain browser JavaScript, embedded in the page as text, so it runs from a file:// URL too. It
 // keeps what was rejected, saves drafts in the browser, and writes the list: to the review server when
 // it serves the page, else as a download.
 

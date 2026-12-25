@@ -1,6 +1,7 @@
 // The list that a review page writes: what the user rejected, in named groups, one entry a line. The
 // icon review's is review/deny.json (deny.ts, spec 08 §8); the colour review of the scene recipes has
-// its own (scripts/recipes/src/rejects.ts, spec 11 §9a). Only the user takes an entry off either.
+// its own (scripts/recipes/src/rejects.ts, spec 11 §9a), and so has the review of rude doodles
+// (scripts/quickdraw/src/rejects.ts, spec 04 §2a). Only the user takes an entry off any of them.
 import { createHash } from "node:crypto";
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";

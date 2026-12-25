@@ -36,7 +36,7 @@ export const CLIENT = {
 /** What the page can show only, and what a card must have for it. */
 const FILTERS = {
   two: ["pictures of two things", ({ twoMeanings }: Card) => twoMeanings],
-  elsewhere: ["another word's picture", ({ elsewhere }: Card) => elsewhere.length > 0],
+  elsewhere: ["a picture from another category", ({ elsewhere }: Card) => elsewhere.length > 0],
   pair: [
     "two colours",
     ({ rows }: Card) => rows.some((row) => row.fillable && row.colours.length > 1),
@@ -88,13 +88,15 @@ export function coloursPage(page: ColoursPage): string {
   <details><summary class="meta">About this page</summary>
   <p class="meta">${plural(words, "word")} on ${plural(cards.length, "card")} with ${plural(pictures, "picture")}, by category. Words with the same
   drawings share a card. The colours and the scene belong to the drawing: where a word has pictures of two
-  things, each has its own row. Every picture is what the game would show, drawn from the recipe.</p>
+  things, each has its own row. A word that borrows another word's picture has a scene of its own and the
+  picture's colours: a starfish, drawn as a star, is in the sea. Every picture is what the game would show,
+  drawn from the recipe.</p>
   <p class="meta"><b>Without its colours</b> a drawing gets the category's usual ones (skin for people, yellow
   for faces), else white. White rejected too: it stays today's outline, until it gets another colour.
   <b>Without its scene</b> it stands on white. The row says which it is.</p>
   <p class="meta">What you reject stays rejected: the same colours never come back for that drawing. Other
   colours may be tried, and then they are on this page again.</p>
-  <p class="meta">Of a Quick, Draw! word's 30 doodles, up to 8 that have something to colour get a recipe, and
+  <p class="meta">Of a Quick, Draw! word's doodles, up to 8 that have something to colour get a recipe, and
   the others stay outlines. <b>By hand</b>: the word also has a recipe written by hand, which goes first;
   those are on their own pages (<code>pnpm --filter recipes preview</code>).</p>
   <p class="meta">Not here, because they stay outlines: ${escape(none.join(", "))}.</p>
@@ -149,7 +151,7 @@ function cardHtml(card: Card, byHand: ReadonlySet<string>): string {
   const notes = [
     drawings > picturesOf(rows) + outlines.length && `${picturesOf(rows)} of ${drawings} doodles`,
     outlines.length > 0 && `outline only: ${outlines.join(", ")}`,
-    elsewhere.length > 0 && `another word's picture: ${elsewhere.join(", ")}`,
+    elsewhere.length > 0 && `picture from another category: ${elsewhere.join(", ")}`,
     hand.length > 0 && `by hand: ${hand.join(", ")}`,
   ].filter((note) => note !== false);
   return `<article class="card" data-words="${escape(words.join("|"))}" data-is="${is.join(" ")}">
