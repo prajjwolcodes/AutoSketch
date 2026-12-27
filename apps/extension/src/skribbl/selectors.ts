@@ -1,5 +1,5 @@
 // Every skribbl.io DOM selector and game constant the extension relies on, and the only place
-// allowed to hard-code one (CLAUDE.md). Source: observed behavior in
+// allowed to hard-code one. Source: observed behavior in
 // docs/specs/02-skribbl-integration.md. When skribbl.io changes its markup, fix it here and in
 // spec 02 together; selectors.test.ts fails if the two disagree.
 

@@ -40,7 +40,7 @@ export default defineBackground(() => {
     const reply = handle(message);
     if (reply === undefined) return false; // not ours
     // sendResponse + `true` rather than returning the promise: WXT's fake browser and Chrome
-    // both support this (docs/TASKS.md, T0.2 notes).
+    // both support this.
     void reply.then(sendResponse);
     return true;
   });

@@ -30,3 +30,5 @@ apps/api/AGENTS.md
 
 # Live smoke test output (pnpm --filter extension e2e:live)
 apps/extension/e2e/out/
+
+INS.md

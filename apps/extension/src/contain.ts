@@ -1,4 +1,4 @@
-// Error containment (docs/TASKS.md T6.1, PRD NFR2). Code that the browser or the page calls
+// Error containment. Code that the browser or the page calls
 // (listeners, observers, timers) goes through `contain`, so an error ends up in the status instead
 // of in skribbl.io's console.
 

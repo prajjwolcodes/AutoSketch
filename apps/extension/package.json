@@ -1,6 +1,6 @@
 {
   "name": "@autosketch/extension",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -17,6 +17,7 @@
     "e2e:v11": "wxt build && node e2e/live-v11.ts",
     "e2e:v12": "wxt build && node e2e/live-v12.ts",
     "e2e:m11": "wxt build && node e2e/live-m11.ts",
+    "store-shots": "wxt build && node e2e/store-shots.ts",
     "e2e:images": "node e2e/image-drop.ts",
     "e2e:check-skribbl": "node e2e/check-skribbl.ts",
     "typecheck": "tsc --noEmit",

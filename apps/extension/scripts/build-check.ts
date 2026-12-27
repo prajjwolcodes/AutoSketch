@@ -1,4 +1,4 @@
-// The checks behind `pnpm --filter extension check:build` (docs/TASKS.md T6.3): the built
+// The checks behind `pnpm --filter extension check:build`: the built
 // extension stays under the PRD's size limit (NFR3) and asks for exactly the permissions in
 // docs/specs/05-extension-ui.md §1. Pure functions, tested in test/build-check.test.ts.
 

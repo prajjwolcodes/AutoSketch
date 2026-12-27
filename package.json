@@ -1,6 +1,8 @@
 {
   "name": "autosketch",
   "private": true,
+  "author": "prajjwolcodes",
+  "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@12.21.0",
   "engines": {
