@@ -25,8 +25,8 @@ Numbers 5, 6, 7, 8, 10 and 11 are the user's (2026-12-24 to 27); the others wait
 5. **The fill limit is 45% of the canvas** (§5): the largest place a subject can have. The ground has
    its own rule: it may reach the edges, but never rise above its line. *(Confirmed.)*
 6. **The palette and the fill's tolerance live in `packages/shared`,** where the check and the composer
-   need them. CLAUDE.md wants all game constants in the extension's `selectors.ts`. These two are the
-   exception, written into that rule. *(Confirmed, 2026-12-27.)*
+   need them. All other game constants live in the extension's `selectors.ts`. These two are the
+   exception. *(Confirmed, 2026-12-27.)*
 7. **Combination turns get the two subjects with their fills only,** each in its half, on plain white
    (§10). Two backgrounds side by side don't make one picture. *(Confirmed.)*
 8. **Recipes are written by hand for the most picked words, 50 at a time, and made by rule for the

@@ -1,4 +1,4 @@
-// Real-browser check for images (T10.3 in docs/TASKS.md; docs/specs/09-image-fallback.md §10): the
+// Real-browser check for images (docs/specs/09-image-fallback.md §10): the
 // built extension in a hidden browser, on the tests' fake page, which this script serves as
 // https://skribbl.io/. What the unit tests can't do happens for real here: files dropped from the
 // computer, Ctrl+V, clicks, the browser's decoder and canvas, the note's place on a page, and the

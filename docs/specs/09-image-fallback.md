@@ -135,7 +135,7 @@ are found.
 - **Recommendation: leave it out of v1.3.**
   - It is rarely needed, if the file usually comes.
   - A permission question in the middle of an 80 s turn takes longer than "Copy image" and Ctrl+V.
-  - "The extension only talks to our API" (CLAUDE.md, the privacy page) would no longer be true, and
+  - "The extension only talks to our API" (the privacy page) would no longer be true, and
     Chrome says that reviews may take longer for extensions that ask for broad host permissions.
   - It can be added later without changing the rest, if the drag by hand shows that it is needed.
 
@@ -281,7 +281,8 @@ in for a missing or invalid value.
 - **PRD NFR6 stays:** nothing about the image is sent, stored or logged, not even that there was one.
 - **Permissions:** none added (spec 05 §1).
 - **The texts below go live with the feature** (T10.10), not before: the live privacy page and the
-  listing of 0.3.0 must not describe something that isn't there.
+  listing of 0.3.0 must not describe something that isn't there. *(2026-12-27)* They are written, with
+  small changes, together with those for rich drawings (T11.9).
 
 **Privacy page**, under "What stays in your browser":
 > **Images you drop or paste.** When there is no drawing for your word, you can give AutoSketch an

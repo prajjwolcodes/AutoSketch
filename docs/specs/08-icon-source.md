@@ -749,7 +749,7 @@ welcome page.
     the rebuild test above catches (Fluent's symbols let through, MDI without its allow list).
 - **The reject rule, the sample and the licence table:** 40 more, all caught.
 - **The artists' credits:** 34 more; 2 got through at first, and the test's example was fixed.
-- **By eye** (Claude, before the user's review): every new set's candidate for a list word, every new
+- **By eye** (before the review): every new set's candidate for a list word, every new
   alias next to its picture, and all 757 further pictures "Draw another" can give for list words.
   What was wrong is in `deny.json`, or was left out of the aliases.
 

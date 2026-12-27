@@ -52,6 +52,15 @@ describe("welcome page", () => {
     expect(said).not.toContain("760");
   });
 
+  it("says that it draws scenes, how to get outlines instead, and what an image is for", () => {
+    expect(text()).toContain("stroke by stroke and in colour");
+    expect(text()).toContain("Most words come as a small scene");
+    expect(text()).toContain("set Drawing style to Simple in the popup");
+    expect(text()).toContain("Drop an image on the page, or paste one");
+    expect(text()).toContain("The image stays in your browser.");
+    expect(text()).not.toContain("draws in black");
+  });
+
   it("warns that other players can report bots and to check skribbl.io's rules", () => {
     const warning = document.querySelector(".warning")?.textContent?.replace(/\s+/g, " ") ?? "";
     expect(warning).toContain(

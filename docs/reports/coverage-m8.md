@@ -169,14 +169,14 @@ Icons that show letters or digits, of any script, or a currency sign:
 
 ## The review by eye (2026-12-23)
 Every one of the 426 icon-drawn list words was looked at, with each set's icon drawn as
-AutoSketch draws it. Done by Claude at the user's request, on a contact sheet of the converted
+AutoSketch draws it. Done on a contact sheet of the converted
 drawings; the rejects were saved through the review server's export (spec 08 §8).
 
 **The rule:** reject an icon when a skribbl.io guesser is unlikely to get the word from it: a UI
 symbol, a bare shape, the wrong sense of the word, or an emblem. Borderline drawings that a
 guesser could plausibly get are kept.
 
-**Rejected icons (47):** 44 by Claude, plus 3 rejected by the user on the review page:
+**Rejected icons (47):** 44 on the contact sheet, plus 3 on the review page:
 `tabler:robot`, then `tabler:plug` and `lucide:plug` (Phosphor's robot and plug are used instead).
 - **UI symbols and bare shapes:** `tabler:background`, `tabler:braille` (dots), `tabler:capsule`
   (an oval), `tabler:capture`, `tabler:cast` and `lucide:cast` (screen casting),

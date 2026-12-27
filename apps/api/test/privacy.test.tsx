@@ -1,7 +1,7 @@
 // The /privacy page (spec 04 §4): what it promises must match what the code does.
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
-import { MISSED_WORDS_LIMIT } from "@autosketch/shared";
+import { DEFAULT_SETTINGS, MISSED_WORDS_LIMIT, type Settings } from "@autosketch/shared";
 import { describe, expect, it } from "vitest";
 import Privacy, { metadata } from "../app/privacy/page";
 import { RATE_LIMIT, RATE_WINDOW_MS } from "../lib/rate-limit";
@@ -11,6 +11,17 @@ const text = renderToStaticMarkup(<Privacy />)
   .replace(/<[^>]+>/g, " ")
   .replaceAll("&#x27;", "'")
   .replace(/\s+/g, " ");
+
+/** What the texts call each setting. A new setting without a name here is a type error. */
+const SETTING_NAMES: Record<keyof Settings, string> = {
+  enabled: "on or off",
+  drawingStyle: "drawing style",
+  speed: "speed",
+  brush: "brush size",
+  startDelayMs: "start delay",
+  stopWhenUserDraws: "stop when I draw",
+  imageDetail: "image detail",
+};
 
 describe("privacy page", () => {
   it("is titled, and dated", () => {
@@ -27,12 +38,14 @@ describe("privacy page", () => {
     expect(text).toContain("While the switch is off, the extension sends nothing at all.");
   });
 
-  it("says the same as the PRD's NFR6 (spec 07 §8)", () => {
-    const prd = readFileSync(new URL("../../../docs/PRD.md", import.meta.url), "utf8");
-    const nfr6 = prd.match(/^- NFR6\.[\s\S]*?(?=^- NFR7\.|^## )/m)?.[0].replace(/\s+/g, " ") ?? "";
-    expect(nfr6).toContain("the only data sent off-device is the word being drawn");
-    expect(nfr6).toContain(
-      "the 1–5 words offered while the user chooses, only while the switch is ON",
+  it("says the same as spec 07 §8", () => {
+    const spec = readFileSync(
+      new URL("../../../docs/specs/07-word-choice.md", import.meta.url),
+      "utf8",
+    ).replace(/\s+/g, " ");
+    expect(spec).toContain(
+      "The only data sent off-device is the word being drawn and, while you choose, the words you're " +
+        "offered (1–5). Only while the switch is ON.",
     );
     // The page: the same two kinds of data, the same count, only while on.
     expect(text).toContain("the word you are drawing");
@@ -44,6 +57,39 @@ describe("privacy page", () => {
     expect(MISSED_WORDS_LIMIT).toBe(100);
     expect(text).toContain("A list of up to 100 words AutoSketch couldn't draw (missed words)");
     expect(text).toContain("It stays on this device and is never sent anywhere.");
+  });
+
+  it("names every setting that is stored, and so does the store listing", () => {
+    expect(Object.keys(SETTING_NAMES).sort()).toEqual(Object.keys(DEFAULT_SETTINGS).sort());
+    const list = `(${Object.values(SETTING_NAMES).join(", ")})`;
+    expect(text).toContain(`Your settings ${list}`);
+    const listing = readFileSync(
+      new URL("../../extension/store/listing.md", import.meta.url),
+      "utf8",
+    ).replace(/\s+/g, " ");
+    expect(listing).toContain(`Keeps the user's settings ${list}`);
+  });
+
+  it("names the question for the drawings' version, which holds no words (spec 01)", () => {
+    expect(text).toContain("ask the server whether its drawings have changed");
+    expect(text).toContain("That request holds no words, and says nothing about you or your game.");
+  });
+
+  it("says what is kept until the browser closes: words, drawings and colours", () => {
+    expect(text).toContain(
+      "the words looked up since the browser started, which of them could be drawn, and their drawings and colours, in session storage. They are deleted when the browser closes.",
+    );
+  });
+
+  it("says that a dropped or pasted image stays in the browser (spec 09 §8)", () => {
+    expect(text).toContain("Images you drop or paste.");
+    expect(text).toContain("It is turned into lines in your browser.");
+    expect(text).toContain("The image isn't sent anywhere and isn't kept.");
+    expect(text).toContain("so the other players see them");
+  });
+
+  it("doesn't promise what isn't built: served selectors and reports (spec 10 §8)", () => {
+    expect(text).not.toMatch(/anonymous report|current list of where things are/);
   });
 
   it("gives the rate limit and how long the IP address is kept, from the code's own values", () => {

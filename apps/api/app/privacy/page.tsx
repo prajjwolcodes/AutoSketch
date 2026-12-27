@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   description: "What data the AutoSketch extension and its server use, and where it goes.",
 };
 
-const UPDATED = "24 December 2026";
+const UPDATED = "27 December 2026";
 
 const WINDOW_SECONDS = RATE_WINDOW_MS / 1000;
 
@@ -36,6 +36,11 @@ export default function Privacy() {
         </li>
         <li>when it is your turn, the word you are drawing, to get a drawing for it.</li>
       </ul>
+      <p>
+        At these moments the extension may also ask the server whether its drawings have changed, so
+        that it doesn&apos;t use old ones. That request holds no words, and says nothing about you
+        or your game.
+      </p>
       <p>
         Nothing else from the page is sent: not your name, the other players, the chat or the room.
         While the switch is off, the extension sends nothing at all.
@@ -85,13 +90,20 @@ export default function Privacy() {
       <h2>What stays in your browser</h2>
       <ul>
         <li>
-          Your settings (on or off, speed, brush size, start delay, stop when I draw), in the
-          browser&apos;s extension storage. If you use browser sync, your browser syncs them to your
-          browser account. They are never sent to AutoSketch.
+          Your settings (on or off, drawing style, speed, brush size, start delay, stop when I draw,
+          image detail), in the browser&apos;s extension storage. If you use browser sync, your
+          browser syncs them to your browser account. They are never sent to AutoSketch.
         </li>
         <li>
-          The latest status, the drawings fetched since the browser started, and which offered words
-          could be drawn, in session storage. They are deleted when the browser closes.
+          The latest status, the words looked up since the browser started, which of them could be
+          drawn, and their drawings and colours, in session storage. They are deleted when the
+          browser closes.
+        </li>
+        <li>
+          <strong>Images you drop or paste.</strong> When there is no drawing for your word, you can
+          give AutoSketch an image to draw. It is turned into lines in your browser. The image
+          isn&apos;t sent anywhere and isn&apos;t kept. The lines are drawn on the game&apos;s
+          canvas, so the other players see them.
         </li>
         <li>
           A list of up to {MISSED_WORDS_LIMIT} words AutoSketch couldn&apos;t draw (missed words),

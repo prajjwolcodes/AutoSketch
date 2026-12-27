@@ -1,4 +1,4 @@
-// Real-browser check of the daily check's browser part (T10.9 in docs/TASKS.md; docs/specs/
+// Real-browser check of the daily check's browser part (docs/specs/
 // 10-skribbl-updates.md §7a, §10): scripts/skribbl-browser.ts and its hidden Chrome, on a page and a
 // script of ours in the shape of skribbl.io's. Nothing is asked of skribbl.io. The script also tries to
 // reach a listener on this computer in many ways, and the listener must hear nothing.

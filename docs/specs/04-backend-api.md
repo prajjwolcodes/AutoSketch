@@ -279,7 +279,7 @@ gets, and kept only if a player asked to draw the word would draw roughly that p
 ```
 - **v1.0 copies** of the extension check only that `word`, `category`, `via` and `attribution`
   are strings and that `drawings` have strokes (`all=1`). They draw icon words unchanged:
-  `test/icons.test.ts` runs v1.0's check, copied from commit `60ab35e`, on icon answers.
+  `test/icons.test.ts` runs v1.0's check, copied from commit `4feacfe`, on icon answers.
 - No match: 200 `{ "matched": false, "word": "…", "reason": "no-category" }`.
 - Headers: `Cache-Control: public, s-maxage=60` on every 200 (random pick, so keep CDN caching
   short); `no-store` on 400s.
@@ -401,8 +401,12 @@ The privacy statement, linked from the store listings and the README.
   - Upstash runs the rate-limit counter.
   - *(2026-12-24)* The use of the data complies with the Chrome Web Store User Data Policy, including
     the Limited Use requirements. Chrome asks for this sentence on the extension's own website.
-  - Settings are in the browser's sync storage; status, drawings and which offered words are
-    drawable are in session storage.
+  - *(T11.9)* The extension may also ask whether the drawings have changed (`/api/health`, spec 01); that
+    request holds no words.
+  - Settings, each by name, are in the browser's sync storage; status, the words looked up, their drawings
+    and colours, and which offered words are drawable are in session storage.
+  - *(T11.9)* An image that the user drops or pastes is turned into lines in the browser, and is neither sent
+    nor kept (spec 09 §8).
   - *(v1.1)* The missed-words list (up to `MISSED_WORDS_LIMIT`, 100) is in local storage and never
     leaves the device.
   - Quick, Draw! credit; not affiliated with skribbl.io or Google.

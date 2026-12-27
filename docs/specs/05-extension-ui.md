@@ -186,6 +186,11 @@ it. In the footer the artists' names and counts follow the sets, not collapsed (
 credits come from the script alone; the markup no longer repeats their text, which changes with the
 data.
 
+*(T11.9, 2026-12-27, for 0.4.0.)* It says that AutoSketch draws in colour, that most
+words come as a scene, how to get plain outlines instead (Drawing style: Simple), that an image can be
+dropped or pasted for a word with no drawing, and what is left out if time is short. "Draws in black" is
+gone.
+
 ## 5. The "Draw another" button *(v1.2, T9.2)*
 What a press does is in spec 01, "Draw another"; which picture comes next, in spec 03 §6–7.
 

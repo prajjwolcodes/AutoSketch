@@ -1,4 +1,4 @@
-// Live check for M11 (T11.8 in docs/TASKS.md; docs/specs/11-scene-recipes.md §12): rich drawings on the
+// Live check for M11 (docs/specs/11-scene-recipes.md §12): rich drawings on the
 // real skribbl.io. Two games side by side, each in a private room of its own: player A, who guesses, in a
 // plain browser, and player B with the built extension and its default settings, but for the switch. The
 // second room is made once the first game runs: skribbl.io gives no second one in the same second.

@@ -1,4 +1,4 @@
-// Live check for v1.1 (T8.11 in docs/TASKS.md; spec 07 §9 and spec 06 §3's v1.1 lines). Two games on
+// Live check for v1.1 (spec 07 §9 and spec 06 §3's v1.1 lines). Two games on
 // the real skribbl.io, in private rooms: player A in a plain browser, player B with the built
 // extension, switch ON, against an API that serves the icon data.
 //

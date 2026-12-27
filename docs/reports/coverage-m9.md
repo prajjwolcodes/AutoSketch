@@ -18,7 +18,7 @@ drawing times and the server measurements. v1.1's report is [coverage-m8.md](cov
 - **Combination mode** (both words drawable, spec 07 §6): 47.7% of random pairs, against 4.3%.
 
 **What "drawable" means here.** AutoSketch has a picture for the word that a typical player, asked to
-draw it, would draw roughly like that. That was judged by eye, by Claude. It doesn't say how fast
+draw it, would draw roughly like that. That was judged by eye. It doesn't say how fast
 people guess it: for 1,036 words the picture is one of a synonym or a near thing ("garbage" → a trash
 can), and some of those are harder than a picture of the word itself.
 

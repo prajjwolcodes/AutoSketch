@@ -237,8 +237,8 @@ describe("icon matches from /api/v1/drawing (spec 08 §5)", () => {
 
 /**
  * The v1.0 extension's response check, copied unchanged from
- * apps/extension/src/background/drawings.ts at 60ab35e (the last commit before M8; the function is
- * unchanged since 45d44a9). Copies of v1.0 already installed run this on every answer.
+ * apps/extension/src/background/drawings.ts at 4feacfe (the last commit before M8; the function is
+ * unchanged since 1ef18ae). Copies of v1.0 already installed run this on every answer.
  */
 function v10IsAllDrawingsResponse(value: unknown): boolean {
   const record = (v: unknown): Record<string, unknown> =>

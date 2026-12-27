@@ -1,4 +1,4 @@
-// Live smoke test (T3.1, extended for T4.4–T4.6 and T5.2–T5.5 in docs/TASKS.md). Plays one turn on
+// Live smoke test. Plays one turn on
 // the real skribbl.io with the built extension: player A creates a private room with custom words
 // only (Quick, Draw! categories, so the word is known to the API), player B runs AutoSketch with the
 // switch ON and the brush on "auto", and draws its turn with nothing but the extension.
@@ -19,13 +19,6 @@
 // E2E_CHANNEL=msedge runs it in Edge instead of Chrome.
 // E2E_WORDS="cat,sun,tree" sets the custom words. The game asks for at least 10; E2E_PAD_WORDS=1
 // repeats the list up to 10 entries.
-// E2E_STORE_SHOTS=1 (T7.3) makes both windows 1280×800, draws at the natural speed (slower, so the
-// drawing can be caught part-way) and writes the store screenshots to e2e/out/store/:
-// - 1-drawing.png: B's page part-way through its drawing;
-// - 2-popup.png: B's page after the turn, with the popup (on the default settings) laid over it at
-//   the top right, where it opens;
-// - 3-welcome.png: the welcome tab, scaled to fit 800 px high.
-// The page's ad frames are hidden in B's window first, so no third-party ad is in the screenshots.
 //
 // It runs on Node's built-in type stripping, which keeps each function's source as written.
 // Playwright sends the page and worker functions at the bottom to the browser as text, so each must
@@ -61,10 +54,7 @@ const CUSTOM_WORDS = (process.env.E2E_WORDS ?? "cat,sun,tree")
 /** The game's lobby asks for at least this many custom words (spec 02 §9). */
 const GAME_MIN_WORDS = 10;
 const PAD_WORDS = process.env.E2E_PAD_WORDS === "1";
-const STORE_SHOTS = process.env.E2E_STORE_SHOTS === "1";
-const STORE_DIR = `${OUT_DIR}store/`;
-/** The Chrome Web Store's screenshot size (1280×800); otherwise the size the test has always used. */
-const VIEWPORT = STORE_SHOTS ? { width: 1280, height: 800 } : { width: 1200, height: 800 };
+const VIEWPORT = { width: 1200, height: 800 };
 const WORDS_FIELD = (
   PAD_WORDS
     ? Array.from(
@@ -82,7 +72,7 @@ const B_SETTINGS: Settings = {
   ...DEFAULT_SETTINGS,
   enabled: true,
   drawingStyle: "simple", // live-m11.ts has the rich drawings
-  speed: STORE_SHOTS ? "natural" : "fast",
+  speed: "fast",
   startDelayMs: [START_DELAY_MS, START_DELAY_MS],
 };
 const WAIT_AFTER_DRAWING_MS = 5_000;
@@ -176,7 +166,7 @@ async function main(): Promise<number> {
   await access(join(EXTENSION_DIR, "manifest.json")).catch(() => {
     throw new Error(`no build in ${EXTENSION_DIR}: run pnpm --filter extension build`);
   });
-  await mkdir(STORE_SHOTS ? STORE_DIR : OUT_DIR, { recursive: true });
+  await mkdir(OUT_DIR, { recursive: true });
   const errors: ConsoleError[] = [];
   const browserA = await chromium.launch({ channel: CHANNEL, headless: false });
   const profileB = await mkdtemp(join(tmpdir(), "autosketch-e2e-"));
@@ -328,22 +318,11 @@ async function main(): Promise<number> {
       `preselected in ${Date.now() - turnSeenAt} ms after the turn: ${JSON.stringify(preselect)}`,
     );
 
-    if (STORE_SHOTS) {
-      // Off the palette, so its hover tooltip from the red click doesn't show.
-      await b.page.mouse.move(VIEWPORT.width - 2, VIEWPORT.height - 2);
-      const hidden = await b.page.evaluate(hideAll, LOBBY_SELECTORS.adFrames);
-      step(`store screenshots: hid ${hidden} ad frame(s) in B's window`);
-      const partWay = await statuses.drawingAt(0.3, 60_000);
-      if (partWay) await b.page.screenshot({ path: `${STORE_DIR}1-drawing.png` });
-      step(`store screenshot part-way through the drawing: ${partWay ? "taken" : "missed"}`);
-    }
     const final = await statuses.final(60_000);
     step(`B's status: ${JSON.stringify(final)}; waiting ${WAIT_AFTER_DRAWING_MS / 1000} s`);
     await b.page.waitForTimeout(WAIT_AFTER_DRAWING_MS);
     statuses.stop();
 
-    // Ads that loaded since are hidden too.
-    if (STORE_SHOTS) await b.page.evaluate(hideAll, LOBBY_SELECTORS.adFrames);
     step("screenshots and pixel checks");
     for (const player of [a, b]) {
       await player.page
@@ -357,42 +336,8 @@ async function main(): Promise<number> {
     };
     const afterDrawing = await b.page.evaluate(readToolbar, SELECTORS);
     const extensionEvents = await b.page.evaluate(readUntrustedEvents);
-    if (STORE_SHOTS) {
-      // The popup as a user would see it: the default start delay, not the test's 8 s.
-      await worker.evaluate(writeSettings, { ...DEFAULT_SETTINGS, enabled: true });
-      await sleep(300);
-    }
     const popup = await checkPopup(contextB, extensionId);
     step(`popup: ${JSON.stringify(popup)}`);
-    if (STORE_SHOTS) {
-      const context = await browserA.newContext({ viewport: VIEWPORT });
-      const page = await context.newPage();
-      await compose(
-        page,
-        [
-          { path: `${OUT_DIR}page-B.png`, style: "inset:0;width:100%;height:100%" },
-          {
-            path: `${STORE_DIR}popup-content.png`,
-            style:
-              "top:8px;right:16px;border-radius:8px;" +
-              "box-shadow:0 10px 32px rgba(0,0,0,.35),0 0 0 1px rgba(0,0,0,.12)",
-          },
-        ],
-        `${STORE_DIR}2-popup.png`,
-      );
-      await compose(
-        page,
-        [
-          {
-            path: `${OUT_DIR}welcome.png`,
-            style: "top:0;left:50%;height:100%;transform:translateX(-50%)",
-          },
-        ],
-        `${STORE_DIR}3-welcome.png`,
-      );
-      await context.close();
-      step(`store screenshots in ${STORE_DIR}`);
-    }
     const selectedPresets = afterDrawing.sizes.flatMap((size, index) =>
       size.className.split(/\s+/).includes("selected") ? [index] : [],
     );
@@ -513,11 +458,6 @@ async function checkPopup(context: BrowserContext, extensionId: string): Promise
     await page.waitForFunction(() => document.querySelector("#status")?.textContent !== "…");
     await sleep(300);
     await page.screenshot({ path: `${OUT_DIR}popup.png`, fullPage: true });
-    if (STORE_SHOTS) {
-      // Only as tall as its content, as the real popup is.
-      await page.setViewportSize({ width: 360, height: 100 });
-      await page.screenshot({ path: `${STORE_DIR}popup-content.png`, fullPage: true });
-    }
     return {
       status: (await page.locator("#status").textContent()) ?? "",
       switchChecked: await page.locator("#switch").getAttribute("aria-checked"),
@@ -528,26 +468,6 @@ async function checkPopup(context: BrowserContext, extensionId: string): Promise
   } finally {
     await page.close();
   }
-}
-
-/** T7.3: PNGs laid out on a white page of the store's screenshot size, saved as one PNG. */
-async function compose(
-  page: Page,
-  layers: { path: string; style: string }[],
-  out: string,
-): Promise<void> {
-  const images = await Promise.all(
-    layers.map(
-      async ({ path, style }) =>
-        `<img style="position:absolute;${style}" src="data:image/png;base64,${(await readFile(path)).toString("base64")}">`,
-    ),
-  );
-  await page.setContent(
-    `<body style="margin:0;width:${VIEWPORT.width}px;height:${VIEWPORT.height}px;overflow:hidden;` +
-      `position:relative;background:#fff">${images.join("")}</body>`,
-  );
-  await page.waitForFunction(() => [...document.images].every((image) => image.complete));
-  await page.screenshot({ path: out, clip: { x: 0, y: 0, ...VIEWPORT } });
 }
 
 async function openPlayer(
@@ -598,15 +518,6 @@ function pollStatus(worker: Worker, since: number) {
   })();
   return {
     timeline,
-    /** Waits until B reports drawing at `progress` or more; false if the turn ended first. */
-    async drawingAt(progress: number, timeoutMs: number): Promise<boolean> {
-      for (const deadline = Date.now() + timeoutMs; Date.now() < deadline; await sleep(50)) {
-        const last = timeline.at(-1)?.status;
-        if (last?.kind === "drawing" && last.progress >= progress) return true;
-        if (last && FINAL_STATUSES.includes(last.kind)) return false;
-      }
-      return false;
-    },
     async final(timeoutMs: number): Promise<Status | null> {
       for (const deadline = Date.now() + timeoutMs; Date.now() < deadline; await sleep(100)) {
         const last = timeline.at(-1)?.status;
@@ -772,13 +683,6 @@ async function trySetIcon(path: Record<string, string>): Promise<string> {
   } catch (error) {
     return String(error);
   }
-}
-
-/** Hides what `selector` matches (visibility, so the layout doesn't move); returns how many. */
-function hideAll(selector: string): number {
-  const elements = document.querySelectorAll<HTMLElement>(selector);
-  for (const element of elements) element.style.visibility = "hidden";
-  return elements.length;
 }
 
 function writeSettings(settings: Settings): Promise<void> {

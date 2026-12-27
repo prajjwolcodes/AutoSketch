@@ -75,7 +75,7 @@ events' contents, the lobby selectors (only our tests use them), and anything Au
 hides the toolbar from the guessers, the extension itself needs an update.
 
 ## 2. Where the served set comes from
-- **`selectors.ts` stays the only place** where selectors are written (CLAUDE.md). It gets
+- **`selectors.ts` stays the only place** where selectors are written. It gets
   `SELECTORS_VERSION`, starting at 1.
 - **`pnpm --filter extension selectors`** writes `apps/api/data/selectors.json` from it. It stops if a
   value changed and the version didn't go up. A test fails if the two files differ.
@@ -226,7 +226,7 @@ Off by default, the report of §5 will be on in few copies. So a job of ours loo
 1. **Fetches two files:** skribbl.io's home page, and the `game.js` that the page names. Nothing else is
    asked of skribbl.io, and nothing in the requests says who we are.
 2. **Compares `game.js`** with the SHA-256 in `apps/extension/scripts/skribbl-seen.json`. The file holds
-   the hash and the day it was looked at, never skribbl.io's code (CLAUDE.md).
+   the hash and the day it was looked at, never skribbl.io's code.
 3. **Tries every selector of `selectors.ts`,** `SELECTORS` and `LOBBY_SELECTORS`, each imported from
    there. It opens the two files in a hidden Chrome that can reach nothing else (below), and a stand-in
    that does nothing takes the place of the socket library. So no room is joined and no game traffic is

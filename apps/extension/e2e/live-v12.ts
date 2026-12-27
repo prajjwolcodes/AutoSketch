@@ -1,4 +1,4 @@
-// Live check for v1.2 (T9.7 in docs/TASKS.md; spec 06 §3's v1.2 lines): "Draw another" (spec 01,
+// Live check for v1.2 (spec 06 §3's v1.2 lines): "Draw another" (spec 01,
 // spec 05 §5). Two games on the real skribbl.io, in private rooms: player A in a plain browser,
 // player B with the built extension.
 //

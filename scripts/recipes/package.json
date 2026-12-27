@@ -6,6 +6,7 @@
   "scripts": {
     "build-data": "tsx build-data.ts",
     "preview": "tsx preview.ts",
+    "gallery": "tsx gallery.ts",
     "categories": "tsx categories.ts",
     "colours": "tsx colours.ts",
     "review": "tsx review.ts",

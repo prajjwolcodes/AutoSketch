@@ -22,7 +22,9 @@ export const SITE = "https://skribbl.io/";
 export const EXTENSION_DIR = fileURLToPath(new URL("../.output/chrome-mv3/", import.meta.url));
 export const CHANNEL = process.env.E2E_CHANNEL ?? "chrome";
 export const VIEWPORT = { width: 1200, height: 800 };
-export const NAMES = { A: "AutoSketch A", B: "AutoSketch B" } as const;
+/** E2E_PLAYER_NAME: another name than ours for the two, for pictures (store-shots.ts). */
+const PLAYER_NAME = process.env.E2E_PLAYER_NAME || "AutoSketch";
+export const NAMES = { A: `${PLAYER_NAME} A`, B: `${PLAYER_NAME} B` } as const;
 /** Wait after the final status before reading the canvases: A's copy is sent over the network. */
 export const SETTLE_MS = 1_500;
 export const FINAL_STATUSES: readonly Status["kind"][] = [
