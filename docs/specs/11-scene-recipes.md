@@ -12,7 +12,7 @@ sun over grass, not a black circle with lines. Everything comes from what we hav
 the game's 26 colours, its brush and its fill tool.
 
 ## Decisions
-Numbers 5, 7, 8, 10 and 11 are the user's (2026-12-24 and 25); the others wait for approval.
+Numbers 5, 6, 7, 8, 10 and 11 are the user's (2026-12-24 to 27); the others wait for approval.
 1. **The background's colour goes first,** then the subject, its fills, the ground and what surrounds
    it, the details (§3). On the blank canvas that colour is one press and can't go wrong. If time is
    short, things are left out from the end, and the background goes last of all.
@@ -25,8 +25,8 @@ Numbers 5, 7, 8, 10 and 11 are the user's (2026-12-24 and 25); the others wait f
 5. **The fill limit is 45% of the canvas** (§5): the largest place a subject can have. The ground has
    its own rule: it may reach the edges, but never rise above its line. *(Confirmed.)*
 6. **The palette and the fill's tolerance live in `packages/shared`,** where the check and the composer
-   need them. CLAUDE.md wants all game constants in the extension's `selectors.ts`. These two would be
-   the exception, written into that rule.
+   need them. CLAUDE.md wants all game constants in the extension's `selectors.ts`. These two are the
+   exception, written into that rule. *(Confirmed, 2026-12-27.)*
 7. **Combination turns get the two subjects with their fills only,** each in its half, on plain white
    (§10). Two backgrounds side by side don't make one picture. *(Confirmed.)*
 8. **Recipes are written by hand for the most picked words, 50 at a time, and made by rule for the
