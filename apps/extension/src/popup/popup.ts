@@ -10,6 +10,7 @@ import {
   parseMissedWords,
   type BrushSize,
   type ClearMissedWordsReply,
+  type DrawingStyle,
   type MissedWord,
   type Settings,
   type Speed,
@@ -62,6 +63,7 @@ export async function mountPopup(doc: Document, deps: PopupDeps): Promise<() => 
   const progress = find<HTMLElement>("#progress");
   const progressBar = find<HTMLProgressElement>("#progress-bar");
   const progressText = find<HTMLElement>("#progress-text");
+  const styles = [...doc.querySelectorAll<HTMLInputElement>('input[name="drawing-style"]')];
   const speeds = [...doc.querySelectorAll<HTMLInputElement>('input[name="speed"]')];
   const brush = find<HTMLSelectElement>("#brush");
   const delayMin = find<HTMLInputElement>("#delay-min");
@@ -121,6 +123,7 @@ export async function mountPopup(doc: Document, deps: PopupDeps): Promise<() => 
   function renderSettings(): void {
     toggle.setAttribute("aria-checked", String(settings.enabled));
     toggle.classList.toggle("on", settings.enabled);
+    for (const radio of styles) radio.checked = radio.value === settings.drawingStyle;
     for (const radio of speeds) radio.checked = radio.value === settings.speed;
     brush.value = String(settings.brush);
     delayMin.value = seconds(settings.startDelayMs[0]);
@@ -190,6 +193,12 @@ export async function mountPopup(doc: Document, deps: PopupDeps): Promise<() => 
   };
 
   toggle.addEventListener("click", () => void save({ enabled: !settings.enabled }));
+  for (const radio of styles) {
+    radio.addEventListener(
+      "change",
+      () => void save({ drawingStyle: radio.value as DrawingStyle }),
+    );
+  }
   for (const radio of speeds) {
     radio.addEventListener("change", () => void save({ speed: radio.value as Speed }));
   }

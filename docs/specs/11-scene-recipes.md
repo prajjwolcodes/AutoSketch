@@ -1,10 +1,10 @@
 # Spec 11 — Scene recipes: rich drawings
 
-*Status: **in review (M11).** Built so far: the format and its check, the layout, the composer and the time
-rules in `packages/shared/src/scene/` and `planSchedule`; 75 recipes written by hand (the prototype's 25
-and batch 1, no more for now); a category and colours for every drawing, and the recipes by rule that
-follow from them (§8b); pages to look at, and the colour review (§9). Nothing in the extension or the API
-uses them yet (§10, §11).*
+*Status: **built (M11), not released yet** (T11.9). The format and its check, the layout, the composer and the
+time rules are in `packages/shared/src/scene/` and `planSchedule`; 75 recipes are written by hand (the
+prototype's 25 and batch 1, no more for now); every drawing has a category and colours, and the recipes by
+rule follow from them (§8b); there are pages to look at, and the colour review (§9). Since 2026-12-27 the API
+serves the recipes (§11) and the extension draws them (§10).*
 
 Today AutoSketch draws a word as a black outline. A **recipe** says how to make a picture of it: which
 drawing is the subject, what colours go in it, what stands around it. AutoSketch then draws a yellow
@@ -364,7 +364,7 @@ Local files, gitignored. Nothing on them is loaded from the network.
 - **The pictures are what the game would show.** Our canvas (`game-canvas.ts`) was compared with the
   game's own script, offline in a hidden browser: 40 rounds of random strokes and fills and all 75
   scenes by hand, without one differing pixel (spec 02 §5a).
-- **Not tried yet:** a live room, with a second player watching (T11.8).
+- **In a live room** (T11.8, 2026-12-27) the player who guesses saw the same pixels as these pictures.
 
 ### 9a. The colour review (`pnpm --filter recipes review`, `scripts/recipes/review/rejects.json`)
 **What it shows:** every drawing that a recipe by rule names, in its scene, drawn from the recipe by the
@@ -404,18 +404,23 @@ the list that the page loaded, on 127.0.0.1:3201 only. Opened as a file, the pag
 - **Every recipe by rule honours the list,** also when the recipes are made again. What is rejected stays on
   the page, marked.
 - **Only the user takes an entry off,** as with the icons.
-- **Until the first export** there is no such file.
+- **The first export (2026-12-25) is empty:** it rejects nothing. After another one, run
+  `pnpm --filter recipes build-data` (§11), so that the API serves the change, and `categories`.
 
-## 10. In the extension *(not built)*
+## 10. In the extension *(T11.6 and T11.7, 2026-12-27)*
+The messages, the cache and the turn's steps are in spec 01, the driver and which picture comes first in
+spec 03 §5–6, the popup's row in spec 05 §2.
 - **Who does what:** the background worker fetches the recipe and its parts and composes the scene,
   so the game's page never waits for it. The content script draws the steps.
-- **The driver** (spec 03 §5) learns to choose a colour (`pointerdown` on the swatch with that
-  background colour, as for black today) and the fill tool, and to press once for a fill. It reads the
-  canvas and does §5's check before each press.
+- **The driver** (spec 03 §5) chooses a colour (`pointerdown` on the swatch with that background colour, as for
+  black) and the fill tool, and presses once for a fill. It reads the canvas and does §5's check (`mayFill`)
+  before each press: the pressed pixel must be white, or have the colour that this fill is meant to cover,
+  and the area must be as safe on the real canvas as it was on ours.
+- **The fill tool is chosen only for the press itself.** Right after it, before any wait, the brush is chosen
+  again. So at no moment can your own press be a fill.
 - **The switch, stop when I draw, and the end of the turn** work as today: everything stops at once.
 - **The toolbar goes back to brush, black and the drawing's size** when a scene ends, and inside every
-  stop, before your own press reaches the game. Otherwise your first line could be a fill of the whole
-  canvas.
+  stop, before your own press reaches the game. So your first line is black, wherever the scene was.
 - **If you draw during the start delay,** nothing is drawn, as today. So a scene always starts on a
   blank canvas.
 - **Which drawing comes first:** those that a recipe by hand names, then those that one by rule names, then
@@ -428,17 +433,27 @@ the list that the page loaded, on 127.0.0.1:3201 only. Opened as a file, the pag
   the button says so as today.
 - **Combination turns:** decision 7.
 - **The setting:** a row "Drawing style: Simple / Rich" in the popup, `drawingStyle` in the settings,
-  default Rich.
-- **If anything about a scene fails** (no recipe, no parts, an invalid answer), the word is drawn as
-  today.
+  default Rich. Simple is the outline with the same events on the page as before M11.
+- **If anything about a scene fails** (no recipe, no parts, an invalid answer, a canvas of another size than
+  the scene was made for, a colour or tool missing from the toolbar), the word is drawn as an outline.
+- **Not built, because nothing asks for it:** two versions of a scene for one drawing. "Draw another" goes to
+  the next drawing.
 
-## 11. In the API *(not built)*
-- **`GET /api/v1/drawing`** gets a parameter `scene=1`. With it, the answer also has the word's
-  recipes and the drawings of their parts, from static files like the icons'. That is 2.5 KB more per
-  scene (1.1 KB compressed), 4.6 KB at most.
-- **`GET /api/v1/resolve`** gets the same parameter: a word with only a scene counts as drawable.
-  Without it the answer stays as it is, because 0.3.0 and older can't draw a scene and would highlight
-  a word in vain.
+## 11. In the API *(T11.5, 2026-12-27)*
+- **`GET /api/v1/drawing`** has a parameter `scene=1`, for use with `all=1` (spec 04 §4). With it, the answer
+  also has the word's recipes and the drawings of their parts, 1 to 4 KB more for most words.
+- **The data** is `apps/api/public/data/scenes/`: the recipes of 2,501 words by first letter, as for the icons;
+  `parts.json`, how the usual things look with their drawings; and `index.json` with `version`, `dataHash` and the
+  number of words. 1.2 MB in all.
+- **`pnpm --filter recipes build-data`** (about 20 s) writes them from the recipes by hand, the tables, the
+  user's rejects and the served drawings. The same input gives the same files. Run it after any change to
+  those; a test compares the committed files with what the tables give.
+- **2,501 words** are the 2,464 of §8 and 37 that aren't in our word list: two with a recipe by hand, and Quick,
+  Draw! categories by their own names, for words that are drawn with such a doodle.
+- **`GET /api/v1/resolve` stays as it is.** The plan was a `scene=1` there too, for words that have only a
+  scene. There are none: each of the 75 words with a recipe by hand has drawings as well. `build-data` stops
+  with an error if that changes.
+- **`GET /api/health`** has the scenes' hash. The extension drops its cache when a hash changes (spec 01).
 - No new permission, no new data sent.
 
 ## 12. Tests
@@ -454,9 +469,12 @@ the list that the page loaded, on 127.0.0.1:3201 only. Opened as a file, the pag
   nothing; the committed report is what the tables say; what the pages show, and what a click on them
   rejects.
 - **`scripts/icons`:** the parts that the reviews share: the list, the server, merging and drafts.
-- **Later, with §10 and §11:** the fake page learns to fill; a stop at every kind of step leaves brush
-  and black; a gap in a line that only the real canvas has skips the fill; OFF does nothing; the live
-  checks.
+- **`apps/api`:** spec 04 §6.
+- **`apps/extension`:** the fake page fills (spec 06 §2), and shows for a whole scene what the composer says;
+  a stop at every kind of step leaves brush, black and the size, before the user's own press arrives; a gap in
+  a line that only the real canvas has skips the fill; Simple sends the same events as before; every way back
+  to the outline; which picture comes first; the cache, and when it is emptied; OFF does nothing.
+- **Live:** `pnpm --filter extension e2e:m11` (spec 06 §3).
 
 ## 13. Later
 - Recipes for Combination turns with one shared background.

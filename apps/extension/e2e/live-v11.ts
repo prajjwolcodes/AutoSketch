@@ -82,7 +82,13 @@ const GAME1_KINDS: readonly Kind[] = ["icons", "quickdraw", "none"];
 const GAME1_ROUNDS = "5";
 /** Game 2's draw time: a turn whose guess isn't accepted runs out this soon. */
 const GAME2_DRAW_TIME = "60";
-const B_SETTINGS: Settings = { ...DEFAULT_SETTINGS, enabled: true, speed: "fast" };
+/** Simple drawings, as in v1.1; live-m11.ts has the rich ones. */
+const B_SETTINGS: Settings = {
+  ...DEFAULT_SETTINGS,
+  enabled: true,
+  drawingStyle: "simple",
+  speed: "fast",
+};
 /** How long an OFF choice is watched for marks or messages: well past an ON choice's answer. */
 const OFF_WATCH_MS = 3_000;
 /** How long a Combination choice is watched for marks or messages before B picks. */

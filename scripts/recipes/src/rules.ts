@@ -197,14 +197,14 @@ export function makeRules(tables: Tables, library: Library): Rules {
   };
 }
 
-/** Kept for as long as the drawing itself is: its areas take a while to find. */
-const closedShares = new WeakMap<LibraryDrawing, Map<string, number>>();
+/** By a drawing's strokes, which all words that show it share: its areas take a while to find. */
+const closedShares = new WeakMap<LibraryDrawing["strokes"], Map<string, number>>();
 
 /** How much of its box a drawing closes in its scene, in percent. */
 function closedShare(drawing: LibraryDrawing, template: Template | null): number {
   const setting = { ground: template?.ground ?? "none", floats: template?.floats ?? false };
-  const shares = closedShares.get(drawing) ?? new Map<string, number>();
-  closedShares.set(drawing, shares);
+  const shares = closedShares.get(drawing.strokes) ?? new Map<string, number>();
+  closedShares.set(drawing.strokes, shares);
   const key = `${setting.ground} ${setting.floats}`;
   let share = shares.get(key);
   if (share === undefined) {

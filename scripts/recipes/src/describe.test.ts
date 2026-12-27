@@ -1,13 +1,14 @@
 // The areas printed for whoever writes a recipe are the ones that its fills will find.
 import {
   composeScene,
+  PART_BRUSH,
   type LibraryDrawing,
   type RegionName,
   type Stroke,
 } from "@autosketch/shared";
 import { describe as group, expect, it } from "vitest";
 import { areasOf, describe } from "./describe";
-import { CANVAS, PART_BRUSH } from "./render";
+import { CANVAS } from "./render";
 
 const rect = (x: number, y: number, w: number, h: number): Stroke => [
   [x, x + w, x + w, x, x],

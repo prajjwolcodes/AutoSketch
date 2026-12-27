@@ -40,6 +40,7 @@ export function loadLibrary(): Library {
   const data = wordDataFrom({ index, aliases, icons });
   const slugs = new Map(index.categories.map(({ name, slug }) => [name, slug]));
   const buckets = new Map<string, IconBucket>();
+  const doodles = new Map<string, CategoryData["drawings"]>();
   type Answer = {
     drawings: readonly LibraryDrawing[];
     quickdraw: string | null;
@@ -56,15 +57,23 @@ export function loadLibrary(): Library {
     }
     return bucket;
   };
+  /** Read once: all words of a category share its drawings, and what is worked out about each. */
+  const doodlesOf = (category: string) => {
+    let drawings = doodles.get(category);
+    if (drawings === undefined) {
+      const slug = slugs.get(category);
+      if (slug === undefined) throw new Error(`no data file for "${category}"`);
+      ({ drawings } = read<CategoryData>(`public/data/${slug}.json`));
+      doodles.set(category, drawings);
+    }
+    return drawings;
+  };
   const load = (word: string): Answer => {
     const match = resolveWord(word, data);
     if (match === null) return { drawings: [], quickdraw: null, borrows: false };
     const borrows = isBorrowed(word, match, data);
     if (match.source === "quickdraw") {
-      const slug = slugs.get(match.category);
-      if (slug === undefined) throw new Error(`no data file for "${match.category}"`);
-      const { drawings } = read<CategoryData>(`public/data/${slug}.json`);
-      return { drawings, quickdraw: match.category, borrows };
+      return { drawings: doodlesOf(match.category), quickdraw: match.category, borrows };
     }
     const lists = match.keys.map((key) => bucketOf(key).icons[key] ?? []);
     const icons = wordIcons(lists).map(({ set, icon, strokes }) => ({

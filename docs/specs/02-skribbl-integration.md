@@ -187,7 +187,9 @@ Read from the game's code, described in our own words. Our copy of it is
 - **Checked:** the game's own script was run offline in a hidden browser, without a server, and given
   the same strokes and fills as our copy. 40 rounds (400 strokes, 2,165 moves, 160 fills, in all sizes
   and colors) and the 25 scenes of spec 11 left the same picture, every one of 480,000 pixels.
-- **Not seen live yet:** fills by dispatched events in a real room (T11.8).
+- **Seen live 2026-12-27** (T11.8): fills and strokes in color by dispatched events, in private rooms. Our
+  copy, given the same steps, had the same picture as the drawer's canvas and as the guesser's, without one
+  differing pixel, for every scene that was compared, at Fast and at Natural, in Normal and Combination mode.
 
 ## 6. Selecting tool, color and size
 Before the first stroke:
@@ -254,6 +256,8 @@ The 26 colors in the game's order, with the names that its tooltips show. In our
 - **A swatch is found by its computed background color,** as black is in §6, not by its place: the
   toolbar shows the light colors in one row and the dark ones below.
 - **Choosing a color, a tool or a size takes effect at once.** Only moves are throttled (§4).
+- **The fill tool** is `tools[1]`, chosen with a `click` as the brush is in §6. A fill is a `pointerdown` and a
+  `pointerup` on the canvas *(seen live 2026-12-27)*.
 
 **The bar** (`gameBar`), at 1920×1080, 1536×730, 1366×650, 1200×800 and 1024×768:
 - It is `position: relative`, 48 px high, across the page's whole width: clock at the left, the

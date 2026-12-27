@@ -37,7 +37,12 @@ describe("createBackgroundLink", () => {
   it("asks for another drawing with another: true (T9.2)", async () => {
     const { sent, link } = setup(async () => ({ error: "x" }));
     await link.getDrawing("cat", { another: true });
-    expect(sent.mock.calls).toEqual([[{ type: "GET_DRAWING", word: "cat", another: true }]]);
+    const scene = { width: 800, height: 600, brush: 10 } as const;
+    await link.getDrawing("cat", { scene });
+    expect(sent.mock.calls).toEqual([
+      [{ type: "GET_DRAWING", word: "cat", another: true }],
+      [{ type: "GET_DRAWING", word: "cat", scene }],
+    ]);
   });
 
   it("a STATUS that fails, by rejecting or by throwing at once, is dropped", async () => {

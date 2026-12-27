@@ -2,11 +2,12 @@
 import { availableParallelism } from "node:os";
 import { describe, expect, it } from "vitest";
 import { drawCard, groupsOf, proposedRules } from "./colour-cards";
-import { drawCards, workersFor } from "./draw-cards";
+import { drawCards } from "./draw-cards";
 import { loadLibrary } from "./library";
 import { readParts } from "./read";
 import { readTables } from "./tables";
 import { thumbnail } from "./thumbnail";
+import { workersFor } from "./workers";
 
 describe("workersFor", () => {
   it("leaves half of the processors free, and starts few for a few cards", () => {

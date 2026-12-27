@@ -76,6 +76,7 @@ Icons: 16/32/48/128 px PNG, plus a grey variant for OFF (`chrome.action.setIcon`
 │ Status: Waiting for your turn…   │  ← from Status (spec 01)
 │ ▓▓▓▓▓▓░░░░ 60%  "giraffe"        │  ← only while drawing
 ├──────────────────────────────────┤
+│ Drawing style ( ) Simple (•) Rich│ ← M11, spec 11 §10
 │ Speed        (•) Fast ( ) Natural│
 │ Brush size   [Auto ▾]            │
 │ Start delay  [1.0]–[2.5] s       │
@@ -117,7 +118,8 @@ hidden while the list is empty).
 *v1.3 (M10):* the slider "Image detail" is built (T10.4, `#image-detail` in the popup's markup; what it
 does is in spec 09 §7). *Planned:* a checkbox for the breakage report (spec 10 §5).
 
-*M11 (proposed):* a row "Drawing style", Simple or Rich, default Rich (spec 11 §10).
+*M11 (T11.7):* the row "Drawing style", Simple or Rich, default Rich (`input[name="drawing-style"]` in the
+popup's markup; what it does is in spec 11 §10). A change during a drawing counts from the next one.
 
 Plain TypeScript + CSS is enough; no UI framework needed. Must be keyboard-accessible
 (switch is a `<button role="switch" aria-checked>`).

@@ -1,6 +1,5 @@
 // Draws the colour review's cards on several processors at once: 4,600 scenes would take one of them
 // eight minutes. This file is both sides: `drawCards` starts workers that run it again.
-import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 import { drawCard, proposedRules, type Card, type Group } from "./colour-cards";
@@ -8,13 +7,7 @@ import { loadLibrary } from "./library";
 import { readParts } from "./read";
 import type { Tables } from "./tables";
 import { thumbnail } from "./thumbnail";
-
-/**
- * Half of the processors, so that the computer stays usable, and 16 at most: each takes 150 MB. For a few
- * cards fewer, because each also takes a second to start.
- */
-export const workersFor = (cards: number) =>
-  Math.max(1, Math.min(16, Math.floor(availableParallelism() / 2), Math.ceil(cards / 2)));
+import { workersFor } from "./workers";
 
 type Answer = { at: number; card: Card } | { at: number; error: string };
 

@@ -1,5 +1,5 @@
-// GET /api/v1/drawing?word=<string>&lang=en[&all=1] (docs/specs/04-backend-api.md §4; icon matches:
-// spec 08 §5).
+// GET /api/v1/drawing?word=<string>&lang=en[&all=1[&scene=1]] (docs/specs/04-backend-api.md §4; icon
+// matches: spec 08 §5; scenes: spec 11 §11).
 import {
   ICON_CATEGORY_PREFIX,
   type AllDrawingsResponse,
@@ -11,6 +11,7 @@ import {
 } from "@autosketch/shared";
 import { allDrawings, loadCategory, pickDrawing } from "../../../../lib/drawings";
 import { loadIcons, setAttribution } from "../../../../lib/icons";
+import { loadScenes } from "../../../../lib/scenes";
 import { badRequest, isEnglish, matchWord, tooLong } from "../../../../lib/words";
 
 /** A random pick, so CDN caching stays short. */
@@ -37,7 +38,15 @@ export async function GET(request: Request): Promise<Response> {
     match.source === "icons" ? await iconMatch(word, match) : await quickDrawMatch(word, match);
   if (!all) return ok({ ...found, drawing: pick() });
   const more = others();
-  return ok({ ...found, drawings: drawings(), ...(more.length === 0 ? {} : { others: more }) });
+  // The recipes for rich drawings, for extensions that can draw them. Without the parameter the answer
+  // is what it always was.
+  const scenes = params.get("scene") === "1" ? await loadScenes(word, match) : null;
+  return ok({
+    ...found,
+    drawings: drawings(),
+    ...(more.length === 0 ? {} : { others: more }),
+    ...(scenes === null ? {} : { scenes }),
+  });
 }
 
 type Found = {

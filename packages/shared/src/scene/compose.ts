@@ -1,11 +1,20 @@
 // From a recipe to what to press on the canvas (docs/specs/11-scene-recipes.md §3–§6). Every step is
 // tried on our copy of the game's canvas first, so a fill that would run out is never sent.
 import type { Point, Stroke } from "../drawing";
+import type { Raster } from "../image/paper";
 import type { BrushSize } from "../messages";
+import { DEFAULT_MARGIN_RATIO } from "../strokes/fit";
 import { seededRandom } from "../strokes/random";
 import { rdpSimplify } from "../strokes/simplify";
-import { blankCanvas, drawStroke, fillArea, paintArea, type GameCanvas } from "./game-canvas";
-import { COLOURS, type ColourName } from "./palette";
+import {
+  blankCanvas,
+  drawStroke,
+  FILL_TOLERANCE,
+  fillArea,
+  paintArea,
+  type GameCanvas,
+} from "./game-canvas";
+import { COLOUR_NAMES, COLOURS, type ColourName } from "./palette";
 import { drawPrimitive, groundLine, GROUND_STYLES, PRIMITIVE_STYLES } from "./primitives";
 import type { Ground, Look, Recipe, RecipeFill, RecipePart, RegionName } from "./recipe";
 import { regionsOf, type Regions } from "./regions";
@@ -39,6 +48,10 @@ export type SceneStep = {
   size?: BrushSize;
   /** For the fill, one point. */
   points: Point[];
+  /** For a fill: the colour that it paints over. */
+  over?: ColourName;
+  /** For a ground's fill: it mustn't rise above this row (§5). */
+  lowestTop?: number;
 };
 
 export type SkippedFill = { what: string; region: string; colour: ColourName; why: string };
@@ -71,6 +84,11 @@ export type ComposeOptions = {
   parts?: Readonly<Record<string, Look>>;
   /** Moves the scattered parts. */
   seed?: number;
+  /**
+   * The subject with its fills and nothing else, as large as `fitStrokes` would draw it: one half of a
+   * Combination turn (§10).
+   */
+  alone?: boolean;
 };
 
 /** A fill other than the ground's covers at most this share of the canvas: the largest main slot's. */
@@ -105,8 +123,9 @@ type Placed = {
 export type Outline = Regions & { x: number; y: number; width: number; height: number };
 type Tag = Pick<SceneStep, "layer" | "what" | "priority">;
 
-export function composeScene(recipe: Recipe, options: ComposeOptions): Scene {
-  const { width, height, library, parts = {} } = options;
+export function composeScene(whole: Recipe, options: ComposeOptions): Scene {
+  const { width, height, library, parts = {}, alone = false } = options;
+  const recipe = alone ? subjectOnly(whole) : whole;
   const canvas = blankCanvas(width, height);
   const steps: SceneStep[] = [];
   const skipped: SkippedFill[] = [];
@@ -133,7 +152,15 @@ export function composeScene(recipe: Recipe, options: ComposeOptions): Scene {
     if (area === null) return null; // it has that colour already
     const why = whyUnsafe(area, width * height, lowestTop);
     if (why !== null) return why;
-    steps.push({ ...tag, tool: "fill", colour, points: [point] });
+    const over = colourAt(canvas, point);
+    steps.push({
+      ...tag,
+      tool: "fill",
+      colour,
+      points: [point],
+      ...(over === null ? {} : { over }),
+      ...(lowestTop === undefined ? {} : { lowestTop }),
+    });
     paintArea(canvas, area, COLOURS[colour]);
     return null;
   };
@@ -218,7 +245,7 @@ export function composeScene(recipe: Recipe, options: ComposeOptions): Scene {
     const tag: Tag = { layer: "background", what: "background", priority: 2 };
     const area = fillArea(canvas, { x: 1, y: 1 }, COLOURS[paper]);
     if (area !== null) {
-      steps.push({ ...tag, tool: "fill", colour: paper, points: [{ x: 1, y: 1 }] });
+      steps.push({ ...tag, tool: "fill", colour: paper, points: [{ x: 1, y: 1 }], over: "White" });
       paintArea(canvas, area, COLOURS[paper]);
     }
   }
@@ -233,7 +260,9 @@ export function composeScene(recipe: Recipe, options: ComposeOptions): Scene {
   const leadWord = recipe.subject ?? lead?.word;
   if (leadWord !== undefined) {
     const standing = stands(leadSlot, setting);
-    const box = slotBox(leadSlot, lead?.scale ?? 1, width, height, setting);
+    const box = alone
+      ? marginBox(width, height)
+      : slotBox(leadSlot, lead?.scale ?? 1, width, height, setting);
     const own: Look = lead === undefined ? recipe : lead;
     const look: Look = pickLook(own);
     const brush = lead?.pen ?? options.brush;
@@ -464,6 +493,54 @@ export function composeScene(recipe: Recipe, options: ComposeOptions): Scene {
     }
     return spots;
   }
+}
+
+/** The recipe's subject with its colours, without anything around it. */
+function subjectOnly({ word, subject, ...recipe }: Recipe): Recipe {
+  return { word, ...(subject === undefined ? {} : { subject }), ...pickLook(recipe) };
+}
+
+/** Where `fitStrokes` puts a drawing on its own. */
+function marginBox(width: number, height: number): Box {
+  const [x, y] = [
+    Math.round(width * DEFAULT_MARGIN_RATIO),
+    Math.round(height * DEFAULT_MARGIN_RATIO),
+  ];
+  return { x, y, width: width - 2 * x, height: height - 2 * y };
+}
+
+/** The palette's name for a pixel's colour; null if it is none of them. */
+function colourAt({ width, data }: GameCanvas, { x, y }: Point): ColourName | null {
+  const at = (y * width + x) * 4;
+  return (
+    COLOUR_NAMES.find((name) => COLOURS[name].every((value, i) => data[at + i] === value)) ?? null
+  );
+}
+
+/**
+ * Whether a scene's fill may be pressed on this canvas, as it is now: the page's own, right before the
+ * press (§5). The composer has tried it on its copy, but a line may have gone differently since, a part
+ * may have been left out, or the user may have drawn something.
+ */
+export function mayFill(canvas: Raster, step: SceneStep): boolean {
+  const [point] = step.points;
+  if (point === undefined) return false;
+  const area = fillArea(canvas, point, COLOURS[step.colour]);
+  if (area === null) return false; // nothing to do: it has that colour already
+  const pixels = canvas.width * canvas.height;
+  // The background's colour: only on a blank canvas.
+  if (step.layer === "background") return area.area === pixels && isOn(canvas, point, "White");
+  // Not a line that is there instead: it would be coloured itself. White where something was left out.
+  if (!isOn(canvas, point, "White") && !(step.over && isOn(canvas, point, step.over))) return false;
+  return whyUnsafe(area, pixels, step.lowestTop) === null;
+}
+
+/** Whether a pixel has this colour, as nearly as the fill tool itself looks at it. */
+function isOn({ width, data }: Raster, { x, y }: Point, colour: ColourName): boolean {
+  const at = (y * width + x) * 4;
+  return COLOURS[colour].every(
+    (value, i) => Math.abs((data[at + i] ?? -99) - value) <= FILL_TOLERANCE,
+  );
 }
 
 /** Why a fill mustn't be pressed; null if it is safe. `lowestTop`: the ground's rule (§5). */

@@ -1,6 +1,7 @@
 // Contract of the AutoSketch API (docs/specs/04-backend-api.md).
-import type { DataIndex, IconSetInfo } from "./data";
+import type { DataIndex, IconSetInfo, SceneParts } from "./data";
 import type { QDDrawing } from "./drawing";
+import type { Recipe } from "./scene/recipe";
 
 /** Which Quick, Draw! rule found the category (spec 04 §3). */
 export type QuickDrawVia = "exact" | "alias" | "plural" | "compact" | "partial";
@@ -53,8 +54,14 @@ export type OtherDrawing = { drawing: QDDrawing; attribution: string; set: IconS
  * getting the first.
  */
 export type AllDrawingsResponse =
-  | (MatchedFields & { drawings: QDDrawing[]; others?: OtherDrawing[] })
+  | (MatchedFields & { drawings: QDDrawing[]; others?: OtherDrawing[]; scenes?: WordScenes })
   | Extract<DrawingResponse, { matched: false }>;
+
+/**
+ * With `scene=1` *(M11, spec 11 §11)*: the word's recipes, and what they need besides its own drawings.
+ * Left out if it has none.
+ */
+export type WordScenes = { byHand: Recipe[]; byRule: Recipe[]; parts: SceneParts };
 
 /** 200 body of `GET /api/v1/categories` (spec 04 §4): index.json plus the alias keys. */
 export type CategoriesResponse = DataIndex & {
@@ -93,4 +100,8 @@ export type HealthResponse = {
   icons: number;
   iconsVersion: number;
   iconsHash: string;
+  /** Words with a recipe (spec 11 §11) *(M11)*. */
+  scenes: number;
+  scenesVersion: number;
+  scenesHash: string;
 };

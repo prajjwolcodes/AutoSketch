@@ -10,7 +10,7 @@ import { access, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium, type BrowserContext, type Page, type Worker } from "playwright";
+import { chromium, type BrowserContext, type Locator, type Page, type Worker } from "playwright";
 import {
   COMBINATION_JOINER,
   LOBBY_SELECTORS,
@@ -124,10 +124,10 @@ export async function openBrowsers(
 /** A draws: A picks (two words in Combination mode), B guesses in the chat. */
 export async function playOthersTurn(a: Player, b: Player, combination: boolean): Promise<void> {
   const visible = () => a.page.locator(LOBBY_SELECTORS.wordChoice).filter({ visible: true });
-  await visible().first().click();
+  await pressInPage(visible().first());
   if (combination) {
     await sleep(600);
-    await visible().first().click();
+    await pressInPage(visible().first());
   }
   const state = await waitForTurn(a, 10_000);
   step(`A draws "${state.wordText}"; B guesses it`);
@@ -184,7 +184,7 @@ export async function setUpRoom(
   step(`A creates a private room: ${JSON.stringify(settings)}, custom words only`);
   await a.page.goto(SITE);
   await a.page.fill(LOBBY_SELECTORS.nameInput, NAMES.A);
-  await a.page.click(LOBBY_SELECTORS.createRoom);
+  await pressInPage(a.page.locator(LOBBY_SELECTORS.createRoom));
   await a.page.locator(SELECTORS.gameRoot).waitFor({ state: "visible", timeout: 60_000 });
   await a.page.waitForFunction(
     (selector) => document.querySelector<HTMLInputElement>(selector)?.value.startsWith("https://"),
@@ -201,10 +201,19 @@ export async function setUpRoom(
   step(`B joins ${inviteUrl}`);
   await b.page.goto(inviteUrl);
   await b.page.fill(LOBBY_SELECTORS.nameInput, NAMES.B);
-  await b.page.click(LOBBY_SELECTORS.play);
+  await pressInPage(b.page.locator(LOBBY_SELECTORS.play));
   await b.page.locator(SELECTORS.gameRoot).waitFor({ state: "visible", timeout: 60_000 });
   await a.page.waitForTimeout(1_000); // let A's lobby list B
-  await a.page.click(LOBBY_SELECTORS.startGame);
+  await pressInPage(a.page.locator(LOBBY_SELECTORS.startGame));
+}
+
+/**
+ * A button of the lobby or a word to choose, pressed from inside the page: skribbl.io's adverts at times
+ * cover them, or push them out of the window.
+ */
+export async function pressInPage(button: Locator): Promise<void> {
+  await button.waitFor({ state: "visible" });
+  await button.evaluate((element) => (element as HTMLElement).click());
 }
 
 export async function openPlayer(

@@ -2,10 +2,12 @@
 // §2 tests 2–4, the task's acceptance criteria.
 import {
   fitStrokes,
+  planScene,
   planSchedule,
   seededRandom,
   type DrawPlan,
   type Point,
+  type ScenePlan,
   type Speed,
   type Stroke,
 } from "@autosketch/shared";
@@ -14,8 +16,9 @@ import { drawPlan, type DrawOptions } from "../src/drawing/driver";
 import { installPointerCaptureShim, SYNTHETIC_POINTER_ID } from "../src/skribbl/pointer-shim";
 import { createTurnDetector, TURN_DEBOUNCE_MS } from "../src/skribbl/turn-detector";
 import { createFakeGame, type FakeGame } from "./fixtures/fake-game";
+import { houseScene } from "./fixtures/scene";
 
-const RED = "rgb(230, 40, 30)";
+const RED = "rgb(239, 19, 11)";
 
 /** A cat-ish Quick, Draw! drawing (0–255): a 48-point head, two ears, three whiskers, an eye dot. */
 const DRAWING: { strokes: Stroke[] } = {
@@ -71,7 +74,7 @@ function makePlan(speed: Speed = "fast"): DrawPlan {
   return planSchedule(strokes, { secondsLeft: 80, speed, random: seededRandom(1) });
 }
 
-function draw(plan: DrawPlan, options: Partial<DrawOptions> = {}) {
+function draw(plan: DrawPlan | ScenePlan, options: Partial<DrawOptions> = {}) {
   const controller = new AbortController();
   const progress: number[] = [];
   const done = drawPlan(plan, {
@@ -83,7 +86,10 @@ function draw(plan: DrawPlan, options: Partial<DrawOptions> = {}) {
     ...options,
   });
   const settled = { at: NaN };
-  void done.then(() => (settled.at = now()));
+  void done.then(
+    () => (settled.at = now()),
+    () => {}, // the test looks at `done` itself
+  );
   return { controller, done, progress, settled };
 }
 
@@ -388,5 +394,206 @@ describe("drawPlan", () => {
     expect((await done).outcome).toBe("done");
     expect(canvasEvents().map((e) => e.type)).toEqual(["pointerdown", "pointerup"]);
     expect(drawnSegments()).toEqual([{ stroke: 0, from: dot, to: dot }]);
+  });
+});
+
+describe("a rich drawing (spec 11 §10, T11.6)", () => {
+  const BLACK = "rgb(0, 0, 0)";
+  const SKY = "rgb(0, 178, 255)";
+  const canvasSize = { width: 400, height: 300 };
+  /** A press by the user aborts, as in the controller. */
+  let stopOnPress: ((e: PointerEvent) => void) | null = null;
+
+  function newTurn(): void {
+    game.dispose();
+    game = createFakeGame({ now, canvasSize });
+    installPointerCaptureShim();
+    game.startMyTurn("house", 80);
+  }
+  beforeEach(newTurn);
+  afterEach(() => {
+    if (stopOnPress !== null) document.removeEventListener("pointerdown", stopOnPress, true);
+    stopOnPress = null;
+  });
+
+  const scene = houseScene({ ...canvasSize, brush: 10 });
+  const plan = (speed: Speed = "fast"): ScenePlan =>
+    planScene(scene.steps, { secondsLeft: 80, speed, random: seededRandom(1) });
+  /** How many of the canvas's pixels aren't as in `expected`. */
+  function wrongPixels(expected: ArrayLike<number>): number {
+    const pixels = game.getPixels();
+    let wrong = 0;
+    for (let i = 0; i < pixels.length; i++) if (pixels[i] !== expected[i]) wrong += 1;
+    return wrong;
+  }
+  const hasColour = (rgb: string) => {
+    const [r, g, b] = rgb.match(/\d+/g)!.map(Number);
+    const pixels = game.getPixels();
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i] === r && pixels[i + 1] === g && pixels[i + 2] === b) return true;
+    }
+    return false;
+  };
+  /** Chooses a colour in the toolbar, as the user would. */
+  const choose = (rgb: string) =>
+    [...document.querySelectorAll<HTMLElement>(".colors .color")]
+      .find((swatch) => swatch.style.backgroundColor === rgb)!
+      .dispatchEvent(new PointerEvent("pointerdown", { button: 0, bubbles: true }));
+
+  it("the canvas is, pixel by pixel, what the composer said; then brush, black and the size again", async () => {
+    expect(scene.skipped).toEqual([]);
+    const { done, progress } = draw(plan());
+    await vi.runAllTimersAsync();
+    const total = sum(plan().strokes.map((s) => s.length));
+    expect(await done).toEqual({
+      outcome: "done",
+      pointsDrawn: total,
+      totalPoints: total,
+      skippedFills: 0,
+      wasHidden: false,
+    });
+    expect(wrongPixels(scene.canvas.data)).toBe(0);
+    expect(game.getFills()).toHaveLength(scene.steps.filter(({ tool }) => tool === "fill").length);
+    expect(game.getDroppedMoves()).toEqual([]);
+    expect(game.getErrors()).toEqual([]);
+    expect(progress).toHaveLength(scene.steps.length);
+    expect(progress.at(-1)).toBe(1);
+    expect(game.getToolbar()).toEqual({ tool: "brush", color: BLACK, size: 10 });
+    expect(game.activePointer()).toBeNull();
+  });
+
+  it("presses the toolbar only for a change, and the fill tool only around a fill", async () => {
+    const { done } = draw(plan());
+    await vi.runAllTimersAsync();
+    await done;
+    const events = game.getEvents().filter((e) => e.type !== "pointermove");
+    events.forEach((event, i) => {
+      if (event.target !== "tool:1") return;
+      const around = events.slice(i, i + 4).map((e) => `${e.type} ${e.target}`);
+      expect(around).toEqual([
+        "click tool:1",
+        "pointerdown canvas",
+        "pointerup canvas",
+        "click tool:0",
+      ]);
+      expect(events[i + 3]!.time).toBe(event.time); // nothing of yours can come between
+    });
+    const changes = scene.steps.filter((step, i) => {
+      const colour = scene.steps[i - 1]?.colour ?? "Black";
+      return step.colour !== colour;
+    });
+    const swatches = events.filter((e) => e.target.startsWith("color:"));
+    expect(swatches).toHaveLength(changes.length + 2); // black before and after
+  });
+
+  it("your press at any moment stops it, and is a black brush stroke", async () => {
+    const { gapMs, pauseMs } = plan();
+    const end = sum(gapMs.flat()) + sum(pauseMs.slice(0, -1));
+    const seen = new Set<string>();
+    for (let at = 0; at < end; at += Math.ceil(end / 60)) {
+      newTurn();
+      const { controller, done } = draw(plan());
+      stopOnPress = (e) => {
+        if (e.isTrusted) controller.abort("user-drew");
+      };
+      document.addEventListener("pointerdown", stopOnPress, true);
+      await vi.advanceTimersByTimeAsync(at);
+      const { color, size } = game.getToolbar();
+      seen.add(`${color} ${size} ${game.activePointer() === null ? "between" : "in a stroke"}`);
+      const fills = game.getFills().length;
+      game.userPointerDown(20, 20);
+      document.removeEventListener("pointerdown", stopOnPress, true);
+      expect(game.getSegments().at(-1)).toMatchObject({
+        from: { x: 20, y: 20 },
+        color: BLACK,
+        size: 10,
+      });
+      expect(game.getFills()).toHaveLength(fills);
+      expect(game.getToolbar()).toEqual({ tool: "brush", color: BLACK, size: 10 });
+      const events = game.getEvents().length;
+      expect(await done).toMatchObject({ outcome: "aborted", reason: "user-drew" });
+      await vi.runOnlyPendingTimersAsync();
+      expect(game.getEvents()).toHaveLength(events); // nothing of ours after your press
+    }
+    // It was stopped in and between strokes of several colours and both sizes.
+    expect(seen.size).toBeGreaterThan(5);
+  }, 30_000); // 60 drawings: about 2.5 s, and much more on a busy computer
+
+  it("a gap that only the real canvas has: that fill is left out, and the drawing goes on", async () => {
+    const front = scene.steps.findIndex(({ layer }) => layer === "subject");
+    const last = scene.steps.findLastIndex(({ layer }) => layer === "subject");
+    const [corner, next] = scene.steps[front]!.points;
+    let strokes = 0;
+    const { done } = draw(plan(), {
+      onProgress: () => {
+        if (strokes++ !== last) return;
+        // Rubbed out in the sky's colour, right through the front's upper line.
+        const before = game.getToolbar().color;
+        choose(SKY);
+        game.userPointerDown(Math.round((corner!.x + next!.x) / 2), corner!.y);
+        game.userPointerUp();
+        choose(before);
+      },
+    });
+    await vi.runAllTimersAsync();
+    const result = await done;
+    expect(result).toMatchObject({ outcome: "done", skippedFills: 1 });
+    expect(result.pointsDrawn).toBe(result.totalPoints - 1);
+    expect(hasColour(RED)).toBe(false);
+    expect(hasColour("rgb(255, 228, 0)")).toBe(true); // the sun after it has its yellow
+  });
+
+  it("a canvas that isn't blank gets no background; lines are never filled themselves", async () => {
+    game.userPointerDown(200, 5);
+    game.userPointerUp();
+    const { done } = draw(plan());
+    await vi.runAllTimersAsync();
+    const result = await done;
+    expect(result.outcome).toBe("done");
+    expect(result.skippedFills).toBeGreaterThanOrEqual(1);
+    expect(hasColour(SKY)).toBe(false);
+    expect(hasColour(RED)).toBe(true); // white inside the front, for lack of the sky
+  });
+
+  it("pixels that can't be read: the lines without any fill", async () => {
+    Object.defineProperty(game.canvas, "getContext", { value: () => null, configurable: true });
+    const { done } = draw(plan());
+    await vi.runAllTimersAsync();
+    const fills = scene.steps.filter(({ tool }) => tool === "fill").length;
+    expect(await done).toMatchObject({ outcome: "done", skippedFills: fills });
+    expect(game.getFills()).toEqual([]);
+  });
+
+  it("a colour gone from the toolbar in the middle of it: stops, with the pointer released", async () => {
+    const { done } = draw(plan(), {
+      onProgress: () => {
+        document.querySelectorAll('.color[style*="rgb(239, 19, 11)"]').forEach((c) => c.remove());
+      },
+    });
+    await vi.runAllTimersAsync();
+    expect(await done).toMatchObject({ outcome: "toolbar-missing", missing: ["colour"] });
+    expect(game.activePointer()).toBeNull();
+    expect(game.getToolbar()).toEqual({ tool: "brush", color: BLACK, size: 10 });
+  });
+
+  it.each([
+    ["not my turn any more", { stillMyTurn: () => game.getSegments().length < 40 }],
+    [
+      "an error in the middle",
+      {
+        onProgress: () => {
+          if (game.getSegments().length > 40) throw new Error("boom");
+        },
+      },
+    ],
+  ])("%s: the toolbar goes back too", async (_, options) => {
+    const { done } = draw(plan(), options);
+    const settled = done.catch((error: Error) => error.message);
+    await vi.runAllTimersAsync();
+    expect([await settled].map((r) => (typeof r === "string" ? r : r.outcome))[0]).toMatch(
+      /^(boom|not-my-turn)$/,
+    );
+    expect(game.getToolbar()).toEqual({ tool: "brush", color: BLACK, size: 10 });
+    expect(game.activePointer()).toBeNull();
   });
 });

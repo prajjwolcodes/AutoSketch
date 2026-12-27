@@ -1,5 +1,7 @@
 // Static data files the pipeline writes to apps/api/public/data/ (docs/specs/04-backend-api.md §2).
 import type { Stroke } from "./drawing";
+import type { LibraryDrawing } from "./scene/compose";
+import type { Look, Recipe } from "./scene/recipe";
 
 /** `<slug>.json`: one category's chosen drawings (§2 step 6). */
 export type CategoryData = {
@@ -81,3 +83,29 @@ export type BucketIcon = { set: string; icon: string; strokes: Stroke[] };
  * and "Draw another" goes on with the rest. Never empty.
  */
 export type IconBucket = { icons: Record<string, BucketIcon[]> };
+
+/** A word's recipes (docs/specs/11-scene-recipes.md §8). One by hand goes before those by rule. */
+export type WordRecipes = { byHand?: Recipe[]; byRule?: Recipe[] };
+
+/** `scenes/<c>.json`: the recipes of the words that start with `c` (spec 11 §11). */
+export type SceneBucket = { words: Record<string, WordRecipes> };
+
+/** `scenes/parts.json`: what the recipes put around their subjects. */
+export type SceneParts = {
+  /** The parts book (spec 11 §2a): how a library word is drawn where a recipe doesn't say. */
+  looks: Record<string, Look>;
+  /** The drawings that the recipes use of other words than their own. */
+  drawings: Record<string, LibraryDrawing[]>;
+};
+
+/** `scenes/index.json`. */
+export type SceneIndex = {
+  /** Format version of the scene files; bumped when their shape changes. */
+  version: number;
+  /** As `IconIndex.dataHash`: of the bucket files' bytes, in name order, then those of parts.json. */
+  dataHash: string;
+  /** ISO 8601 time this index was last rewritten, i.e. when the data last changed. */
+  generatedAt: string;
+  /** How many words have a recipe. */
+  words: number;
+};

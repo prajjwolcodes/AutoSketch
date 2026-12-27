@@ -81,7 +81,13 @@ const PLANS: readonly Plan[] = ["several", "quickdraw", "single"];
 const GAME1_ROUNDS = 5;
 /** Long enough for three drawings, short enough to wait for its last seconds. */
 const DRAW_TIME = "40";
-const B_SETTINGS: Settings = { ...DEFAULT_SETTINGS, enabled: true, speed: "fast" };
+/** Simple drawings, as in v1.2: they are compared with the outlines. live-m11.ts has the rich ones. */
+const B_SETTINGS: Settings = {
+  ...DEFAULT_SETTINGS,
+  enabled: true,
+  drawingStyle: "simple",
+  speed: "fast",
+};
 /** Slow enough to press in the middle of a drawing. */
 const NATURAL: Settings = { ...B_SETTINGS, speed: "natural" };
 /** The button's host element (spec 05 §5). */

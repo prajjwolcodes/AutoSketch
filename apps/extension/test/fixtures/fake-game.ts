@@ -13,8 +13,11 @@
 // - Color swatches react only to pointerdown with button 0.
 //
 // Clearing (spec 02 §6a, seen live 2026-12-23): a click on the second action, by anyone's hand,
-// wipes the drawer's canvas at once; a stroke under way goes on after it. The canvas's pixels follow
-// what was drawn and cleared. Undo, the first action, takes off the last stroke that is on it.
+// wipes the drawer's canvas at once; a stroke under way goes on after it. Undo, the first action, takes
+// off the last stroke or fill that is on it.
+//
+// The canvas's pixels are what the brush and the fill leave (spec 02 §5a), written here a second time
+// from the spec: the code that this is a test for has its own (packages/shared/src/scene/game-canvas.ts).
 //
 // The chat box is a plain text field that nobody listens to.
 //
@@ -129,8 +132,10 @@ export type FakeGame = {
   activePointer(): number | null;
   /** Every brush command so far, cleared ones too. */
   getSegments(): Segment[];
-  /** What is on the canvas: the brush commands since the last clear, without the undone strokes. */
+  /** The brush commands on the canvas: since the last clear, without the undone strokes. */
   getInk(): Segment[];
+  /** The canvas as it is now, fills too: red, green, blue and alpha per pixel. */
+  getPixels(): Uint8ClampedArray;
   getClears(): Clear[];
   getDroppedMoves(): DroppedMove[];
   getFills(): Fill[];
@@ -203,7 +208,7 @@ export function createFakeGame(options: FakeGameOptions = {}): FakeGame {
   if (!realBrowser) {
     // happy-dom has no layout, so the page's geometry comes from here.
     canvas.getBoundingClientRect = () => new DOMRect(rect.left, rect.top, rect.width, rect.height);
-    // Nor does it draw: the pixels are painted from the brush commands when they are read.
+    // Nor does it draw: the pixels are kept here.
     Object.defineProperty(canvas, "getContext", {
       configurable: true,
       value: (kind: string) => (kind === "2d" ? { getImageData: readPixels } : null),
@@ -217,8 +222,10 @@ export function createFakeGame(options: FakeGameOptions = {}): FakeGame {
     ...options.toolbar,
   };
   const segments: Segment[] = [];
-  /** Those of `segments` that are on the canvas. */
-  let ink: Segment[] = [];
+  /** What is on the canvas, in order. `press`: the press that it is from, for Undo. */
+  let marks: ({ press: number } & ({ segment: Segment } | { fill: Fill }))[] = [];
+  let press = -1;
+  let pixels: Pixels = whitePixels(canvas);
   const clears: Clear[] = [];
   const dropped: DroppedMove[] = [];
   const fills: Fill[] = [];
@@ -256,8 +263,12 @@ export function createFakeGame(options: FakeGameOptions = {}): FakeGame {
     canvas.setPointerCapture(e.pointerId); // throws for an unknown id, aborting the handler
     activePointer = e.pointerId;
     const point = toCanvas(e);
+    press += 1;
     if (toolbar.tool === "fill") {
-      fills.push({ point, color: toolbar.color, time: now() });
+      const fill = { point, color: toolbar.color, time: now() };
+      fills.push(fill);
+      marks.push({ press, fill });
+      show(pourInto(pixels, fill));
       return;
     }
     stroke += 1;
@@ -303,14 +314,14 @@ export function createFakeGame(options: FakeGameOptions = {}): FakeGame {
   });
   find<HTMLElement>('[data-action="clear"]').addEventListener("click", () => {
     if (!myTurn) return;
-    ink = [];
+    marks = [];
     clears.push({ time: now(), midStroke: activePointer !== null });
     repaint();
   });
   find<HTMLElement>('[data-action="undo"]').addEventListener("click", () => {
-    const last = ink.at(-1)?.stroke;
+    const last = marks.at(-1)?.press;
     if (!myTurn || last === undefined) return;
-    ink = ink.filter((segment) => segment.stroke !== last);
+    marks = marks.filter((mark) => mark.press !== last);
     repaint();
   });
   repaint();
@@ -318,53 +329,35 @@ export function createFakeGame(options: FakeGameOptions = {}): FakeGame {
   function addSegment(from: Point, to: Point, time: number): void {
     const segment = { stroke, from, to, color: toolbar.color, size: toolbar.size, time };
     segments.push(segment);
-    ink.push(segment);
-    if (realBrowser) paint(segment);
+    marks.push({ press, segment });
+    show(brushOn(pixels, segment));
   }
 
-  /** In a real browser: the canvas white, then what is on it. */
+  /** The canvas white, then what is on it. A canvas that was resized starts anew too. */
   function repaint(): void {
+    pixels = whitePixels(canvas);
+    for (const mark of marks) {
+      if ("segment" in mark) brushOn(pixels, mark.segment);
+      else pourInto(pixels, mark.fill);
+    }
+    show({ left: 0, top: 0, width: canvas.width, height: canvas.height });
+  }
+
+  /** In a real browser: the changed part of the pixels, on its canvas. */
+  function show({ left, top, width, height }: Rect): void {
     if (!realBrowser) return;
     const context = canvas.getContext("2d");
     if (context === null) throw new Error("fake skribbl: no 2D context");
-    context.fillStyle = "#FFF";
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    ink.forEach(paint);
+    const image = new ImageData(pixels.data, pixels.width, pixels.height);
+    context.putImageData(image, 0, 0, left, top, width, height);
   }
 
-  function paint({ from, to, color, size }: Segment): void {
-    const context = canvas.getContext("2d");
-    if (context === null) return;
-    context.strokeStyle = color;
-    context.lineWidth = size;
-    context.lineCap = "round";
-    context.beginPath();
-    context.moveTo(from.x, from.y);
-    context.lineTo(to.x, to.y);
-    context.stroke();
-  }
-
-  /** The whole canvas: white, with a square of the brush's size every half brush along each command. */
   function readPixels(x: number, y: number, width: number, height: number) {
     if (x !== 0 || y !== 0 || width !== canvas.width || height !== canvas.height) {
       throw new Error("fake skribbl: read the whole canvas");
     }
-    const data = new Uint8ClampedArray(width * height * 4).fill(255);
-    for (const { from, to, size, color } of ink) {
-      const rgb = (color.match(/\d+/g) ?? []).map(Number);
-      const steps = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / (size / 2));
-      for (let step = 0; step <= steps; step++) {
-        const t = steps === 0 ? 0 : step / steps;
-        const left = Math.round(from.x + (to.x - from.x) * t - size / 2);
-        const top = Math.round(from.y + (to.y - from.y) * t - size / 2);
-        for (let row = Math.max(0, top); row < Math.min(height, top + size); row++) {
-          for (let column = Math.max(0, left); column < Math.min(width, left + size); column++) {
-            data.set(rgb, (row * width + column) * 4);
-          }
-        }
-      }
-    }
-    return { data, width, height };
+    if (pixels.width !== width || pixels.height !== height) repaint();
+    return { data: pixels.data.slice(), width, height };
   }
 
   const logEvent = (e: Event) => {
@@ -494,7 +487,7 @@ export function createFakeGame(options: FakeGameOptions = {}): FakeGame {
       description.textContent = "DRAW THIS";
       wordText.textContent = word;
       wordText.style.display = "";
-      ink = [];
+      marks = [];
       repaint();
       myTurn = true;
       wrapper.classList.remove(HIDDEN_CLASS);
@@ -546,7 +539,9 @@ export function createFakeGame(options: FakeGameOptions = {}): FakeGame {
     isMyTurn: () => myTurn,
     activePointer: () => activePointer,
     getSegments: () => structuredClone(segments),
-    getInk: () => structuredClone(ink),
+    getInk: () =>
+      structuredClone(marks.flatMap((mark) => ("segment" in mark ? [mark.segment] : []))),
+    getPixels: () => readPixels(0, 0, canvas.width, canvas.height).data,
     getClears: () => structuredClone(clears),
     getDroppedMoves: () => structuredClone(dropped),
     getFills: () => structuredClone(fills),
@@ -577,6 +572,78 @@ export function createFakeGame(options: FakeGameOptions = {}): FakeGame {
   current = game;
   if (options.inRoom ?? true) joinRoom();
   return game;
+}
+
+type Pixels = { width: number; height: number; data: Uint8ClampedArray<ArrayBuffer> };
+
+function whitePixels({ width, height }: { width: number; height: number }): Pixels {
+  return { width, height, data: new Uint8ClampedArray(width * height * 4).fill(255) };
+}
+
+const channels = (color: string) => (color.match(/\d+/g) ?? []).slice(0, 3).map(Number);
+
+/**
+ * Spec 02 §5a: at every pixel of the straight line (Bresenham's), a round spot of every pixel nearer
+ * than half the size, rounded down. Returns the part of the canvas that it may have changed.
+ */
+function brushOn({ width, height, data }: Pixels, { from, to, color, size }: Segment): Rect {
+  const rgb = channels(color);
+  const radius = Math.floor(size / 2);
+  const spot: Point[] = [];
+  for (let y = -radius; y <= radius; y++) {
+    for (let x = -radius; x <= radius; x++) if (Math.hypot(x, y) < radius) spot.push({ x, y });
+  }
+  const dx = Math.abs(to.x - from.x);
+  const dy = -Math.abs(to.y - from.y);
+  let error = dx + dy;
+  const at = { ...from };
+  for (;;) {
+    for (const { x, y } of spot) {
+      const [column, row] = [at.x + x, at.y + y];
+      if (column < 0 || row < 0 || column >= width || row >= height) continue;
+      data.set(rgb, (row * width + column) * 4);
+    }
+    if (at.x === to.x && at.y === to.y) break;
+    const double = 2 * error;
+    if (double > dy) {
+      error += dy;
+      at.x += Math.sign(to.x - from.x);
+    }
+    if (double < dx) {
+      error += dx;
+      at.y += Math.sign(to.y - from.y);
+    }
+  }
+  const left = Math.max(0, Math.min(from.x, to.x) - radius);
+  const top = Math.max(0, Math.min(from.y, to.y) - radius);
+  const right = Math.min(width, Math.max(from.x, to.x) + radius + 1);
+  const bottom = Math.min(height, Math.max(from.y, to.y) + radius + 1);
+  return { left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+}
+
+/**
+ * Spec 02 §5a: from the pressed pixel up, down, left and right to those whose red, green and blue are
+ * each at most 2 from the pressed pixel's, but for those that have the new color. Returns what to show.
+ */
+function pourInto({ width, height, data }: Pixels, { point, color }: Fill): Rect {
+  const everything = { left: 0, top: 0, width, height };
+  const rgb = channels(color);
+  const start = (point.y * width + point.x) * 4;
+  const old = data.slice(start, start + 3);
+  const takes = (i: number) =>
+    old.every((value, c) => Math.abs((data[i * 4 + c] ?? 0) - value) <= 2) &&
+    rgb.some((value, c) => data[i * 4 + c] !== value);
+  const waiting = [point.y * width + point.x];
+  for (let i = waiting.pop(); i !== undefined; i = waiting.pop()) {
+    if (!takes(i)) continue;
+    data.set(rgb, i * 4);
+    const column = i % width;
+    if (column > 0) waiting.push(i - 1);
+    if (column < width - 1) waiting.push(i + 1);
+    if (i >= width) waiting.push(i - width);
+    if (i < width * (height - 1)) waiting.push(i + width);
+  }
+  return everything;
 }
 
 function requireKnownPointer(pointerId: number): void {

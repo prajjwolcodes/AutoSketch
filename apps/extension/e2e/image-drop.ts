@@ -120,8 +120,8 @@ try {
 
   await checkImages(context, worker, id);
 
-  // Privacy (spec 09 §8): the whole time, only words went out, and only to our API. No word of this
-  // test has a dot, so a file's name isn't taken for one.
+  // Privacy (spec 09 §8): the whole time, only words went out, and only to our API, besides asking it
+  // which data it has (spec 01). No word of this test has a dot, so a file's name isn't taken for one.
   const probe = await worker.evaluate(readProbe);
   const messages = [...new Set(probe?.messages.map(({ type }) => type))].sort();
   expect(
@@ -133,7 +133,7 @@ try {
     ({ method, path, bodyBytes }) =>
       method !== "GET" ||
       bodyBytes > 0 ||
-      !/^\/api\/v1\/drawing\?word=[a-z%0-9]+&all=1$/.test(path),
+      !/^\/api\/(health|v1\/drawing\?word=[a-z%0-9]+&all=1&scene=1)$/.test(path),
   );
   expect(
     "our API was asked for words and nothing else",

@@ -4,6 +4,7 @@
 import {
   autoBrush,
   composeScene,
+  PART_BRUSH,
   recipeFor,
   type GameCanvas,
   type Look,
@@ -11,7 +12,7 @@ import {
 } from "@autosketch/shared";
 import type { Library } from "./library";
 import { borrowed, isTwoThings } from "./meanings";
-import { CANVAS, PART_BRUSH } from "./render";
+import { CANVAS } from "./render";
 import { rejectEntry, type Rejects } from "./rejects";
 import { makeRules, type DrawingLook, type Rules, type Source } from "./rules";
 import { drawingKeys, NO_CATEGORY, type Tables } from "./tables";

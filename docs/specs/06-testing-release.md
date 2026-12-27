@@ -29,6 +29,8 @@ Tests:
    mid-drawing too, with the pointer released before the clear. The fake has the bar and the action
    buttons of spec 02 §6a, and its canvas's pixels follow what was drawn and cleared.
 8. *(v1.3, T10.3)* A dropped or pasted image, for a word with no drawing: the list in spec 09 §10.
+9. *(M11, T11.6–T11.7)* Rich drawings: the list in spec 11 §12. The fake has the game's 26 colors, and draws
+   and fills pixel by pixel by the rules of spec 02 §5a, in code of its own.
 
 **In a real browser** *(v1.3, T10.3)*: `pnpm --filter extension e2e:images` (about 20 s) builds the
 extension and plays spec 09 §10's list on this page in a hidden Chrome, or Edge with
@@ -60,6 +62,9 @@ Use two Chrome profiles in a **private** skribbl.io room you create.
   word is still taken.
 - [x] *(v1.2)* A word with one drawing says "No other drawing". OFF → no button.
 - [ ] *(v1.2)* `Alt+Shift+S` does the same as the button.
+- [x] *(M11)* Rich (the default): a word is drawn in color, the same for both players, and no fill runs out.
+- [x] *(M11)* Draw by hand in the middle of a rich drawing → it stops, and your line is a black brush line.
+- [x] *(M11)* Simple → the black outline, as before.
 
 *(T8.11, 2026-12-23)* The four v1.1 lines were ticked from `apps/extension/e2e/live-v11.ts`
 (`pnpm --filter extension e2e:v11`). It plays them on the live site in Chrome, against a local API
@@ -71,6 +76,17 @@ lines are v1.0's and are still done by hand before each release.
 players' canvases with the drawings the API serves. A script can't press a browser's shortcut: this one
 fires the command itself, which draws another as it should, and checks that the popup shows the key the
 browser gave. So the key's line stays open: press it once by hand.
+
+*(T11.8, 2026-12-27)* The three M11 lines were ticked from live runs in Chrome, against a local API built from
+this checkout. The first two are from `apps/extension/e2e/live-m11.ts` (`pnpm --filter extension e2e:m11`): two
+games at once, each in a private room of its own, with a picture of the guesser's canvas after every drawing
+in `e2e/out/m11/`. It works out each scene itself and compares it with both canvases, pixel by pixel. The
+third is from the live checks of v1.1 and v1.2, which now play with Simple drawings, as they compare
+outlines.
+- **Two rooms asked for in the same second:** skribbl.io didn't make the second one. So the second game
+  starts when the first one is running.
+- **An advert can cover the lobby's buttons and the offered words,** or push them out of the window. The live
+  checks press those from inside the page.
 
 ## 4. Release
 1. Bump `version` in `apps/extension/package.json` (semver).

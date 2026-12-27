@@ -7,6 +7,7 @@ import { defineBackground } from "wxt/utils/define-background";
 import { resolveApiBase } from "../api-base";
 import { describeError } from "../contain";
 import { ANOTHER_COMMAND, sendDrawAnother } from "../background/another";
+import { createDataVersion } from "../background/data-version";
 import { createDrawingSource } from "../background/drawings";
 import { createMessageHandler } from "../background/handler";
 import { createMissedWordsStore } from "../background/missed";
@@ -29,8 +30,10 @@ export default defineBackground(() => {
   const session = browser.storage.session;
   const status = createStatusStore(session);
   const base = resolveApiBase(import.meta.env.WXT_API_BASE);
-  const drawings = createDrawingSource({ base, session });
-  const words = createWordResolver({ base, session, known: (word) => drawings.known(word) });
+  const version = createDataVersion({ base });
+  const drawings = createDrawingSource({ base, session, version });
+  const known = (word: string) => drawings.known(word);
+  const words = createWordResolver({ base, session, version, known });
   const missed = createMissedWordsStore({ local: browser.storage.local });
   const handle = createMessageHandler({ drawings, words, status, missed });
   browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {

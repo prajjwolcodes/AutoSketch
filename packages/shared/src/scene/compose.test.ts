@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { Point, Stroke } from "../drawing";
+import { fitStrokes } from "../strokes/fit";
 import {
   closedAreas,
   composeScene,
+  mayFill,
   outlineOf,
   whyUnsafe,
   type ComposeOptions,
   type LibraryDrawing,
+  type SceneStep,
 } from "./compose";
 import { blankCanvas, drawStroke, fillArea, paintArea } from "./game-canvas";
 import { COLOURS, type ColourName } from "./palette";
@@ -313,6 +316,143 @@ describe("fills", () => {
   it("draws the outline in the recipe's line colour", () => {
     const scene = compose({ word: "box", subject: "box", line: "Yellow" });
     expect(at(scene, boxOf(scene, "box").left, middleOf(scene, "box").y)).toBe("Yellow");
+  });
+});
+
+describe("mayFill: a fill on the canvas as it is now", () => {
+  const recipe: Recipe = {
+    word: "house",
+    subject: "house",
+    fills: [{ region: "largest", colour: "Beige" }],
+    background: { colour: "Skyblue", ground: "grass" },
+    props: [
+      {
+        word: "ball",
+        slot: "sky-right",
+        scale: 1,
+        fills: [{ region: "largest", colour: "Yellow" }],
+      },
+    ],
+  };
+  const scene = compose(recipe);
+  const isFill = (step: SceneStep) => step.tool === "fill";
+  const indexOf = (what: string) =>
+    scene.steps.findIndex((step) => isFill(step) && step.what === what);
+  /** The canvas after the steps before `end`, without those that `leftOut` says. */
+  function canvasBefore(end: number, leftOut: (step: SceneStep) => boolean = () => false) {
+    const canvas = blankCanvas(800, 600);
+    for (const step of scene.steps.slice(0, end)) {
+      if (leftOut(step)) continue;
+      const colour = COLOURS[step.colour];
+      if (step.tool === "brush") drawStroke(canvas, step.points, step.size ?? 10, colour);
+      else paintArea(canvas, fillArea(canvas, step.points[0]!, colour)!, colour);
+    }
+    return canvas;
+  }
+  /** The upper left corner of the wall, the outline's second stroke. */
+  const wall = scene.steps.filter(({ layer }) => layer === "subject")[1]!.points[0]!;
+
+  it("yes for every fill of a scene that went as composed", () => {
+    const fills = scene.steps.flatMap((step, i) => (isFill(step) ? [i] : []));
+    expect(fills.length).toBeGreaterThanOrEqual(4); // the sky, the wall, the ball, the grass
+    for (const i of fills) {
+      expect(mayFill(canvasBefore(i), scene.steps[i]!), scene.steps[i]!.what).toBe(true);
+    }
+  });
+
+  it("no, if the outline has a gap that the composer's hadn't", () => {
+    const i = scene.steps.findIndex((step) => step.layer === "fills");
+    const canvas = canvasBefore(i);
+    const below = { x: wall.x, y: wall.y + 60 };
+    drawStroke(canvas, [below], 20, COLOURS.Skyblue);
+    expect(mayFill(canvas, scene.steps[i]!)).toBe(false);
+  });
+
+  it("no, if a line is there now: it would be coloured itself", () => {
+    const i = scene.steps.findIndex((step) => step.layer === "fills");
+    const canvas = canvasBefore(i);
+    drawStroke(canvas, scene.steps[i]!.points, 4, COLOURS.Black);
+    expect(mayFill(canvas, scene.steps[i]!)).toBe(false);
+    // Nor on another colour than the one that the scene has there.
+    const green = canvasBefore(i);
+    paintArea(green, fillArea(green, scene.steps[i]!.points[0]!, COLOURS.Green)!, COLOURS.Green);
+    expect(mayFill(green, scene.steps[i]!)).toBe(false);
+  });
+
+  it("yes on white, if only the background's colour was left out", () => {
+    const i = scene.steps.findIndex((step) => step.layer === "fills");
+    expect(scene.steps[i]!.over).toBe("Skyblue");
+    expect(
+      mayFill(
+        canvasBefore(i, ({ layer }) => layer === "background"),
+        scene.steps[i]!,
+      ),
+    ).toBe(true);
+  });
+
+  it("the background's colour: only on a wholly blank canvas", () => {
+    const [sky] = scene.steps;
+    expect(sky).toMatchObject({ layer: "background", tool: "fill" });
+    expect(mayFill(blankCanvas(800, 600), sky!)).toBe(true);
+    const dotted = blankCanvas(800, 600);
+    drawStroke(dotted, [{ x: 790, y: 590 }], 4, COLOURS.Black);
+    expect(mayFill(dotted, sky!)).toBe(false);
+    const red = blankCanvas(800, 600);
+    paintArea(red, fillArea(red, { x: 0, y: 0 }, COLOURS.Red)!, COLOURS.Red);
+    expect(mayFill(red, sky!)).toBe(false);
+  });
+
+  it("the ground: no, if it would run up past its line", () => {
+    const i = indexOf("grass");
+    expect(scene.steps[i]!.lowestTop).toBeGreaterThan(0);
+    const canvas = canvasBefore(i, (step) => step.what === "grass" && step.tool === "brush");
+    expect(mayFill(canvas, scene.steps[i]!)).toBe(false);
+  });
+
+  it("no, where there is nothing to do, or no place to press", () => {
+    const i = scene.steps.findIndex((step) => step.layer === "fills");
+    expect(mayFill(canvasBefore(i + 1), scene.steps[i]!)).toBe(false);
+    expect(mayFill(canvasBefore(i), { ...scene.steps[i]!, points: [] })).toBe(false);
+    expect(mayFill(blankCanvas(100, 100), scene.steps[i]!)).toBe(false); // off this canvas
+  });
+
+  it("isn't misled by a browser that changes pixels a little when they are read (Brave)", () => {
+    const i = scene.steps.findIndex((step) => step.layer === "fills");
+    const canvas = canvasBefore(i);
+    canvas.data.forEach((value, at) => {
+      if (at % 4 !== 3 && at % 7 === 0) canvas.data[at] = value === 0 ? 1 : value - 1;
+    });
+    expect(mayFill(canvas, scene.steps[i]!)).toBe(true);
+  });
+});
+
+describe("alone: for half of a Combination turn (§10)", () => {
+  const recipe: Recipe = {
+    word: "house",
+    subject: "house",
+    fills: [{ region: "largest", colour: "Beige" }],
+    background: { colour: "Skyblue", ground: "grass", horizon: "grass" },
+    props: [{ word: "ball", slot: "sky-right", scale: 1 }],
+    details: [{ primitive: "dots", slot: "on-subject", scale: 1 }],
+  };
+  const half = compose(recipe, { width: 400, alone: true });
+
+  it("is the subject and its fills, where fitStrokes puts the outline", () => {
+    expect(names(half)).toEqual(["subject house brush", "fills house fill"]);
+    const outline = half.steps.filter(({ tool }) => tool === "brush").map(({ points }) => points);
+    // To the pixel, but for the right and lower edge, which stay inside the box.
+    const fitted = fitStrokes(LIBRARY.house![0]!, 400, 600);
+    expect(outline.map((stroke) => stroke.length)).toEqual(fitted.map((stroke) => stroke.length));
+    outline.flat().forEach(({ x, y }, i) => {
+      const point = fitted.flat()[i]!;
+      expect(Math.abs(x - point.x) + Math.abs(y - point.y)).toBeLessThanOrEqual(2);
+    });
+  });
+
+  it("has nothing for a scene without a subject", () => {
+    const { steps, drawing: used } = compose({ ...recipe, subject: undefined }, { alone: true });
+    expect(steps).toEqual([]);
+    expect(used).toBeNull();
   });
 });
 

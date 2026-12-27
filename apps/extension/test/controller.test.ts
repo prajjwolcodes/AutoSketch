@@ -6,6 +6,7 @@ import {
   fitStrokes,
   IMAGE_MARGIN_RATIO,
   NEAR_WHITE,
+  planScene,
   planSchedule,
   traceImage,
   type TurnDrawing,
@@ -38,6 +39,7 @@ import { SKRIBBL_CHANGED_STATUS, SELF_CHECK_GRACE_MS } from "../src/skribbl/self
 import { TURN_DEBOUNCE_MS } from "../src/skribbl/turn-detector";
 import { MARK_ATTRIBUTE, STYLE_ID, WORD_CHOICE_DEBOUNCE_MS } from "../src/skribbl/word-choice";
 import { createFakeGame, type FakeGame, type Point } from "./fixtures/fake-game";
+import { house, houseScene } from "./fixtures/scene";
 import { imageFile, sendClick, sendDrag, sendPaste, type Carried } from "./fixtures/user-input";
 
 /** Counts MutationObservers that are observing, so tests can check none run while OFF. */
@@ -85,7 +87,13 @@ function matched(word: string): TurnDrawing {
 }
 
 const DELAY_MS = 1_000;
-const ON: Settings = { ...DEFAULT_SETTINGS, enabled: true, startDelayMs: [DELAY_MS, DELAY_MS] };
+/** Simple drawings, as before M11; "rich drawings" below has the others. */
+const ON: Settings = {
+  ...DEFAULT_SETTINGS,
+  enabled: true,
+  drawingStyle: "simple",
+  startDelayMs: [DELAY_MS, DELAY_MS],
+};
 
 let game: FakeGame;
 let statuses: Status[];
@@ -109,7 +117,7 @@ beforeEach(() => {
   installPointerCaptureShim(); // after the fake, which replaces the capture methods
   statuses = [];
   afterReport = null;
-  stored = { ...DEFAULT_SETTINGS };
+  stored = { ...DEFAULT_SETTINGS, drawingStyle: "simple" };
   listeners = new Set();
   shortcutListeners = new Set();
   getDrawing = vi.fn<ControllerOptions["getDrawing"]>(async (word) => matched(word));
@@ -2511,4 +2519,212 @@ describe("settings", () => {
     expect(kinds()).toEqual(["idle", "off", "idle"]);
     expect(CountingObserver.active.size).toBe(2);
   });
+});
+
+describe("rich drawings (spec 11 §10, T11.6)", () => {
+  const RICH: Settings = { ...ON, drawingStyle: "rich" };
+  const BLACK_BRUSH = { tool: "brush", color: "rgb(0, 0, 0)", size: 10 };
+  const RED = "rgb(239, 19, 11)";
+  const WHOLE = { width: 800, height: 600, brush: 10 } as const;
+  const HALF = { width: 400, height: 600, brush: 10, alone: true } as const;
+
+  /** The background's answer: the house, in its scene if one is asked for. */
+  const rich: ControllerOptions["getDrawing"] = async (word, options) => {
+    const drawing = house("house-1");
+    const reply = { ...matched(word), drawing };
+    if (options?.scene === undefined) return reply;
+    const { width, height } = options.scene;
+    return { ...reply, scene: { width, height, steps: houseScene(options.scene).steps } };
+  };
+  const colours = () => new Set(game.getInk().map(({ color }) => color));
+  /** Where the outline starts, if it is drawn alone. */
+  const outlineStarts = () => fitStrokes(house("house-1"), 800, 600).map(([first]) => first);
+  const inkStarts = () => {
+    const starts = new Map<number, Point>();
+    for (const { stroke, from } of game.getInk()) {
+      if (!starts.has(stroke)) starts.set(stroke, from);
+    }
+    return [...starts.values()];
+  };
+
+  beforeEach(() => {
+    getDrawing.mockImplementation(rich);
+    stored = { ...RICH };
+  });
+
+  it("asks for a scene for the page's canvas, draws it and says done", async () => {
+    await controller.start();
+    await startTurn("house");
+    await waitFor("done");
+    expect(getDrawing.mock.calls).toEqual([["house", { scene: WHOLE }]]);
+    const { canvas, steps } = houseScene(WHOLE);
+    expect(game.getPixels().every((value, i) => value === canvas.data[i])).toBe(true);
+    expect(game.getFills()).toHaveLength(steps.filter(({ tool }) => tool === "fill").length);
+    expect(game.getToolbar()).toEqual(BLACK_BRUSH);
+    expect(statuses.at(-1)).toEqual({ kind: "done", word: "house" });
+  });
+
+  it("Simple: no scene is asked for, and one that comes anyway isn't drawn", async () => {
+    stored = { ...ON };
+    const scene = { ...WHOLE, steps: houseScene(WHOLE).steps };
+    getDrawing.mockImplementation(
+      async (word) => ({ ...(await rich(word)), scene }) as TurnDrawing,
+    );
+    await controller.start();
+    await startTurn("house");
+    await waitFor("done");
+    expect(getDrawing.mock.calls).toEqual([["house"]]);
+    expect(inkStarts()).toEqual(outlineStarts());
+    expect(game.getFills()).toEqual([]);
+  });
+
+  it.each<[string, () => void]>([
+    [
+      "the style is changed to Simple during the start delay",
+      () => change({ drawingStyle: "simple" }),
+    ],
+    [
+      "the toolbar lacks one of its colours",
+      () => {
+        document.querySelector(`.color[style*="${RED}"]`)!.remove();
+      },
+    ],
+    ["the toolbar has no fill tool", () => document.querySelector('[data-tool="fill"]')!.remove()],
+  ])("an outline, as before, if %s", async (_, happens) => {
+    await controller.start();
+    await startTurn("house");
+    happens();
+    await waitFor("done");
+    expect(inkStarts()).toEqual(outlineStarts());
+    expect(game.getFills()).toEqual([]);
+    expect(colours()).toEqual(new Set(["rgb(0, 0, 0)"]));
+  });
+
+  it("an outline if the canvas has another size than the scene is for", async () => {
+    await controller.start();
+    await startTurn("house");
+    game.canvas.width = 400;
+    await waitFor("done");
+    const expected = fitStrokes(house("house-1"), 400, 600).map(([first]) => first);
+    expect(inkStarts()).toEqual(expected);
+    expect(game.getFills()).toEqual([]);
+  });
+
+  it("a word without a scene is an outline", async () => {
+    getDrawing.mockImplementation(async (word) => rich(word));
+    await controller.start();
+    await startTurn("house");
+    await waitFor("done");
+    expect(inkStarts()).toEqual(outlineStarts());
+  });
+
+  it("with little time left, what surrounds the house is left out, the least important first", async () => {
+    stored = { ...RICH, speed: "natural" };
+    const { steps } = houseScene(WHOLE);
+    /** What fits when the clock shows `secondsLeft`. */
+    const planned = (secondsLeft: number) =>
+      planScene(steps, { secondsLeft, speed: "natural", random: () => 0.5 }).steps;
+    const seconds = Array.from({ length: 40 }, (_, i) => 40 - i);
+    const some = seconds.find((s) => planned(s).length < steps.length)!;
+    const few = seconds.findLast((s) => planned(s).some(({ layer }) => layer === "subject"))!;
+    expect(planned(few).length).toBeLessThan(planned(some).length);
+    await controller.start();
+    for (const left of [some, few]) {
+      const events = canvasEvents().length;
+      await startTurn("house", left + 1); // a second of it is the start delay
+      await waitFor("done");
+      const presses = canvasEvents().slice(events);
+      const expected = planned(left);
+      expect(presses.filter(({ type }) => type === "pointerdown")).toHaveLength(expected.length);
+      expect(expected.some(({ layer }) => layer === "details")).toBe(false);
+      game.endTurn();
+      await wait(TURN_DEBOUNCE_MS);
+    }
+  });
+
+  it("a Combination word: each part in its half with its fills, without anything around", async () => {
+    await controller.start();
+    await startTurn("house+hut");
+    await waitFor("done");
+    expect(getDrawing.mock.calls).toEqual([
+      ["house", { scene: HALF }],
+      ["hut", { scene: HALF }],
+    ]);
+    const { canvas } = houseScene(HALF);
+    const pixels = game.getPixels();
+    let wrong = 0;
+    for (let y = 0; y < 600; y++) {
+      for (let x = 0; x < 800; x++) {
+        for (const c of [0, 1, 2]) {
+          const expected = canvas.data[(y * 400 + (x % 400)) * 4 + c];
+          if (pixels[(y * 800 + x) * 4 + c] !== expected) wrong += 1;
+        }
+      }
+    }
+    expect(wrong).toBe(0);
+    expect(new Set(game.getFills().map(({ color }) => color))).toEqual(new Set([RED]));
+  });
+
+  it("a Combination word with a scene for one part: the other is an outline in black", async () => {
+    getDrawing.mockImplementation((word, options) =>
+      word === "hut" ? rich(word) : rich(word, options),
+    );
+    await controller.start();
+    await startTurn("hut+house");
+    await waitFor("done");
+    const simple = fitSideBySide(house("a"), house("b"), 800, 600).map(([first]) => first);
+    expect(inkStarts()).toEqual(simple);
+    expect(game.getFills().every(({ point }) => point.x >= 400)).toBe(true);
+    expect(game.getFills().length).toBeGreaterThan(0);
+  });
+
+  it("Draw another clears the canvas and draws the next picture in its scene", async () => {
+    await controller.start();
+    await startTurn("house");
+    await waitFor("done");
+    shortcutListeners.forEach((listener) => listener());
+    await wait(0);
+    await waitFor("done");
+    expect(getDrawing.mock.lastCall).toEqual(["house", { another: true, scene: WHOLE }]);
+    expect(game.getClears()).toHaveLength(1);
+    const { canvas } = houseScene(WHOLE);
+    expect(game.getPixels().every((value, i) => value === canvas.data[i])).toBe(true);
+  });
+
+  it("Draw another in the middle of a scene: its pointer and colours are gone before the clear", async () => {
+    await controller.start();
+    await startTurn("house");
+    await wait(DELAY_MS + 600);
+    expect(game.getFills().length).toBeGreaterThan(0);
+    shortcutListeners.forEach((listener) => listener());
+    await wait(0);
+    expect(game.getClears()).toEqual([expect.objectContaining({ midStroke: false })]);
+    await waitFor("done");
+    const { canvas } = houseScene(WHOLE);
+    expect(game.getPixels().every((value, i) => value === canvas.data[i])).toBe(true);
+  });
+
+  it.each<[string, () => void, Status]>([
+    ["the switch", () => change({ enabled: false }), { kind: "off" }],
+    ["the turn's end", () => game.endTurn(), { kind: "aborted", reason: "turn-ended" }],
+    ["your press", () => game.userPointerDown(20, 20), { kind: "aborted", reason: "user-drew" }],
+  ])(
+    "%s in the middle of a scene: stops at once, with brush and black",
+    async (_, stop, status) => {
+      await controller.start();
+      await startTurn("house");
+      await wait(DELAY_MS + 600);
+      expect(statuses.at(-1)?.kind).toBe("drawing");
+      const fills = game.getFills().length;
+      stop();
+      await wait(0);
+      expect(game.getToolbar()).toEqual(BLACK_BRUSH);
+      expect(game.activePointer()).not.toBe(SYNTHETIC_POINTER_ID);
+      expect(statuses.at(-1)).toEqual(status);
+      const events = pageEvents().length;
+      await wait(5_000);
+      expect(pageEvents()).toHaveLength(events);
+      expect(game.getFills()).toHaveLength(fills);
+    },
+  );
 });

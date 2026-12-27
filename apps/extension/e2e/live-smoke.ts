@@ -81,6 +81,7 @@ const START_DELAY_MS = 8_000;
 const B_SETTINGS: Settings = {
   ...DEFAULT_SETTINGS,
   enabled: true,
+  drawingStyle: "simple", // live-m11.ts has the rich drawings
   speed: STORE_SHOTS ? "natural" : "fast",
   startDelayMs: [START_DELAY_MS, START_DELAY_MS],
 };

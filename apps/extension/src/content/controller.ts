@@ -1,7 +1,8 @@
 // The content script's state machine (docs/specs/01-architecture.md, T4.6): follows the master
 // switch, and on each of your turns gets a drawing from the background, waits the start delay, plans
 // it to fit the time left and draws it. A Combination-mode word gets one drawing per part, drawn side
-// by side (docs/specs/07-word-choice.md §6). Once it draws, "Draw another" can clear the canvas and
+// by side (docs/specs/07-word-choice.md §6). With the drawing style Rich, the drawing comes with its scene
+// in colours (docs/specs/11-scene-recipes.md §10). Once it draws, "Draw another" can clear the canvas and
 // draw a different picture (spec 01 "Draw another", T9.2). For a word with no drawing it can draw an
 // image of yours instead (docs/specs/09-image-fallback.md, T10.3). While you choose a word, the
 // drawable ones are highlighted (spec 07 §3). Everything it does to the page happens between switchOn
@@ -14,7 +15,9 @@ import {
   isBlankCanvas,
   LATE_START_MIN_SECONDS,
   NEAR_WHITE,
+  outlineSteps,
   parseClockSeconds,
+  planScene,
   planSchedule,
   resolveBrush,
   splitCombination,
@@ -25,15 +28,20 @@ import {
   type Point,
   type ResolveReply,
   type QDDrawing,
+  type ScenePlan,
+  type SceneRequest,
+  type SceneStep,
   type Settings,
   type Status,
   type Stroke,
+  type TurnScene,
 } from "@autosketch/shared";
 import { contain, describeError } from "../contain";
 import { drawPlan } from "../drawing/driver";
-import { canClearCanvas, clearCanvas } from "../drawing/toolbar";
+import { canClearCanvas, clearCanvas, hasSceneControls } from "../drawing/toolbar";
 import { readImage } from "../image/read-image";
 import { createAnotherButton } from "../skribbl/another-button";
+import { readCanvas } from "../skribbl/canvas-pixels";
 import { createImageDrop } from "../skribbl/image-drop";
 import { createImageNote, type ImageNoteState } from "../skribbl/image-note";
 import { COMBINATION_JOINER, SELECTORS } from "../skribbl/selectors";
@@ -47,9 +55,12 @@ export const ANOTHER_MIN_GAP_MS = 1_000;
 export type ControllerOptions = {
   /**
    * Ask the background for a drawing (GET_DRAWING); `another`: a different one than the word got
-   * last. May reject: that counts as an error reply.
+   * last; `scene`: a rich one, for this canvas. May reject: that counts as an error reply.
    */
-  getDrawing(word: string, options?: { another: true }): Promise<GetDrawingReply>;
+  getDrawing(
+    word: string,
+    options?: { another?: true; scene?: SceneRequest },
+  ): Promise<GetDrawingReply>;
   /** Ask the background which offered words are drawable (RESOLVE_WORDS). May reject. */
   resolveWords(words: string[]): Promise<ResolveReply>;
   /** Tell the background the current status (STATUS). Fire and forget. */
@@ -116,14 +127,14 @@ type ActiveTurn = {
   userDrew: boolean;
 };
 
-/** The drawings for a turn's word or parts, or the status that says why there are none. */
-type Found =
-  | {
-      drawings: QDDrawing[];
-      /** How many drawings there are to choose from: the most any of the words has. */
-      choices: number;
-    }
-  | Status;
+/** The drawings for a turn's word or parts. */
+type Drawings = {
+  drawings: QDDrawing[];
+  /** Each drawing's scene, for the drawing style Rich; null for one that stays an outline. */
+  scenes: (TurnScene | null)[];
+  /** How many drawings there are to choose from: the most any of the words has. */
+  choices: number;
+};
 
 const newRun = (): Run => ({ abort: new AbortController(), working: false });
 
@@ -322,19 +333,43 @@ export function createController(options: ControllerOptions): Controller {
   }
 
   /** GET_DRAWING for one word. A rejection (no background to answer) becomes an error reply. */
-  async function ask(word: string, another: boolean): Promise<GetDrawingReply> {
+  async function ask(
+    word: string,
+    another: boolean,
+    scene: SceneRequest | undefined,
+  ): Promise<GetDrawingReply> {
     try {
-      return await (another ? getDrawing(word, { another }) : getDrawing(word));
+      if (!another && scene === undefined) return await getDrawing(word);
+      return await getDrawing(word, {
+        ...(another ? { another } : {}),
+        ...(scene === undefined ? {} : { scene }),
+      });
     } catch (error) {
       return { error: `AutoSketch couldn't get a drawing: ${describeError(error)}` };
     }
   }
 
+  /** With the drawing style Rich: the room that each of `count` words has, one or two. */
+  function sceneRequests(count: number): SceneRequest[] {
+    const canvas = settings.drawingStyle === "rich" ? findCanvas() : null;
+    if (canvas === null) return [];
+    const { width, height } = canvas;
+    const brush = resolveBrush(settings.brush, width);
+    if (count === 1) return [{ width, height, brush }];
+    return halves(width).map((half) => ({ width: half, height, brush, alone: true }));
+  }
+
   /** A drawing for each of `words`, asked for together: the turn's word, or its two parts. */
-  async function findDrawings(turnWord: string, words: string[], another: boolean): Promise<Found> {
-    const replies = await Promise.all(words.map((word) => ask(word, another)));
+  async function findDrawings(
+    turnWord: string,
+    words: string[],
+    another: boolean,
+  ): Promise<Drawings | Status> {
+    const rooms = sceneRequests(words.length);
+    const replies = await Promise.all(words.map((word, i) => ask(word, another, rooms[i])));
     // A part with no drawing decides the turn, whatever the other part's answer; then errors.
     const drawings: QDDrawing[] = [];
+    const scenes: (TurnScene | null)[] = [];
     let choices = 0;
     let failure: string | null = null;
     for (const reply of replies) {
@@ -342,10 +377,11 @@ export function createController(options: ControllerOptions): Controller {
       else if (!reply.matched) return { kind: "no-match", word: turnWord };
       else {
         drawings.push(reply.drawing);
+        scenes.push(reply.scene ?? null);
         choices = Math.max(choices, reply.choices);
       }
     }
-    return failure === null ? { drawings, choices } : { kind: "error", message: failure };
+    return failure === null ? { drawings, scenes, choices } : { kind: "error", message: failure };
   }
 
   /** Shows a run's status, but only while that run is still the one that counts. */
@@ -386,15 +422,49 @@ export function createController(options: ControllerOptions): Controller {
     const canvas = findCanvas();
     if (canvas === null) return skribblChanged(current);
     // Planned after the delay, so the clock reading is the time actually left.
-    const plan = planStrokes(fitDrawings(found.drawings, canvas.width, canvas.height));
+    const plan = planDrawings(found, canvas);
     if (plan.strokes.length === 0) return finish(run, { kind: "no-time", word });
     offerAnother(current, words, found.choices);
     await draw(current, plan, canvas);
   }
 
+  const timing = () => ({ secondsLeft: secondsLeft(), speed: settings.speed, random });
+
   /** The strokes made to fit the time left, with the settings as they are now. */
   function planStrokes(strokes: Point[][]): DrawPlan {
-    return planSchedule(strokes, { secondsLeft: secondsLeft(), speed: settings.speed, random });
+    return planSchedule(strokes, timing());
+  }
+
+  /** The turn's drawings, made to fit the time left: in their scenes if they have any, else as outlines. */
+  function planDrawings(found: Drawings, canvas: HTMLCanvasElement): DrawPlan | ScenePlan {
+    const { width, height } = canvas;
+    const steps = settings.drawingStyle === "rich" ? sceneSteps(found, canvas) : null;
+    if (steps !== null && hasSceneControls(steps, doc)) return planScene(steps, timing());
+    return planStrokes(fitDrawings(found.drawings, width, height));
+  }
+
+  /** What to draw for the scenes, a Combination word's side by side; null if there are none. */
+  function sceneSteps(
+    { drawings, scenes }: Drawings,
+    { width, height }: HTMLCanvasElement,
+  ): SceneStep[] | null {
+    if (scenes.every((scene) => scene === null)) return null;
+    const rooms = drawings.length === 1 ? [width] : halves(width);
+    // Composed before the start delay: for another size than the canvas has now, they are of no use.
+    if (scenes.some((s, i) => s !== null && (s.width !== rooms[i] || s.height !== height))) {
+      return null;
+    }
+    const brush = resolveBrush(settings.brush, width);
+    return drawings.flatMap((drawing, i) => {
+      const room = rooms[i] ?? width;
+      const left = i === 0 ? 0 : width - room;
+      const steps = scenes[i]?.steps ?? outlineSteps(fitStrokes(drawing, room, height), brush);
+      if (left === 0) return steps;
+      return steps.map((step) => ({
+        ...step,
+        points: step.points.map(({ x, y }) => ({ x: x + left, y })),
+      }));
+    });
   }
 
   /** `run` takes the place of the drawing under way, if any, which stops without a status. */
@@ -407,7 +477,11 @@ export function createController(options: ControllerOptions): Controller {
   }
 
   /** Draws the plan as the turn's current run, and reports how it goes. */
-  async function draw(current: ActiveTurn, plan: DrawPlan, canvas: HTMLCanvasElement) {
+  async function draw(
+    current: ActiveTurn,
+    plan: DrawPlan | ScenePlan,
+    canvas: HTMLCanvasElement,
+  ): Promise<void> {
     const { run } = current;
     const { word } = current.turn;
     const result = await drawPlan(plan, {
@@ -490,7 +564,7 @@ export function createController(options: ControllerOptions): Controller {
     // Planned before the canvas is cleared, so that it isn't cleared for nothing.
     const canvas = findCanvas();
     if (canvas === null) return skribblChanged(current);
-    const plan = planStrokes(fitDrawings(found.drawings, canvas.width, canvas.height));
+    const plan = planDrawings(found, canvas);
     if (plan.strokes.length === 0) return noTimeForAnother(offer);
 
     takeOver(current, run);
@@ -639,6 +713,12 @@ export function createController(options: ControllerOptions): Controller {
   };
 }
 
+/** The widths of a Combination turn's two halves, as `fitSideBySide` has them. */
+function halves(width: number): [number, number] {
+  const left = Math.floor(width / 2);
+  return [left, width - left];
+}
+
 /** One drawing fitted to the canvas, or a Combination turn's two side by side (spec 03 §2a). */
 function fitDrawings(drawings: readonly QDDrawing[], width: number, height: number): Point[][] {
   const [first, second] = drawings;
@@ -657,14 +737,9 @@ function isBlank(
   whiteFrom: number,
   options: { samples?: number } = {},
 ): boolean | null {
-  try {
-    const { width, height } = canvas;
-    const pixels = canvas.getContext("2d")?.getImageData(0, 0, width, height).data;
-    if (pixels === undefined) return null;
-    return isBlankCanvas(pixels, width, height, { ...options, whiteFrom });
-  } catch {
-    return null;
-  }
+  const pixels = readCanvas(canvas);
+  if (pixels === null) return null;
+  return isBlankCanvas(pixels.data, pixels.width, pixels.height, { ...options, whiteFrom });
 }
 
 /** Resolves after `ms`, or as soon as `signal` aborts. */

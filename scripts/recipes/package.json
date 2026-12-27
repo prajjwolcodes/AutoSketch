@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build-data": "tsx build-data.ts",
     "preview": "tsx preview.ts",
     "categories": "tsx categories.ts",
     "colours": "tsx colours.ts",

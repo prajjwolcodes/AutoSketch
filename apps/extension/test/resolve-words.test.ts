@@ -14,6 +14,7 @@ import {
   RESOLVE_BATCH_LIMIT,
   RESOLVE_CACHE_LIMIT,
   RESOLVE_KEY,
+  RESOLVE_VERSION_KEY,
 } from "../src/background/resolve";
 
 const BASE = "https://api.test";
@@ -59,10 +60,14 @@ function memorySession(initial: Record<string, unknown> = {}) {
 let session: ReturnType<typeof memorySession>;
 let fetch: ReturnType<typeof vi.fn<typeof globalThis.fetch>>;
 let known: Map<string, Drawability>;
+/** What the fake API's health check says its data is; null: no answer. */
+let data: string | null;
+const version = { current: async () => data };
 
 beforeEach(() => {
   session = memorySession();
   known = new Map();
+  data = null;
   fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
     const words = new URL(String(input)).searchParams.get("words")?.split(",") ?? [];
     return json({ results: words.map(answer) });
@@ -74,11 +79,35 @@ const resolver = (options: { timeoutMs?: number } = {}) =>
     base: BASE,
     session,
     fetch,
+    version,
     known: async (word) => known.get(word.trim().toLowerCase()) ?? null,
     ...options,
   });
 
 describe("createWordResolver", () => {
+  it("asks again once the API's data has changed, and only then", async () => {
+    data = "a,b,c";
+    const words = resolver();
+    await words.resolve(["cat"]);
+    await words.resolve(["cat"]);
+    expect(askedFor(fetch)).toEqual([["cat"]]);
+    expect(fetch.mock.calls[0]![1]?.cache).toBe("no-cache"); // nor the browser's copy
+    // The API can't be asked: that says nothing about its data.
+    data = null;
+    await words.resolve(["cat"]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    data = "a,b,d";
+    await words.resolve(["cat"]);
+    expect(askedFor(fetch)).toEqual([["cat"], ["cat"]]);
+    expect(session.items[RESOLVE_VERSION_KEY]).toBe("a,b,d");
+    // A restarted worker finds the answers of that data, and drops them for other data.
+    await resolver().resolve(["cat"]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    data = "a,b,e";
+    await resolver().resolve(["cat"]);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
   it("asks the API once for all the words, each encoded and joined with literal commas", async () => {
     const reply = await resolver().resolve(["cat", "London Eye", "puppet", "a&b"]);
     expect(reply).toEqual({
@@ -293,7 +322,7 @@ describe("DrawingSource.known (the drawing cache's word map)", () => {
       if (word === "puppet") return json({ matched: false, word, reason: "no-category" });
       return json(allReply(word, word === "lock" ? "icons:lock" : "cat"));
     });
-    const drawings = createDrawingSource({ base: BASE, session, fetch: drawingFetch });
+    const drawings = createDrawingSource({ base: BASE, session, version, fetch: drawingFetch });
     expect(await drawings.known("cat")).toBeNull();
     for (const word of ["cat", "lock", "puppet"]) await drawings.get(word);
     expect(await drawings.known(" CAT")).toEqual({ drawable: true, source: "quickdraw" });

@@ -7,14 +7,14 @@ import {
   composeScene,
   drawStroke,
   fitStrokes,
+  PART_BRUSH,
+  planScene,
   planSchedule,
   seededRandom,
-  type DrawPlan,
   type GameCanvas,
   type Look,
   type Recipe,
   type Scene,
-  type SceneStep,
   type Speed,
 } from "@autosketch/shared";
 import type { Library } from "./library";
@@ -22,8 +22,6 @@ import type { Library } from "./library";
 /** skribbl.io's canvas (spec 02 §3), and its default draw time in seconds. */
 export const CANVAS = { width: 800, height: 600 } as const;
 export const DRAW_TIME = 80;
-/** The brush for the parts around the subject. */
-export const PART_BRUSH = 4;
 
 export type Rendered = {
   recipe: Recipe;
@@ -57,29 +55,11 @@ export function render(recipe: Recipe, library: Library, parts: Record<string, L
 
   const today = (speed: Speed) =>
     planSchedule(strokes, { secondsLeft: DRAW_TIME, speed, random: seededRandom(1) }).estimatedMs;
-  const rich = (speed: Speed) => planScene(scene.steps, DRAW_TIME, speed).estimatedMs;
+  const rich = (speed: Speed) =>
+    planScene(scene.steps, { secondsLeft: DRAW_TIME, speed, random: seededRandom(1) }).estimatedMs;
   return {
     recipe,
     today: { canvas, drawing: drawing.id, ms: { fast: today("fast"), natural: today("natural") } },
     rich: { scene, composeMs, ms: { fast: rich("fast"), natural: rich("natural") } },
   };
-}
-
-/** `planSchedule` for a scene's steps: their priorities, and where a colour, tool or size changes. */
-export function planScene(
-  steps: readonly SceneStep[],
-  secondsLeft: number,
-  speed: Speed,
-): DrawPlan {
-  const hold = ({ tool, colour, size }: SceneStep) => `${tool} ${colour} ${size ?? ""}`;
-  return planSchedule(
-    steps.map(({ points }) => points),
-    {
-      secondsLeft,
-      speed,
-      random: seededRandom(1),
-      priorities: steps.map(({ priority }) => priority),
-      changes: steps.map((step, i) => i === 0 || hold(step) !== hold(steps[i - 1] ?? step)),
-    },
-  );
 }

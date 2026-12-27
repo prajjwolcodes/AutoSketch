@@ -1,12 +1,16 @@
 // RESOLVE_WORDS (docs/specs/07-word-choice.md §5): which of the words offered during the choose
 // phase AutoSketch can draw. Answered from what the drawing cache already knows, then from this
 // session's earlier answers, then with one GET /api/v1/resolve for the rest. Answers are kept for
-// the browser session and mirrored to chrome.storage.session, since MV3 workers stop when idle.
+// the browser session, or until the API has other data, and mirrored to chrome.storage.session, since
+// MV3 workers stop when idle.
 import { normalizeWord, type ResolveReply, type WordResolution } from "@autosketch/shared";
+import type { DataVersion } from "./data-version";
 import { API_ERRORS, FETCH_TIMEOUT_MS, type Drawability, type SessionArea } from "./drawings";
 
 /** The session mirror: `[normalized word, answer][]`, oldest first. */
 export const RESOLVE_KEY = "resolve-words";
+/** The version of the API's data that they are from (`DataVersion`). */
+export const RESOLVE_VERSION_KEY = "resolve-version";
 /** Words kept; the oldest goes first. */
 export const RESOLVE_CACHE_LIMIT = 500;
 /** Most words the API takes in one request (spec 04 §4). The game offers at most 5. */
@@ -22,6 +26,8 @@ export type WordResolverOptions = {
   session: SessionArea;
   /** The drawing cache's answer for a word it already knows (`DrawingSource.known`). */
   known(word: string): Promise<Drawability | null>;
+  /** The API's data now: another one than the answers are from empties the cache. */
+  version: DataVersion;
   fetch?: typeof fetch;
   timeoutMs?: number;
 };
@@ -35,17 +41,33 @@ export function createWordResolver({
   base,
   session,
   known,
+  version,
   fetch: fetchImpl = (input, init) => fetch(input, init),
   timeoutMs = FETCH_TIMEOUT_MS,
 }: WordResolverOptions): WordResolver {
   /** Read from the mirror once, on first use; requests made meanwhile share the read. */
-  let cache: Promise<Map<string, Drawability>> | null = null;
+  let cache: Promise<Answers> | null = null;
+
+  /** The answers so far, without those from before the API's data changed. */
+  async function currentAnswers(): Promise<Map<string, Drawability>> {
+    const [stored, current] = await Promise.all([
+      (cache ??= readMirror(session)),
+      version.current(),
+    ]);
+    if (current !== null && current !== stored.version) {
+      stored.version = current;
+      stored.answers.clear();
+      await session.set({ [RESOLVE_VERSION_KEY]: current, [RESOLVE_KEY]: [] }).catch(() => {});
+    }
+    return stored.answers;
+  }
 
   async function ask(words: string[]): Promise<WordResolution[] | { error: string }> {
     let response: Response;
     try {
       const url = `${base}/api/v1/resolve?words=${words.map(encodeURIComponent).join(",")}`;
-      response = await fetchImpl(url, { signal: AbortSignal.timeout(timeoutMs) });
+      const signal = AbortSignal.timeout(timeoutMs);
+      response = await fetchImpl(url, { signal, cache: "no-cache" }); // as in drawings.ts
     } catch {
       return { error: API_ERRORS.unreachable };
     }
@@ -57,7 +79,7 @@ export function createWordResolver({
 
   return {
     async resolve(words) {
-      const answers = await (cache ??= readMirror(session));
+      const answers = await currentAnswers();
       /** This request's answers, by normalized word. */
       const found = new Map<string, Drawability>();
       /** Words to ask the API about: one per normalized word, trimmed. */
@@ -110,18 +132,24 @@ function first<K>(map: Map<K, unknown>): K {
   return map.keys().next().value as K;
 }
 
+type Answers = { version: string | null; answers: Map<string, Drawability> };
+
 /** The mirror, checked entry by entry: anything invalid is left out. */
-async function readMirror(session: SessionArea): Promise<Map<string, Drawability>> {
-  const items: Record<string, unknown> = await session.get(RESOLVE_KEY).catch(() => ({}));
+async function readMirror(session: SessionArea): Promise<Answers> {
+  const items: Record<string, unknown> = await session
+    .get([RESOLVE_KEY, RESOLVE_VERSION_KEY])
+    .catch(() => ({}));
   const stored = items[RESOLVE_KEY];
+  const from = items[RESOLVE_VERSION_KEY];
+  const version = typeof from === "string" ? from : null;
   const answers = new Map<string, Drawability>();
-  if (!Array.isArray(stored)) return answers;
+  if (!Array.isArray(stored)) return { version, answers };
   for (const entry of stored.slice(-RESOLVE_CACHE_LIMIT)) {
     if (!Array.isArray(entry) || typeof entry[0] !== "string") continue;
     const answer = readDrawability(entry[1]);
     if (answer !== null) answers.set(entry[0], answer);
   }
-  return answers;
+  return { version, answers };
 }
 
 /** `{ drawable, source }` as the API gives it: a source exactly when drawable. */

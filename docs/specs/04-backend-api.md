@@ -10,8 +10,8 @@
 environment variable `REPORTS_SECRET` (spec 10 §6–7), and new texts for `/privacy` (spec 09 §8, spec 10
 §8). The tracing of images happens in the browser; the API has no part in it.
 
-*M11 (proposed):* `scene=1` on `/api/v1/drawing` and `/api/v1/resolve`, for a word's scene recipes
-(spec 11 §11). Built already: rude doodles are taken out of the Quick, Draw! data after a review by eye
+*M11 (2026-12-27):* `scene=1` on `/api/v1/drawing`, for a word's scene recipes (§4; the data: spec 11 §11), and
+the scenes' hash in `/api/health`. Rude doodles are taken out of the Quick, Draw! data after a review by eye
 (§2a).
 
 ## 1. Data source
@@ -314,6 +314,25 @@ in the data file's order, instead of one at random. The extension picks among th
   - **Not in `drawings`, on purpose:** extensions up to 0.2.0 pick at random from `drawings`.
     This way they keep drawing the first one, and ignore `others`.
 
+#### `scene=1`: with the word's recipes *(M11, T11.5; `lib/scenes.ts`)*
+`GET /api/v1/drawing?word=<string>&all=1&scene=1` is the answer above plus `scenes` (type `WordScenes`), for
+rich drawings (spec 11):
+```json
+"scenes": { "byHand": [ { "word": "cat", "subject": "cat", "drawings": ["4567…"], … } ],
+            "byRule": [ … ],
+            "parts": { "looks": { "sun": { … } }, "drawings": { "sun": [ { "id": "…", … } ] } } }
+```
+- **The value:** only `scene=1` exactly, and only with `all=1`. Otherwise the answer is what it was before,
+  byte for byte. That is what every version up to 0.3.0 asks for.
+- **`byHand` and `byRule`** are the word's recipes. Each names the drawings that it is for.
+- **`parts`** is what these recipes put around their subject: how it looks, and its drawings. Of a word
+  whose drawings the recipe names, only those are sent.
+- **A word that isn't in our list** ("small police car", drawn as a car) gets the recipes of its picture.
+- **No `scenes` field** if the word stays an outline.
+- **Headers:** as with `all=1`. **Size:** usually 1 to 4 KB more, at most about 5 (1 to 2 KB compressed).
+- **`/resolve` has no `scene=1`.** Every word with a recipe has a drawing as well, so it is drawable without
+  one. `build-data` (spec 11 §11) stops with an error if a recipe is written for a word that has none.
+
 ### `GET /api/v1/resolve?words=<w1>,<w2>,…&lang=en` (`app/api/v1/resolve/route.ts`, `lib/words.ts`) *(T8.3, 2026-12-23)*
 Which of up to 10 words can be drawn, without sending any drawing. The extension asks it while the
 user picks a word (spec 07 §5). Types `ResolveResponse` and `ResolveResult` in `packages/shared`.
@@ -350,9 +369,12 @@ user picks a word (spec 07 §5). Types `ResolveResponse` and `ResolveResult` in 
   data; these are v1.2's before the user's review)*:
   `categories` is the number of categories in `index.json`; `dataVersion` and `dataHash` are
   its `version` and `dataHash`. *(v1.1, T8.9)* `icons`, `iconsVersion` and `iconsHash` are the
-  same for `icons/index.json` (the number of served keys). (Type: `HealthResponse` in
+  same for `icons/index.json` (the number of served keys). *(M11)* `scenes`, `scenesVersion` and `scenesHash`
+  are the same for `scenes/index.json` (the number of words with a recipe). (Type: `HealthResponse` in
   `packages/shared`.)
-- Both `index.json` files are imported, so they are bundled at build time and the response
+- *(2026-12-27)* **The extension asks this** to know whether what it has cached is still what the API serves
+  (spec 01 "Background worker"). So every change of the data must change a hash.
+- All three `index.json` files are imported, so they are bundled at build time and the response
   describes the data deployed with that build. Compare the hashes with the committed files to
   check a deploy.
 - Headers: `Cache-Control: no-store`. Not versioned (`/api/health`, not `/api/v1/health`).
@@ -496,6 +518,8 @@ host permission, so the two always agree.
 - Data test: the committed `index.json` lists every category and has the `dataHash` of the files.
 - Route tests (`apps/api/test/drawing.test.ts`): missing word → 400; known word → matched with valid strokes; unknown → `matched:false`.
 - `apps/api/test/categories.test.ts`: index plus sorted alias keys, cache header.
+- *(M11)* `apps/api/test/scenes.test.ts`: without `scene=1` the answer is as before, byte for byte; each
+  recipe's parts come with it and no others; words without a scene, and words that aren't in our list.
 - `apps/api/test/guard.test.ts`, `rate-limit.test.ts`: CORS header present for an allowed origin and
   absent otherwise; preflight; 61st request in a minute → 429 with `Retry-After`; per-IP counting;
   the proxy matcher covers `/api/*` only.

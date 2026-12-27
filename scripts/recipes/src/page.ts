@@ -1,9 +1,17 @@
 // The preview page (docs/specs/11-scene-recipes.md §9): every recipe next to today's outline of the
 // same word, the time each takes, and the fills that were left out.
-import { blankCanvas, COLOURS, drawStroke, fillArea, paintArea } from "@autosketch/shared";
+import {
+  blankCanvas,
+  COLOURS,
+  drawStroke,
+  fillArea,
+  paintArea,
+  planScene,
+  seededRandom,
+} from "@autosketch/shared";
 import type { GameCanvas, SceneStep } from "@autosketch/shared";
 import { PNG } from "pngjs";
-import { CANVAS, DRAW_TIME, planScene, type Rendered } from "./render";
+import { CANVAS, DRAW_TIME, type Rendered } from "./render";
 
 /** Seconds on the clock, for the example of a drawing that must be shorter. */
 export const SHORT_TIMES = [80, 10, 8, 5, 3] as const;
@@ -76,7 +84,11 @@ ${figure(rich.scene.canvas, `Rich: <b>${seconds(rich.ms.fast)}</b> <small>(Natur
 /** One recipe with less and less time: what goes first. */
 function shortOfTime({ recipe, rich }: Rendered): string {
   const figures = SHORT_TIMES.map((secondsLeft) => {
-    const plan = planScene(rich.scene.steps, secondsLeft, "fast");
+    const plan = planScene(rich.scene.steps, {
+      secondsLeft,
+      speed: "fast",
+      random: seededRandom(1),
+    });
     const canvas = blankCanvas(CANVAS.width, CANVAS.height);
     plan.strokes.forEach((points, i) => {
       const step = rich.scene.steps[plan.kept?.[i] ?? -1];

@@ -38,6 +38,8 @@ const $ = <T extends Element>(selector: string) => document.querySelector<T>(sel
 const toggle = () => $<HTMLButtonElement>("#switch");
 const statusText = () => $<HTMLElement>("#status").textContent;
 const progress = () => $<HTMLElement>("#progress");
+const style = (value: string) =>
+  $<HTMLInputElement>(`input[name="drawing-style"][value="${value}"]`);
 const speed = (value: string) => $<HTMLInputElement>(`input[name="speed"][value="${value}"]`);
 const brush = () => $<HTMLSelectElement>("#brush");
 const delayMin = () => $<HTMLInputElement>("#delay-min");
@@ -131,8 +133,10 @@ afterEach(() => {
 });
 
 describe("popup: first render", () => {
-  it("shows the stored settings: OFF, fast, auto brush, 1.0–2.5 s, stop when I draw, medium", async () => {
+  it("shows the stored settings: OFF, rich, fast, auto brush, 1.0–2.5 s, stop when I draw, medium", async () => {
     await mount();
+    expect(style("rich").checked).toBe(true);
+    expect(style("simple").checked).toBe(false);
     expect(toggle().getAttribute("aria-checked")).toBe("false");
     expect(toggle().classList.contains("on")).toBe(false);
     expect(speed("fast").checked).toBe(true);
@@ -153,6 +157,7 @@ describe("popup: first render", () => {
     await mount({
       settings: {
         enabled: true,
+        drawingStyle: "simple",
         speed: "natural",
         brush: 32,
         startDelayMs: [0, 12_300],
@@ -163,6 +168,8 @@ describe("popup: first render", () => {
     });
     expect(toggle().getAttribute("aria-checked")).toBe("true");
     expect(toggle().classList.contains("on")).toBe(true);
+    expect(style("simple").checked).toBe(true);
+    expect(style("rich").checked).toBe(false);
     expect(speed("natural").checked).toBe(true);
     expect(speed("fast").checked).toBe(false);
     expect(brush().value).toBe("32");
@@ -382,6 +389,16 @@ describe("popup: status and progress", () => {
 });
 
 describe("popup: settings", () => {
+  it("drawing style", async () => {
+    await mount();
+    for (const value of ["simple", "rich"] as const) {
+      style(value).checked = true;
+      change(style(value));
+      await flush();
+      expect((await readSettings()).drawingStyle).toBe(value);
+    }
+  });
+
   it("speed", async () => {
     await mount();
     speed("natural").checked = true;

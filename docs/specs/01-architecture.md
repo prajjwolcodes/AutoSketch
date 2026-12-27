@@ -11,7 +11,7 @@
 | API | `apps/api/` | Vercel | Word → category resolution, serve drawings |
 | Data pipeline | `scripts/quickdraw/` | Dev machine / CI | Build `apps/api/public/data/` |
 
-*(M11, proposed)* Rich drawings: the background worker composes a word's scene from its recipe, and the
+*(M11, 2026-12-27)* Rich drawings: the background worker composes a word's scene from its recipe, and the
 content script draws it with colors and fills (spec 11 §10).
 
 ## Why the API fetch happens in the background worker
@@ -28,6 +28,7 @@ type Settings = {
   startDelayMs: [number, number];          // default [1000, 2500]
   stopWhenUserDraws: boolean;  // default true
   imageDetail: "low" | "medium" | "high";  // default "medium"; v1.3, spec 09 §7
+  drawingStyle: "simple" | "rich";         // default "rich"; M11, spec 11 §10
 };
 
 type Status =
@@ -43,7 +44,7 @@ type Status =
   | { kind: "error"; message: string };    // incl. "skribbl.io changed" self-check
 
 // content → background
-{ type: "GET_DRAWING"; word: string; another?: true } → GetDrawingReply   // TurnDrawing | no-match | { error }; see spec 04
+{ type: "GET_DRAWING"; word: string; another?: true; scene?: SceneRequest } → GetDrawingReply   // TurnDrawing | no-match | { error }; see spec 04
 { type: "STATUS"; status: Status }
 { type: "RESOLVE_WORDS"; words: string[] } → ResolveReply   // v1.1, spec 07 §5 (T8.5)
 // popup → background
@@ -52,6 +53,11 @@ type Status =
 // background → content, in the tab the shortcut was pressed in (tabs.sendMessage)
 { type: "DRAW_ANOTHER" }   // v1.2, no reply
 ```
+*(M11)* `SceneRequest` is `{ width, height, brush, alone? }`: the canvas's size in its own pixels (or that of the
+half that a Combination word's part gets), the subject's brush, and `alone` for such a part. It is only sent
+with `drawingStyle: "rich"`. `TurnDrawing` then has `scene: { width, height, steps }` if the picture has a
+recipe. Its `drawing` is always there, as what is drawn if the scene can't be.
+
 *(v1.3, planned)* A setting, `reportChanges` (spec 10 §5), and two messages from the content script,
 `REFRESH_SELECTORS` (spec 10 §3) and `PAGE_CHANGED` (spec 10 §5).
 
@@ -114,13 +120,17 @@ never gets this check.
   1. the `lateStart` check;
   2. `fetching`;
   3. `GET_DRAWING`; *(v1.1)* for a Combination word (`first+second`), one per part, sent together,
-     and both drawn side by side (spec 07 §6);
+     and both drawn side by side (spec 07 §6); *(M11)* with `scene`, unless the drawing style is Simple;
   4. `drawing` at progress 0, shown during the start delay (uniform in `startDelayMs`);
   5. then the plan.
 
   The plan is made **after** the delay, from the clock at that moment, with `planSchedule`'s default
   500 ms overhead. It uses `speed` and `brush` as they are at that moment. A clock that doesn't
   parse counts as 0 s, so the turn ends as `no-time`.
+  - *(M11)* If the reply has a scene, its steps are planned (`planScene`, spec 11 §7). The outline is drawn
+    instead if the style is Simple by then, the canvas has another size than the scene was composed for, or
+    the toolbar lacks a color, size or tool that it needs. In a Combination turn with one scene, the other
+    part is an outline in its half.
 - **How a turn ends:**
   - `done` when the driver finishes.
   - The turn ending mid-work (fetching, delay or drawing) gives `aborted: turn-ended`. That status
@@ -185,7 +195,8 @@ or `late-start`, nor when the page has no Clear control (spec 02 §6a).
 8. Draws at once, with no start delay: `drawing` from progress 0, then `done`. From here on it is
    a run like the first one: the turn's end, the switch and the user's press stop it the same way.
 
-- **`choices`** in the `GET_DRAWING` reply is how many drawings the word has. A Combination turn has
+- **`choices`** in the `GET_DRAWING` reply is how many drawings the word has *(M11: for Rich, how many
+  pictures; a scene that isn't of one of the word's drawings is one more)*. A Combination turn has
   another one to draw if either part has; a part with only one is drawn again.
 - **Runs:** each drawing of a turn has its own `AbortController`, so a late result of an aborted run
   can't touch the next one.
@@ -203,10 +214,24 @@ or `late-start`, nor when the page has no Clear control (spec 02 §6a).
 - Session cache *(changed 2026-12-22)*: every drawing of each category seen, fetched once with
   `all=1` (spec 04 §4), and each word's category. Each turn picks a drawing not used yet (spec 03
   §6). Mirrored to `chrome.storage.session` because MV3 workers are killed when idle.
+- *(2026-12-27)* **The cache is only good for the data it came from.** `data-version.ts`
+  (`createDataVersion`) asks `GET /api/health` for the hashes of the Quick, Draw! data, the icons and the
+  scenes. If they aren't those that the cache was filled from, the whole cache is emptied, and the word is
+  asked for again. So a drawing that is taken out of the data is gone from an open browser too, with the
+  next word that comes up.
+  - **When:** before a turn's drawing, and before the offered words are looked up. An answer counts for 30 s
+    (`VERSION_FRESH_MS`), so the turn after a word choice asks nothing more. "Draw another" doesn't ask: it
+    goes through the pictures that the turn started with.
+  - **If it can't be asked** (offline, an error, over 3 s), the cache is used as it is.
+  - **The browser's own copy is never used:** `/drawing` and `/resolve` are fetched with
+    `cache: "no-cache"`, `/api/health` with `"no-store"`.
+  - The hashes are kept in session storage under `drawing-version` and `resolve-version`, one for each of the
+    two caches below. A cache without one, from before this, is emptied too.
+  - Only words that come up while the switch is ON cause a request, as before. It carries no word.
 
 Implementation (T4.6, 2026-12-22; approved; cache changed the same day): `apps/extension/src/background/`.
 - **`drawings.ts`, `GET_DRAWING`:**
-  - It fetches `${WXT_API_BASE}/api/v1/drawing?word=<encoded>&all=1` for a word it hasn't seen,
+  - It fetches `${WXT_API_BASE}/api/v1/drawing?word=<encoded>&all=1&scene=1` for a word it hasn't seen,
     with a 10 s timeout and no `lang` (the API defaults to English). It answers the content script
     with one drawing, as a `TurnDrawing`: the API's match fields, plus `source`, read from the
     category (`icons:<key>` is an icon). *(Changed 2026-12-23, T8.9: until then the reply was the
@@ -225,18 +250,27 @@ Implementation (T4.6, 2026-12-22; approved; cache changed the same day): `apps/e
     - Each category's drawings and attribution are kept, with which drawings are unused in the
       current round (spec 03 §6). *(v1.2)* An icon category keeps the word's `others` (spec 04 §4)
       after its first drawing, in order, each with its own set's attribution.
+    - *(M11)* Each word's recipes and their parts, as the API sent them. They are asked for with Simple
+      drawings too, so switching to Rich needs no new request. A recipe that doesn't pass the check
+      (`parseRecipe`) is left out.
     - Errors aren't cached, so the next turn asks again.
   - **When a new word comes up:** it is fetched once with `all=1`, even if its category is already
     cached (only the API can resolve a word). The cached category keeps its drawings and its round.
-  - **Limits:** 100 categories (about 10 KB each) and 500 words, the oldest dropped first.
-    Dropping a category drops its words.
-  - **Session mirror:** two keys.
+  - **Limits:** 100 categories (about 10 KB each), 500 words, and *(M11)* the recipes of 100 words, the oldest
+    dropped first. Dropping a category or a word's recipes drops the word.
+  - **Session mirror:** four keys.
+    - `drawing-version`, above.
+    - *(M11)* `drawing-scenes` holds the recipes and is written only when a word with some is added.
     - `drawing-categories` holds the drawings and is written only when a category is added.
-    - `drawing-picks` holds the words and each category's unused list and last pick, and is
+    - `drawing-picks` holds the words, and for each category the pictures used in this round and the last
+      one, by drawing id *(M11: ids of the used ones; until then numbers of the unused ones)*. It is
       written on every turn.
     - It is read once per worker start, and checked entry by entry: invalid entries are left out,
       and invalid picks start the round over.
     - If storage fails, the cache works from memory.
+- *(M11)* **`scene.ts`:** reads the recipes in an answer or the mirror, and composes the scene for the
+  canvas that the content script named (`composeTurnScene`). Any error in it gives no scene, so the word is
+  drawn as an outline.
 - **`status.ts`:** the latest `STATUS` is kept in memory and mirrored to session storage under
   `status`. `GET_STATUS` answers `off` if nothing was reported since the browser started.
 - *(v1.1, T8.5, 2026-12-23)* **`resolve.ts`, `RESOLVE_WORDS`** (spec 07 §5): which offered words are
@@ -248,7 +282,7 @@ Implementation (T4.6, 2026-12-22; approved; cache changed the same day): `apps/e
     asking: the API couldn't match it.
   - The API's results must be for exactly the words sent, in order; anything else is "an
     unexpected answer". Errors aren't cached.
-  - Cache: 500 words, the oldest dropped first, mirrored under `resolve-words` as
+  - Cache: 500 words, the oldest dropped first, for the API's data as it is now (above), mirrored under `resolve-words` as
     `[word, { drawable, source }][]` (an array keeps the order) and read once per worker start.
 - *(v1.1, T8.6)* **`missed.ts`:** the missed-words list in `chrome.storage.local` (spec 07 §7). The
   handler records a `GET_DRAWING` answered `no-category` as a turn word, and each `RESOLVE_WORDS`

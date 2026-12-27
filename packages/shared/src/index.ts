@@ -13,6 +13,7 @@ export * from "./image/trace";
 export * from "./scene/compose";
 export * from "./scene/game-canvas";
 export * from "./scene/palette";
+export * from "./scene/plan";
 export * from "./scene/primitives";
 export * from "./scene/recipe";
 export * from "./scene/regions";

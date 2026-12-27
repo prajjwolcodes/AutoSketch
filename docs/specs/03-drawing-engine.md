@@ -88,11 +88,13 @@ Implementation details *(T4.2, 2026-12-20; approved 2026-12-21)*:
   are for the status and logs.
 - **Seeded RNG:** `opts.random` (default `Math.random`). Tests use `seededRandom(seed)`
   (mulberry32) from the same folder.
-- *(M11, 2026-12-24; used by the prototype only)* **For a scene** (spec 11 §7) two more options, one
+- *(M11, 2026-12-24)* **For a scene** (spec 11 §7) two more options, one
   entry per stroke: `priorities` and `changes`. With `priorities`, strokes numbered 2 or more are left
   out first, the highest number first and all of a number together, before anything is simplified; the
   result's `kept` says which strokes are left. `changes` adds the time for choosing a color, tool or
   size (`CHANGE_MS`: 30 ms, or 200–400 ms at `natural`). Without them nothing is different.
+  `planScene(steps, …)` (`packages/shared/src/scene/plan.ts`) sets both from a scene's steps, and gives the
+  plan with the steps that are left.
 
 ## 4. Brush size — `autoBrush(canvasW)`
 `canvasW < 600 → 4`, otherwise `10`. User setting overrides.
@@ -102,8 +104,8 @@ live (spec 02 §3), so `"auto"` gives 10 there *(confirmed 2026-12-22)*. Live wi
 10 px preset (index 1) was selected and the lines measured 10–11 px on both players' canvases.
 
 ## 5. Driver — `drawPlan(plan, canvas, signal)`
-*(M11, proposed)* It will also choose colors and press the fill tool, after checking each fill on the
-real canvas (spec 11 §10).
+*(M11, 2026-12-27)* A plan with `steps` is a rich drawing's: see "With colors and fills" below. For a plan
+without them, which is Simple's, the driver sends the same events as before.
 
 ```
 selectTool(); selectColor(black); selectSize(size)
@@ -146,6 +148,19 @@ Implementation details *(T4.5, 2026-12-22; to confirm)*. `apps/extension/src/dra
   has no field for "log it in the status"; showing it moved to the v2 backlog (2026-12-22).
 - **Progress:** `onProgress(pointsDrawn / totalPoints)` after each stroke's `pointerup`, ending at 1.
 
+**With colors and fills** *(M11, T11.6)*: each stroke of the plan has a step, which says tool, color and size.
+- **Before a brush stroke** its color and size are chosen, each only if it isn't chosen already.
+- **A fill** reads the canvas (`readCanvas`) and does the check of spec 11 §5 (`mayFill`). If it passes: color,
+  fill tool, press, release, brush, all in one go, without a wait between. Otherwise nothing is pressed.
+  Pixels that can't be read count as not safe. `skippedFills` in the result says how many were left out.
+- **So the fill tool is never the chosen one while the driver waits.** Whoever presses on the canvas gets the
+  brush.
+- **However it ends** (done, abort, not my turn, a control gone), brush, black and the drawing's own size are
+  chosen again. On an abort that happens inside `abort()`, right after our `pointerup`: your own press, which
+  causes it, then draws a black line.
+- **`"toolbar-missing"`** can now also come in the middle, if a color, size or tool has gone from the page by
+  then. The status is the self-check's, as before.
+
 ## 6. Picking which drawing to use
 *(Decided 2026-12-22.)* The background worker gets **every** drawing of the category once, with
 `GET /api/v1/drawing?word=…&all=1` (spec 04 §4), and keeps them for the browser session.
@@ -165,6 +180,13 @@ Implementation details *(T4.5, 2026-12-22; to confirm)*. `apps/extension/src/dra
   again. A new turn with the same word starts with the first again.
 - **"Draw another"** (spec 01) asks for one more pick. For a Quick, Draw! word that is the round
   above, so it never gives the drawing just shown.
+- **For Rich, the best pictures come first** *(M11, T11.7)*: those with a recipe by hand, then those with one by
+  rule, then the others, as outlines. For a Quick, Draw! word the pick is at random within the first of
+  these groups that has an unused one. Icons keep their order within each group.
+  - The round is over when the word's pictures of all groups have been used.
+  - A recipe by hand that isn't of one of the word's own drawings is one more picture, before all others:
+    "beach" is a scene of several things.
+  - For Simple all drawings are alike, as before.
 - **Code:** `apps/extension/src/background/drawings.ts`. Its cache rules (limits, the session
   mirror) are in spec 01 "Background worker".
 

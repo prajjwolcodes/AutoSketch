@@ -13,6 +13,7 @@ describe("sanitizeSettings", () => {
     for (const raw of [undefined, null, "on", 1, []]) {
       expect(sanitizeSettings(raw)).toEqual({
         enabled: false,
+        drawingStyle: "rich",
         speed: "fast",
         brush: "auto",
         startDelayMs: [1000, 2500],
@@ -25,6 +26,7 @@ describe("sanitizeSettings", () => {
   it("keeps valid values", () => {
     const settings = {
       enabled: true,
+      drawingStyle: "simple",
       speed: "natural",
       brush: 32,
       startDelayMs: [0, 4000],
@@ -33,6 +35,14 @@ describe("sanitizeSettings", () => {
     } as const;
     expect(sanitizeSettings(settings)).toEqual(settings);
     expect(sanitizeSettings({ ...settings, imageDetail: "low" }).imageDetail).toBe("low");
+  });
+
+  it("a drawing style that is missing or isn't one becomes rich", () => {
+    // Also for the settings of 0.3.0 and older, which don't have it.
+    expect(sanitizeSettings({ enabled: true, speed: "natural" }).drawingStyle).toBe("rich");
+    for (const drawingStyle of ["RICH", "", true, null, ["simple"]]) {
+      expect(sanitizeSettings({ drawingStyle }).drawingStyle).toBe("rich");
+    }
   });
 
   it("an image detail that is missing or isn't a level becomes medium", () => {

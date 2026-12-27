@@ -15,7 +15,7 @@ import {
 import { installPointerCaptureShim } from "../src/skribbl/pointer-shim";
 import { createFakeGame, type FakeGame, type FakeGameOptions } from "./fixtures/fake-game";
 
-const RED = "rgb(230, 40, 30)";
+const RED = "rgb(239, 19, 11)";
 
 let game: FakeGame;
 let t: number;
@@ -97,7 +97,7 @@ describe("markup vs selectors.ts", () => {
       gameBar: 1,
       toolbar: 1,
       tools: 2,
-      colors: 13,
+      colors: 26,
       sizes: BRUSH_SIZES.length,
       actions: 2,
       gameRoot: 1,
@@ -153,7 +153,7 @@ describe("clearing and pixels (spec 02 §6a)", () => {
       [100, 100],
       [300, 100],
     ]);
-    for (const x of [100, 200, 300]) expect(pixel(x, 100)).toEqual([230, 40, 30, 255]);
+    for (const x of [100, 200, 300]) expect(pixel(x, 100)).toEqual([239, 19, 11, 255]);
     expect(pixel(200, 110)).toEqual([255, 255, 255, 255]);
 
     act(ACTION_INDEX.clear);
@@ -165,6 +165,53 @@ describe("clearing and pixels (spec 02 §6a)", () => {
     game.endTurn();
     act(ACTION_INDEX.clear);
     expect(game.getClears()).toHaveLength(1);
+  });
+
+  it("a fill colors what its line encloses, and everything around if there is a gap (spec 02 §5a)", () => {
+    setup({ toolbar: { size: 4 } });
+    game.startMyTurn("cat", 80);
+    const box: [number, number][] = [
+      [100, 100],
+      [200, 100],
+      [200, 200],
+      [100, 200],
+      [100, 100],
+    ];
+    const fillAt = (x: number, y: number) => {
+      const click = () => new MouseEvent(TOOLBAR_EVENTS.tool, { bubbles: true });
+      $$("tools")[TOOL_INDEX.fill]?.dispatchEvent(click());
+      stroke([[x, y]]);
+      $$("tools")[TOOL_INDEX.brush]?.dispatchEvent(click());
+    };
+    const choose = (rgb: string) =>
+      $$("colors")
+        .find((c) => getComputedStyle(c).backgroundColor === rgb)
+        ?.dispatchEvent(new PointerEvent(TOOLBAR_EVENTS.color, { button: 0, bubbles: true }));
+    stroke(box);
+    choose(RED);
+    fillAt(150, 150);
+    const [red, white, black] = [
+      [239, 19, 11, 255],
+      [255, 255, 255, 255],
+      [0, 0, 0, 255],
+    ];
+    expect([pixel(150, 150), pixel(102, 102), pixel(50, 50)]).toEqual([red, red, white]);
+    // A size 4 line is 3 pixels wide.
+    expect([98, 99, 101, 102].map((x) => pixel(x, 150))).toEqual([white, black, black, red]);
+    act(ACTION_INDEX.undo); // the fill is one step
+    expect(pixel(150, 150)).toEqual(white);
+    expect(pixel(100, 150)).toEqual(black);
+
+    choose("rgb(255, 255, 255)");
+    stroke([
+      [100, 140],
+      [100, 160],
+    ]);
+    choose(RED);
+    fillAt(150, 150);
+    expect([pixel(150, 150), pixel(50, 50), pixel(799, 599)]).toEqual([red, red, red]);
+    expect(game.getFills()).toHaveLength(2);
+    expect(pixel(100, 110)).toEqual(black);
   });
 
   it("Undo takes off the last stroke that is on the canvas, only on your turn", () => {

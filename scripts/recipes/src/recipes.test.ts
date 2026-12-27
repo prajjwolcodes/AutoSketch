@@ -1,10 +1,16 @@
 // The committed recipes and parts, and the page made from them.
-import { MAX_FILL_SHARE, type Recipe, type RecipePart } from "@autosketch/shared";
+import {
+  MAX_FILL_SHARE,
+  planScene,
+  seededRandom,
+  type Recipe,
+  type RecipePart,
+} from "@autosketch/shared";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadLibrary } from "./library";
 import { page } from "./page";
 import { readParts, readRecipes, recipeFiles } from "./read";
-import { DRAW_TIME, planScene, render, type Rendered } from "./render";
+import { DRAW_TIME, render, type Rendered } from "./render";
 
 const PROTOTYPE = [
   ...["sun", "tree", "fish", "car", "house", "apple", "cat", "boat", "snowman", "christmas tree"],
@@ -70,7 +76,8 @@ describe("every scene is whole, and in time at both speeds", () => {
       for (const speed of ["fast", "natural"] as const) {
         expect(rich.ms[speed]).toBeGreaterThan(today.ms[speed]);
         expect(rich.ms[speed]).toBeLessThan(DRAW_TIME * 600);
-        expect(planScene(rich.scene.steps, DRAW_TIME, speed).droppedStrokes).toBe(0);
+        const time = { secondsLeft: DRAW_TIME, speed, random: seededRandom(1) };
+        expect(planScene(rich.scene.steps, time).droppedStrokes).toBe(0);
       }
     },
     20_000,
