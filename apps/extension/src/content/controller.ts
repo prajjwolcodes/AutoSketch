@@ -315,11 +315,11 @@ export function createController(options: ControllerOptions): Controller {
     else if (!next.enabled && enabled) switchOff();
   }
 
-  /** Spec 01 "Switched ON mid-turn": the canvas is pure white and the clock shows ≥ 10 s. */
+  /** Spec 01 "Switched ON mid-turn": the canvas is blank and the clock shows ≥ 10 s. */
   function lateStartAllowed(): boolean {
     const canvas = findCanvas();
     if (canvas === null || secondsLeft() < LATE_START_MIN_SECONDS) return false;
-    return isBlank(canvas, 255) === true; // pixels that can't be read count as not blank
+    return isBlank(canvas) === true; // pixels that can't be read count as not blank
   }
 
   /** Whole seconds on the game's clock; 0 if it can't be read. */
@@ -569,7 +569,7 @@ export function createController(options: ControllerOptions): Controller {
 
     takeOver(current, run);
     // Pixels that can't be read say nothing: the game's own Clear can be trusted then.
-    if (!clearCanvas(doc) || isBlank(canvas, NEAR_WHITE) === false) return skribblChanged(current);
+    if (!clearCanvas(doc) || isBlank(canvas) === false) return skribblChanged(current);
     report(run, { kind: "drawing", word, progress: 0 });
     await draw(current, plan, canvas);
   }
@@ -664,7 +664,7 @@ export function createController(options: ControllerOptions): Controller {
 
     // Pixels that can't be read say nothing: then the canvas is blank until someone draws on it.
     const everyPixel = { samples: width * height };
-    const blank = isBlank(canvas, NEAR_WHITE, everyPixel) ?? !(current.userDrew || image.drawn);
+    const blank = isBlank(canvas, everyPixel) ?? !(current.userDrew || image.drawn);
     if (!blank) {
       if (secondsLeft() < LATE_START_MIN_SECONDS) return setImageAside(image, "no-time");
       if (!canClearCanvas(doc)) return setImageAside(image, "clear-first");
@@ -678,7 +678,7 @@ export function createController(options: ControllerOptions): Controller {
 
     image.next = null;
     takeOver(current, run);
-    if (!blank && (!clearCanvas(doc) || isBlank(canvas, NEAR_WHITE, everyPixel) === false)) {
+    if (!blank && (!clearCanvas(doc) || isBlank(canvas, everyPixel) === false)) {
       return skribblChanged(current);
     }
     current.userDrew = false;
@@ -729,17 +729,16 @@ function fitDrawings(drawings: readonly QDDrawing[], width: number, height: numb
 }
 
 /**
- * Whether the canvas is all white (`isBlankCanvas`; `whiteFrom` is the lowest channel value that
- * counts); null if its pixels can't be read.
+ * Whether the canvas is all white, or nearly: Brave changes pixel reads a little (`NEAR_WHITE`). Null if
+ * its pixels can't be read.
  */
-function isBlank(
-  canvas: HTMLCanvasElement,
-  whiteFrom: number,
-  options: { samples?: number } = {},
-): boolean | null {
+function isBlank(canvas: HTMLCanvasElement, options: { samples?: number } = {}): boolean | null {
   const pixels = readCanvas(canvas);
   if (pixels === null) return null;
-  return isBlankCanvas(pixels.data, pixels.width, pixels.height, { ...options, whiteFrom });
+  return isBlankCanvas(pixels.data, pixels.width, pixels.height, {
+    ...options,
+    whiteFrom: NEAR_WHITE,
+  });
 }
 
 /** Resolves after `ms`, or as soon as `signal` aborts. */

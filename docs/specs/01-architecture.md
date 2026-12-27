@@ -91,12 +91,14 @@ OFF ──enable──▶ IDLE ──myTurnDetected(word)──▶ FETCHING ─�
 ### Switched ON mid-turn (`lateStart`, spec 02 §2)
 When the turn detector reports a turn with `lateStart: true`, draw it only if **both** hold:
 1. **The canvas is blank:** about 2,000 pixels sampled on an even grid over the whole canvas are all
-   pure white, `rgba(255, 255, 255, 255)`. Read them with one `getImageData(0, 0, width, height)`
-   call on the canvas's 2D context; the grid sampling and the white test are a pure function in
+   white, or nearly: each channel, alpha too, is at least 250 of 255 (`NEAR_WHITE`). Read them with one
+   `getImageData(0, 0, width, height)` call on the canvas's 2D context; the grid sampling and the white test are a pure function in
    `packages/shared` with unit tests. If the pixels can't be read (no 2D context, `getImageData`
-   throws), the canvas counts as not blank. "Blank = pure white" holds because the game fills the
+   throws), the canvas counts as not blank. "Blank = white" holds because the game fills the
    canvas with `#FFF` whenever it clears it, including when you join a room *(confirmed from
-   skribbl.io's code, 2026-12-20)*.
+   skribbl.io's code, 2026-12-20)*. *Nearly* white, because Brave changes what an extension reads from a
+   canvas, against tracking: on a blank one, 256 of the 1.9 million channels were 254 *(measured in Brave
+   159, 2026-12-27; until then this check asked for pure white, and AutoSketch waited for the next turn)*.
 2. **At least 10 s remain:** the `clock` text (spec 02 §1) parses as an integer ≥ 10. Text that
    doesn't parse counts as not enough time.
 

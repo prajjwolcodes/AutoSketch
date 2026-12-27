@@ -3,7 +3,7 @@
 
 /** About how many pixels the blank check samples. */
 export const BLANK_SAMPLES = 2_000;
-/** The lowest channel value that counts as white after a clear: Brave adds noise to pixel reads. */
+/** The lowest channel value that counts as white in the game: Brave adds noise to pixel reads. */
 export const NEAR_WHITE = 250;
 /** A mid-turn start draws only with at least this many seconds on the clock. */
 export const LATE_START_MIN_SECONDS = 10;

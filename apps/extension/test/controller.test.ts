@@ -2188,15 +2188,20 @@ describe("switched ON mid-turn (lateStart)", () => {
     await wait(TURN_DEBOUNCE_MS);
   }
 
-  it("draws when the canvas is blank and ≥ 10 s remain", async () => {
-    stubCanvasPixels(255);
-    await switchOnMidTurn();
-    await waitFor("done");
-    expect(game.getSegments().length).toBeGreaterThan(0);
-  });
+  // Brave changes pixel reads a little: a blank canvas has some 254 in it.
+  it.each([255, 254, NEAR_WHITE])(
+    "draws when the canvas is blank (%d) and ≥ 10 s remain",
+    async (white) => {
+      stubCanvasPixels(white);
+      await switchOnMidTurn();
+      await waitFor("done");
+      expect(game.getSegments().length).toBeGreaterThan(0);
+    },
+  );
 
   it.each([
     ["something is drawn", 0],
+    ["something light is drawn", NEAR_WHITE - 1],
     ["there is no 2D context", "no-context"],
     ["the pixels can't be read", "throws"],
   ] as const)("late-start when %s, until the turn ends", async (_, pixels) => {
