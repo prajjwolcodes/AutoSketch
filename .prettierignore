@@ -12,3 +12,5 @@ scripts/icons/review/deny.json
 scripts/recipes/review/rejects.json
 # And for the review of rude doodles (spec 04 §2a).
 scripts/quickdraw/review/rejected-doodles.json
+# Written by scripts/recipes/gallery.ts: long lists of numbers.
+apps/api/app/_front/scenes.json

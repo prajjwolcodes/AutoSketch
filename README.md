@@ -4,6 +4,8 @@ A Chrome, Edge and Brave extension that draws your skribbl.io word for you when 
 scene in colour, or as a plain black outline if you prefer. Switch it on or off any time, from its
 toolbar button or with `Alt+Shift+D`. Built by [prajjwolcodes](https://github.com/prajjwolcodes).
 
+**See it draw:** [auto-sketch.vercel.app](https://auto-sketch.vercel.app)
+
 ![AutoSketch's popup over a skribbl.io game it has just drawn a fish in](apps/extension/store/screenshot-2-popup.png)
 
 Some of what it draws:
@@ -180,7 +182,7 @@ pnpm --filter extension e2e:v11       # v1.1's live check: marks, icon and Combi
 pnpm --filter extension e2e:v12       # v1.2's live check: "Draw another" (needs an API with v1.2's icons)
 pnpm --filter extension e2e:m11       # rich drawings live: two rooms, screenshots (needs an API with the scenes)
 pnpm --filter extension store-shots   # the screenshots for the store and this page, on skribbl.io
-pnpm --filter recipes gallery         # this page's pictures of drawings, docs/images/
+pnpm --filter recipes gallery         # this page's pictures of drawings, and the website's scenes
 pnpm --filter extension e2e:images    # dropped and pasted images, on a fake page in a hidden Chrome
 pnpm --filter extension check:skribbl # is skribbl.io still the page AutoSketch knows? (GitHub runs it daily)
 pnpm --filter icons coverage          # how many skribbl.io words can be drawn (docs/reports/)

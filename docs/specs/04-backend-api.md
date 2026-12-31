@@ -384,6 +384,20 @@ Returns `index.json` plus the alias keys: `{ version, dataHash, generatedAt, cat
 `aliases` being the alias table's keys, sorted (not the deny list). Type `CategoriesResponse`.
 `Cache-Control: public, s-maxage=86400` (it changes only with a deploy).
 
+### `GET /` *(2026-12-27)*
+The front page: what AutoSketch is, drawn live, how to install it, and the credits.
+- **Files:** `app/page.tsx`, `app/page.module.css` and `app/_front/`. Static, like `/privacy`, and outside the
+  proxy's matcher. The pictures are the store's and the README's own files, imported from where they are.
+- **The drawing** is made in the visitor's browser: `_front/sketchpad.tsx` draws the scenes of
+  `_front/scenes.json` with `packages/shared`'s copy of the game's canvas, so the finished picture is the
+  composer's, pixel for pixel. It asks nothing of the API or of anyone else.
+  - It draws one scene, then waits for "Draw another". Until a scene is done, its word is shown as blanks.
+  - With "reduce motion" set in the system, the picture is there at once.
+- **The scenes** come from `pnpm --filter recipes gallery`, which also makes the README's pictures. Run it
+  after a change to one of their recipes.
+- **The download** is always the newest GitHub release.
+- **Tests:** `test/front-page.test.tsx`.
+
 ### `GET /privacy` *(T7.3, 2026-12-22)*
 The privacy statement, linked from the store listings and the README.
 - **Files:** `app/privacy/page.tsx`, with the root layout `app/layout.tsx` (pages need one; the API

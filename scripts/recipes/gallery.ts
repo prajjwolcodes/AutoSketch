@@ -1,6 +1,7 @@
 // Writes the README's pictures of what AutoSketch draws, on our copy of the game's canvas (docs/specs/
 // 11-scene-recipes.md §9): docs/images/gallery.png, six scenes, and docs/images/simple-and-rich.png, one
-// drawing in both styles.
+// drawing in both styles. Also writes apps/api/app/_front/scenes.json: the scenes that the website's front
+// page draws (docs/specs/04-backend-api.md §3).
 // Usage: pnpm --filter recipes gallery [--words=house,fish --out=gallery]
 import type { GameCanvas } from "@autosketch/shared";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -15,6 +16,8 @@ const COLUMNS = 3;
 const GAP = 16;
 const GALLERY = "house,beach,fish,rocket,campfire,snowman";
 const BOTH_STYLES = "cat";
+/** The front page's, in the order it draws them. */
+const FRONT_PAGE = ["rocket", "fish", "snowman", "house", "campfire", "cat", "beach"];
 
 const { values } = parseArgs({
   options: { words: { type: "string", default: GALLERY }, out: { type: "string" } },
@@ -36,6 +39,22 @@ write(
 if (values.out === undefined) {
   const { today, rich } = draw(BOTH_STYLES);
   write("simple-and-rich", [today.canvas, rich.scene.canvas]);
+  writeScenes();
+}
+
+/** Each scene's steps, short: a brush stroke has a `size`, a fill has none; points are x, y, x, y, … */
+function writeScenes(): void {
+  const scenes = FRONT_PAGE.map((word) => ({
+    word,
+    steps: draw(word).rich.scene.steps.map(({ tool, colour, size, points }) => ({
+      colour,
+      ...(tool === "brush" && { size }),
+      points: points.flatMap(({ x, y }) => [x, y]),
+    })),
+  }));
+  const file = new URL("../../apps/api/app/_front/scenes.json", import.meta.url);
+  writeFileSync(file, `${JSON.stringify(scenes)}\n`);
+  console.log(`Wrote ${fileURLToPath(file)}`);
 }
 
 /** The canvases at half their size, side by side in rows, each with a thin frame. */

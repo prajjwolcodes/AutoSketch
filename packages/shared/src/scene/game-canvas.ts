@@ -73,7 +73,7 @@ export function drawStroke(
 }
 
 /** Calls `visit` for each pixel of the straight line between two pixels, ends included (Bresenham). */
-function alongLine(from: Point, to: Point, visit: (x: number, y: number) => void): void {
+export function alongLine(from: Point, to: Point, visit: (x: number, y: number) => void): void {
   const across = Math.abs(to.x - from.x);
   const down = Math.abs(to.y - from.y);
   const stepX = from.x < to.x ? 1 : -1;
